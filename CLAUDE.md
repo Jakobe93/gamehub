@@ -1,6 +1,6 @@
 # gamehub
 
-Game Night: a static web app (installable PWA) with 18 party/board/card games for up to 4 players.
+Game Night: a static web app (installable PWA) with 18 party/board/card games for up to 6 players.
 Not a FiveM resource: nxt-md lists it under `tools/repos-other.json` (ignore), so the resource
 checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 

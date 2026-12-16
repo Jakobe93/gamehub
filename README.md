@@ -1,6 +1,6 @@
 # Game Night
 
-18 games for up to 4 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
+18 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
 
 Landlord (property trading), Wordsmith (crossword tiles), Sketchy (draw & guess), Five Dice, Cribbage, Euchre, Hearts, Spades, Durak, Liar's Table, Spy Words, Trivia, Chess, Checkers, Ludo, Farkle, Connect Four, Tic Tac Toe.
 

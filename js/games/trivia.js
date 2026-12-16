@@ -32,7 +32,7 @@ function advance(st, now) {
 }
 
 export default {
-  meta: { id: 'trivia', name: 'Trivia', icon: '🧠', min: 1, max: 4, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
+  meta: { id: 'trivia', name: 'Trivia', icon: '🧠', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
     rules: 'Everyone answers the same multiple-choice question at once. A correct answer is worth 100, plus up to 100 more for speed when playing online. Bots know about 60% of the answers. On one device, players answer in turn without peeking. 12 questions per game.' },
   setup(p, opts) {
     const st = { p, scores: p.map(() => 0), qn: 0, order: shuffle(QUESTIONS.map((_, i) => i)).slice(0, ROUNDS), log: [], done: null, timed: !opts.local };

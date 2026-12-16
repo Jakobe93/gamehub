@@ -41,7 +41,7 @@ function advance(st, now) {
 const hintWord = st => st.word.split('').map((ch, i) => ch === ' ' || ch === '-' ? ch : st.revealIdx.slice(0, st.hints).includes(i) ? ch : '_').join(' ');
 
 export default {
-  meta: { id: 'sketchy', name: 'Sketchy', icon: '🎨', min: 2, max: 4, bots: false, hidden: true, blurb: 'Draw it, guess it. Fastest guess scores most.',
+  meta: { id: 'sketchy', name: 'Sketchy', icon: '🎨', min: 2, max: 6, bots: false, hidden: true, blurb: 'Draw it, guess it. Fastest guess scores most.',
     rules: 'Players take turns drawing. The drawer picks one of three words and has 80 seconds to draw it, and everyone else types guesses. Faster correct guesses score more, and the drawer scores for each player who gets it. Letter hints appear as time runs down.<br><br><b>On one device:</b> the drawer peeks at the word, draws, and everyone shouts guesses. The drawer taps whoever got it first.' },
   setup(p, opts) {
     const st = { p, scores: p.map(() => 0), rounds: p.length >= 4 ? 2 : 3, turnNo: 0, drawer: 0, used: [], chat: [], log: [], done: null, timed: !opts.local, local: !!opts.local };

@@ -8,6 +8,7 @@ const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.'
 const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12), name: LS.get('name', '') };
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
+const MAX_SEATS = 6;
 
 // ---------- app state ----------
 const S = {
@@ -32,7 +33,7 @@ function home() {
   const code = h('input', { class: 'inp code', placeholder: 'CODE', maxlength: 4, autocapitalize: 'characters', value: urlCode || '' });
   const needName = () => { me.name = name.value.trim(); if (!me.name) { toast('Enter your name first'); name.focus(); return false; } LS.set('name', me.name); return true; };
   screen(h('div', { class: 'home' },
-    h('div', { class: 'logo' }, h('div', { class: 'logo-dice' }, '🎲🃏♞'), h('h1', null, 'Game Night'), h('p', { class: 'muted' }, `${GAME_LIST.length} games · up to 4 players · bots included`)),
+    h('div', { class: 'logo' }, h('div', { class: 'logo-dice' }, '🎲🃏♞'), h('h1', null, 'Game Night'), h('p', { class: 'muted' }, `${GAME_LIST.length} games · up to ${MAX_SEATS} players · bots included`)),
     h('div', { class: 'panel' }, name,
       btn('🏠  Host an online room', () => needName() && startHost(), 'primary big'),
       h('div', { class: 'join-row' }, code, btn('Join', () => needName() && startJoin(code.value.trim()), 'big')),
@@ -78,9 +79,9 @@ async function startHost() {
         if (existing) { existing.online = true; existing.name = S.session ? existing.name : name; refresh(); return null; }
         if (S.session) return 'A game is already running. Ask the host to go back to the lobby.';
         const bot = S.players.findIndex(p => p.bot);
-        if (S.players.length >= 4 && bot < 0) return 'Room is full (4 players).';
+        if (S.players.length >= MAX_SEATS && bot < 0) return `Room is full (${MAX_SEATS} players).`;
         const pl = { name: uniqueName(name), cid, online: true };
-        if (S.players.length >= 4) S.players.splice(bot, 1, pl); else S.players.push(pl);
+        if (S.players.length >= MAX_SEATS) S.players.splice(bot, 1, pl); else S.players.push(pl);
         toast(`${pl.name} joined`);
         refresh();
         return null;
@@ -142,7 +143,7 @@ function lobby() {
     h('b', { style: { color: COLORS[i] } }, '●'), ' ', p.name, p.bot ? ' 🤖' : '', p.cid === me.cid ? h('em', null, ' (you)') : '', p.online === false ? h('em', { class: 'bad' }, ' offline') : '',
     host && p.cid !== me.cid ? h('button', { class: 'x', onclick: () => { if (!p.bot && S.mode === 'host') S.net.kick(p.cid); S.players.splice(i, 1); refresh(); } }, '✕') : null)));
   const addRow = h('div', { class: 'row' });
-  if (host && n < 4) {
+  if (host && n < MAX_SEATS) {
     addRow.append(btn('+ Bot', () => { S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small'));
     if (S.mode === 'local') {
       const inp = h('input', { class: 'inp small', placeholder: 'Add a player on this device', maxlength: 16 });

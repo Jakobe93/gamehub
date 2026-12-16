@@ -119,7 +119,7 @@ const tradeValue = (st, props, cash) => props.reduce((s, i) => s + BOARD[i].pric
 
 // ---------- game ----------
 export default {
-  meta: { id: 'landlord', name: 'Landlord', icon: '🏦', min: 2, max: 4, blurb: 'Buy streets, build houses, bankrupt your friends.',
+  meta: { id: 'landlord', name: 'Landlord', icon: '🏦', min: 2, max: 6, blurb: 'Buy streets, build houses, bankrupt your friends.',
     rules: 'Roll and move around the board. Buy unowned properties you land on (or skip them). Land on someone else\'s and you pay rent. Own a whole <b>color group</b> to double the rent and build houses evenly, up to a hotel. Stations pay more the more you own; utilities pay a multiple of the dice.<br><br>Doubles roll again, and three doubles in a row sends you to jail. In jail, pay $50, use a card, or try for doubles (you pay automatically on the third try). Pass GO for $200.<br><br>Tap any property to build, sell or mortgage it. Use <b>Trade</b> to swap properties and cash. Can\'t pay? Sell houses and mortgage to raise cash, or go bankrupt. Last player standing wins, or the host can end early: highest net worth wins. No auctions.' },
   setup(p) {
     return { p, cash: p.map(() => 1500), pos: p.map(() => 0), jail: p.map(() => 0), free: p.map(() => 0), broke: p.map(() => false),
@@ -249,7 +249,7 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, myTurn = !st.done && !st.trade && st.turn === me;
     // money strip
-    el.append(h('div', { class: 'scores' }, st.p.map((p, i) => h('div', { class: 'score' + (st.turn === i && !st.done ? ' active' : ''), style: { borderColor: COLORS[i] } },
+    el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score' + (st.turn === i && !st.done ? ' active' : ''), style: { borderColor: COLORS[i] } },
       h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' 🔒' : '') + (st.free[i] ? ' 🎫' : '')), h('div', { class: 'sval' }, st.broke[i] ? '💸 out' : `$${st.cash[i]}`)))));
     // board
     const board = h('div', { class: 'mono' });

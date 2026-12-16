@@ -47,7 +47,7 @@ function endBout(st, took) {
 }
 
 export default {
-  meta: { id: 'durak', name: 'Durak', icon: '🎴', min: 2, max: 4, hidden: true, blurb: 'Russian classic. Don\'t be the last one holding cards.',
+  meta: { id: 'durak', name: 'Durak', icon: '🎴', min: 2, max: 6, hidden: true, blurb: 'Russian classic. Don\'t be the last one holding cards.',
     rules: 'Uses a 36-card deck (6 to Ace). The bottom card sets <b>trump</b>. Everyone holds 6 cards and refills after each bout while the deck lasts.<br><br><b>Attack:</b> play any card at the next player. The defender must <b>beat</b> it with a higher card of the same suit, or any trump (unless it\'s also trump). Attackers can then <b>throw in</b> more cards matching any rank already on the table, up to 6.<br><br>If the defender beats everything, the cards are discarded and the defender attacks next. If they can\'t (or won\'t), they <b>take</b> the whole pile and lose their turn to attack.<br><br>Once the deck is empty, players who run out of cards are safe. The last one left holding cards is the <b>durak</b>: the fool.' },
   setup(p) {
     const d = deck(range(6, 14));

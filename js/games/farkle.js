@@ -32,7 +32,7 @@ function bestKeep(roll) {
 }
 
 export default {
-  meta: { id: 'farkle', name: 'Farkle', icon: '🎯', min: 2, max: 4, blurb: 'Push your luck with six dice. First to 10,000.',
+  meta: { id: 'farkle', name: 'Farkle', icon: '🎯', min: 2, max: 6, blurb: 'Push your luck with six dice. First to 10,000.',
     rules: 'Roll six dice and set aside at least one scoring die each roll. Then keep rolling the rest or bank your points. Roll nothing that scores and you <b>Farkle</b>: the turn is worth 0. Use all six dice and you get <b>hot dice</b>: roll all six again.<br><br><b>Scoring:</b> 1 = 100, 5 = 50, three of a kind = face × 100 (three 1s = 300), four of a kind 1000, five 2000, six 3000, straight 1–6 1500, three pairs 1500, two triplets 2500.<br><br>When someone banks 10,000, everyone else gets one last turn.' },
   setup(p) { return { p, scores: p.map(() => 0), turn: 0, roll: [], left: 6, tp: 0, kept: [], phase: 'start', final: null, done: null, log: [], rollId: 0 }; },
   turn: st => st.done ? [] : [st.turn],

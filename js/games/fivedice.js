@@ -34,7 +34,7 @@ export function totals(card) {
 const EXPECT = { ones: 2, twos: 5, threes: 8, fours: 11, fives: 14, sixes: 17, k3: 21, k4: 13, fh: 22, sm: 26, lg: 30, five: 16, ch: 22 };
 
 export default {
-  meta: { id: 'fivedice', name: 'Five Dice', icon: '🎲', min: 1, max: 4, blurb: 'Roll, hold, and fill your score card.',
+  meta: { id: 'fivedice', name: 'Five Dice', icon: '🎲', min: 1, max: 6, blurb: 'Roll, hold, and fill your score card.',
     rules: 'Each turn you get up to 3 rolls. Tap dice to hold them between rolls, then pick a box on your card to score. Every box gets used once, so sometimes you have to scratch a 0. Upper section 63+ earns a 35 bonus. FIVE DICE (five of a kind) is 50, and each extra one earns +100 and works as a joker.' },
   setup(p) { return { p, cards: p.map(() => ({})), turn: 0, dice: [1, 2, 3, 4, 5], held: [0, 0, 0, 0, 0], rolls: 0, round: 1, done: null, log: [], rollId: 0 }; },
   turn: st => st.done ? [] : [st.turn],
@@ -117,8 +117,8 @@ export default {
     if (mine && st.rolls < 3) el.append(h('div', { class: 'row center' }, h('button', { class: 'btn primary big', onclick: () => ctx.send({ type: 'roll' }) }, st.rolls ? 'Roll again' : 'Roll')));
     if (mine && st.rolls && st.rolls < 3) el.append(h('div', { class: 'muted center small' }, 'Tap dice to hold them'));
     // score card: one column per player
-    const tbl = h('table', { class: 'card-tbl' });
-    tbl.append(h('tr', null, h('th', null, ''), st.p.map((p, i) => h('th', { class: i === st.turn ? 'on' : '' }, p.name.slice(0, 8)))));
+    const tbl = h('table', { class: 'card-tbl' + (st.p.length > 4 ? ' many' : '') });
+    tbl.append(h('tr', null, h('th', null, ''), st.p.map((p, i) => h('th', { class: i === st.turn ? 'on' : '' }, p.name.slice(0, st.p.length > 4 ? 5 : 8)))));
     const row = (label, fn, cls = '') => h('tr', { class: cls }, h('td', null, label), st.p.map((_, i) => fn(i)));
     CATS.forEach(([c, label], ci) => {
       tbl.append(row(label, i => {

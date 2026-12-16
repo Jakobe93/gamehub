@@ -7,10 +7,13 @@ const isQS = c => c.s === 'S' && c.r === 12;
 const PASS_NAMES = ['left', 'right', 'across', 'none'];
 
 function passDir(st) { const cyc = st.p.length === 4 ? 4 : 3; const k = st.hand % cyc; return k === cyc - 1 ? 'none' : PASS_NAMES[k]; }
+// Low cards taken out so the deck splits evenly; no hearts or Q♠ ever leave
+const REMOVED = { 3: ['2D'], 4: [], 5: ['2D', '2C'], 6: ['2D', '2C', '3D', '3C'] };
+const isOpener = (st, c) => c.s === 'C' && c.r === st.opener;
 function deal(st) {
   const n = st.p.length;
-  let d = deck(range(2, 14));
-  if (n === 3) d = d.filter(c => !(c.r === 2 && c.s === 'D'));
+  let d = deck(range(2, 14)).filter(c => !REMOVED[n].includes(c.r + c.s));
+  st.opener = Math.min(...d.filter(c => c.s === 'C').map(c => c.r));
   st.hands = st.p.map((_, i) => sortHand(d.slice(i * d.length / n, (i + 1) * d.length / n)));
   st.taken = st.p.map(() => []);
   st.trick = []; st.broken = false; st.first = true; st.lastTrick = null;
@@ -19,12 +22,12 @@ function deal(st) {
   if (st.phase === 'play') startPlay(st);
 }
 function startPlay(st) {
-  const two = st.hands.findIndex(hd => hd.some(c => c.r === 2 && c.s === 'C'));
+  const two = st.hands.findIndex(hd => hd.some(c => isOpener(st, c)));
   st.turn = two >= 0 ? two : 0; st.phase = 'play';
 }
 export function legalPlays(st, seat) {
   const hand = st.hands[seat];
-  if (st.first && !st.trick.length) return hand.filter(c => c.r === 2 && c.s === 'C').length ? hand.filter(c => c.r === 2 && c.s === 'C') : hand;
+  if (st.first && !st.trick.length) { const o = hand.filter(c => isOpener(st, c)); return o.length ? o : hand; }
   if (st.trick.length) {
     const lead = st.trick[0].c.s, follow = hand.filter(c => c.s === lead);
     if (follow.length) return follow;
@@ -36,8 +39,8 @@ export function legalPlays(st, seat) {
 }
 
 export default {
-  meta: { id: 'hearts', name: 'Hearts', icon: '♥️', min: 3, max: 4, hidden: true, blurb: 'Dodge the hearts and the Queen of Spades.',
-    rules: 'Pass 3 cards (left, right, across, then hold). The 2♣ leads the first trick. Follow suit if you can. Hearts can\'t be led until one has been played. Each heart is 1 point and the Q♠ is 13. <b>Low score wins.</b> Take all of them to <b>shoot the moon</b>: everyone else gets 26. The game ends when someone reaches 100. With 3 players the 2♦ is removed.' },
+  meta: { id: 'hearts', name: 'Hearts', icon: '♥️', min: 3, max: 6, hidden: true, blurb: 'Dodge the hearts and the Queen of Spades.',
+    rules: 'Pass 3 cards (left, right, across, then hold). The lowest club (the 2♣ with 4 players) leads the first trick. Follow suit if you can. Hearts can\'t be led until one has been played. Each heart is 1 point and the Q♠ is 13. <b>Low score wins.</b> Take all of them to <b>shoot the moon</b>: everyone else gets 26. The game ends when someone reaches 100. With 3, 5 or 6 players a few low cards are removed so everyone gets the same number, and the lowest club leads. Only 4-player games pass across.' },
   setup(p) { const st = { p, scores: p.map(() => 0), hand: 0, log: [], done: null }; deal(st); return st; },
   view: (st, seat) => hideHands(st, seat),
   turn(st) {

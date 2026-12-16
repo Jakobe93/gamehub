@@ -20,12 +20,14 @@ export function hideHands(st, seat, key = 'hands') {
   return v;
 }
 
-// Table seats relative to the viewer: viewer at the bottom, play order runs clockwise (left, top, right)
+// Seats around an oval relative to the viewer: viewer at the bottom, play order runs clockwise
+// (next player on the left). Returns {seat: [x%, y%]} for 2 to 6 players.
 export function positions(n, viewer) {
-  const v = viewer >= 0 ? viewer : 0;
-  const slots = n === 2 ? ['s', 'n'] : n === 3 ? ['s', 'w', 'e'] : ['s', 'w', 'n', 'e'];
-  const out = {};
-  for (let k = 0; k < n; k++) out[(v + k) % n] = slots[k];
+  const v = viewer >= 0 ? viewer : 0, out = {};
+  for (let k = 0; k < n; k++) {
+    const a = Math.PI / 2 + k * 2 * Math.PI / n;
+    out[(v + k) % n] = [50 + 35 * Math.cos(a), 50 + 38 * Math.sin(a)];
+  }
   return out;
 }
 
@@ -37,7 +39,8 @@ export function trickTable({ players, viewer, trick = [], turn = [], tag = () =>
     if (hidden.includes(i)) return;
     const played = trick.find(x => x.seat === i);
     const name = h('div', { class: 'pname' + (turn.includes(i) ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` } }, (i === viewer ? 'You' : p.name) + (tag(i) ? ' · ' + tag(i) : ''));
-    const slot = h('div', { class: 'slot-' + pos[i] }, pos[i] === 's' ? [played ? cardEl(played.c, { small: true }) : null, name] : [name, played ? cardEl(played.c, { small: true }) : null]);
+    const [x, y] = pos[i], bottom = y > 70;
+    const slot = h('div', { class: 'tslot', style: { left: x + '%', top: y + '%' } }, bottom ? [played ? cardEl(played.c, { small: true }) : null, name] : [name, played ? cardEl(played.c, { small: true }) : null]);
     t.append(slot);
   });
   if (center) t.append(h('div', { class: 'mid' }, center));

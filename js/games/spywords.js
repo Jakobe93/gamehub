@@ -3,7 +3,7 @@ import { fail, say, shuffle } from '../engine.js';
 
 const WORDS = ('AFRICA AGENT AIR ALIEN ALPS AMAZON AMBULANCE ANGEL ANTARCTICA APPLE ARM ATLANTIS AUSTRALIA BACK BALL BAND BANK BAR BARK BAT BATTERY BEACH BEAR BEAT BED BELL BELT BERRY BILL BLOCK BOARD BOLT BOMB BOND BOOT BOTTLE BOW BOX BRIDGE BRUSH BUCK BUFFALO BUG BUTTON CALF CANADA CAP CAPITAL CAR CARD CARROT CASINO CAST CAT CELL CENTAUR CENTER CHAIR CHANGE CHARGE CHECK CHEST CHICK CHINA CHOCOLATE CHURCH CIRCLE CLIFF CLOAK CLUB CODE COLD COMIC COMPOUND CONCERT CONDUCTOR CONTRACT COOK COPPER COTTON COURT COVER CRANE CRASH CRICKET CROSS CROWN CYCLE DANCE DATE DAY DECK DEGREE DIAMOND DICE DINOSAUR DISEASE DOCTOR DOG DRAFT DRAGON DRESS DRILL DROP DUCK DWARF EAGLE EGYPT ENGINE EYE FACE FAIR FALL FAN FENCE FIELD FIGHTER FIGURE FILE FILM FIRE FISH FLUTE FLY FOOT FORCE FOREST FORK FRANCE GAME GAS GENIUS GERMANY GHOST GIANT GLASS GLOVE GOLD GRACE GRASS GREECE GREEN GROUND HAM HAND HAWK HEAD HEART HELICOPTER HOLE HOLLYWOOD HONEY HOOD HOOK HORN HORSE HOSPITAL HOTEL ICE ICE-CREAM INDIA IRON IVORY JACK JAM JET JUPITER KANGAROO KETCHUP KEY KID KING KIWI KNIFE KNIGHT LAB LAP LASER LAWYER LEAD LEMON LEPRECHAUN LIFE LIGHT LIMOUSINE LINE LINK LION LITTER LOCH LOCK LOG LONDON LUCK MAIL MAMMOTH MAPLE MARBLE MARCH MASS MATCH MERCURY MEXICO MICROSCOPE MILLIONAIRE MINE MINT MISSILE MODEL MOLE MOON MOOSE MOUNT MOUSE MOUTH MUG NAIL NEEDLE NET NIGHT NINJA NOTE NOVEL NURSE NUT OCTOPUS OIL OLIVE OLYMPUS OPERA ORANGE ORGAN PALM PAN PANTS PAPER PARACHUTE PARK PART PASS PASTE PENGUIN PHOENIX PIANO PIE PILOT PIN PIPE PIRATE PISTOL PIT PITCH PLANE PLASTIC PLATE PLATYPUS PLAY PLOT POINT POISON POLE POLICE POOL PORT POST POUND PRESS PRINCESS PUCK PUMPKIN PUPIL PYRAMID QUEEN RABBIT RACKET RAY REVOLUTION RING ROBIN ROBOT ROCK ROME ROOT ROSE ROULETTE ROUND ROW RULER SATELLITE SATURN SCALE SCHOOL SCIENTIST SCORPION SCREEN SCUBA SEAL SERVER SHADOW SHAKESPEARE SHARK SHIP SHOE SHOP SHOT SINK SKYSCRAPER SLIP SLUG SMUGGLER SNOW SNOWMAN SOCK SOLDIER SOUL SOUND SPACE SPELL SPIDER SPIKE SPINE SPOT SPRING SPY SQUARE STADIUM STAFF STAR STATE STICK STOCK STRAW STREAM STRIKE STRING SUB SUIT SUPERHERO SWING SWITCH TABLE TABLET TAG TAIL TAP TEACHER TELESCOPE TEMPLE THIEF THUMB TICK TIE TIME TOKYO TOOTH TORCH TOWER TRACK TRAIN TRIANGLE TRIP TRUNK TUBE TURKEY UNDERTAKER UNICORN VACUUM VAN VET WAKE WALL WAR WASHER WATCH WATER WAVE WEB WELL WHALE WHIP WIND WITCH WORM YARD').split(' ');
 
-// 4 players: Red = seats 0 (spymaster) & 2, Blue = seats 1 (spymaster) & 3.
+// 4–6 players: even seats are Red (seat 0 is its spymaster), odd seats are Blue (seat 1 is its spymaster).
 // 2–3 players: co-op. Seat 0 is the spymaster for Red; everyone else guesses. Blue is a rival
 // that uncovers one of its own words after each of your turns.
 const spymasters = st => st.coop ? [0] : [0, 1];
@@ -24,8 +24,8 @@ function endTurn(st) {
 }
 
 export default {
-  meta: { id: 'spywords', name: 'Spy Words', icon: '🕵️', min: 2, max: 4, bots: false, hidden: true, blurb: 'One-word clues, secret agents, don\'t touch the assassin.',
-    rules: 'Twenty-five words, and only the <b>spymasters</b> see which belong to which team. The spymaster gives a <b>one-word clue and a number</b> (e.g. "ocean 3"). Teammates then tap words they think match, getting up to number + 1 guesses. Hit a neutral or enemy word and your turn ends; hit the <b>assassin ☠</b> and you lose instantly. First team to find all its agents wins.<br><br><b>4 players:</b> Red (you and the player across) vs Blue. <b>2–3 players:</b> co-op against a rival that uncovers one of its own words after every turn. Beat them to it!' },
+  meta: { id: 'spywords', name: 'Spy Words', icon: '🕵️', min: 2, max: 6, bots: false, hidden: true, blurb: 'One-word clues, secret agents, don\'t touch the assassin.',
+    rules: 'Twenty-five words, and only the <b>spymasters</b> see which belong to which team. The spymaster gives a <b>one-word clue and a number</b> (e.g. "ocean 3"). Teammates then tap words they think match, getting up to number + 1 guesses. Hit a neutral or enemy word and your turn ends; hit the <b>assassin ☠</b> and you lose instantly. First team to find all its agents wins.<br><br><b>4–6 players:</b> two teams, seated alternately; the first player on each team is its spymaster. <b>2–3 players:</b> co-op against a rival that uncovers one of its own words after every turn. Beat them to it!' },
   setup(p) {
     const coop = p.length < 4;
     const words = shuffle(WORDS.slice()).slice(0, 25);
@@ -69,9 +69,10 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, master = isMaster(st, me);
     const mine = !st.done && ctx.seat >= 0 && teamOf(st, me) === st.team;
+    const roster = t => st.p.map((p, i) => teamOf(st, i) === t ? p.name + (isMaster(st, i) ? ' 👁' : '') : null).filter(Boolean).join(' · ');
     el.append(h('div', { class: 'sw-head' },
-      h('div', { class: 'sw-team red' + (st.team === 0 ? ' on' : '') }, `Red ${left(st, 0)} left`, h('div', { class: 'small' }, st.coop ? st.p.map(p => p.name).join(', ') : `${st.p[0].name} 👁 · ${st.p[2].name}`)),
-      h('div', { class: 'sw-team blue' + (st.team === 1 ? ' on' : '') }, `Blue ${left(st, 1)} left`, h('div', { class: 'small' }, st.coop ? 'Rival' : `${st.p[1].name} 👁 · ${st.p[3].name}`))));
+      h('div', { class: 'sw-team red' + (st.team === 0 ? ' on' : '') }, `Red ${left(st, 0)} left`, h('div', { class: 'small' }, roster(0))),
+      h('div', { class: 'sw-team blue' + (st.team === 1 ? ' on' : '') }, `Blue ${left(st, 1)} left`, h('div', { class: 'small' }, st.coop ? 'Rival' : roster(1)))));
     let status;
     if (st.done) status = `${TEAM[st.done.team]} wins! ${st.done.why}`;
     else if (st.phase === 'clue') status = master && mine ? 'Give your team a clue' : `${TEAM[st.team]} spymaster is thinking…`;
