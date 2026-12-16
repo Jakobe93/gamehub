@@ -25,16 +25,18 @@ import fleet from './fleet.js';
 import backgammon from './backgammon.js';
 import stackup from './stackup.js';
 import dominoes from './dominoes.js';
+import roulette from './roulette.js';
+import craps from './craps.js';
 
 export const CATEGORIES = [['cards', 'Cards'], ['casino', 'Casino'], ['board', 'Board'], ['dice', 'Dice'], ['party', 'Party']];
 const CAT = {
   cards: [clash, stackup, cribbage, euchre, hearts, spades, durak, liars],
-  casino: [holdem, blackjack, drawpoker, baccarat],
+  casino: [roulette, craps, holdem, blackjack, drawpoker, baccarat],
   board: [fleet, backgammon, dominoes, landlord, wordsmith, chess, checkers, ludo, connect4, tictactoe],
   dice: [fivedice, farkle],
   party: [sketchy, spywords, trivia],
 };
 for (const [cat, games] of Object.entries(CAT)) for (const g of games) g.meta.cat = cat;
 
-export const GAME_LIST = [fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
+export const GAME_LIST = [fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
 export const GAMES = Object.fromEntries(GAME_LIST.map(g => [g.meta.id, g]));
