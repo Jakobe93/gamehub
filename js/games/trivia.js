@@ -88,7 +88,7 @@ export default {
       if (st.phase === 'reveal') cls += i === st.correct ? ' right' : mine?.choice === i ? ' wrong' : ' dimmed';
       else if (mine?.choice === i) cls += ' picked';
       const who = st.phase === 'reveal' ? st.p.map((p, s) => st.answers[s]?.choice === i ? h('b', { style: { color: COLORS[s] } }, '●') : null) : null;
-      return h('button', { class: cls, disabled: st.phase !== 'ask' || !!mine, onclick: () => ctx.send({ choice: i }) }, o, who ? h('span', { class: 'who' }, who) : null);
+      return h('button', { 'data-k': `t-${st.q.n}-${i}`, 'data-v': cls, class: cls, disabled: st.phase !== 'ask' || !!mine, onclick: () => ctx.send({ choice: i }) }, o, who ? h('span', { class: 'who' }, who) : null);
     })));
     if (st.phase === 'ask') el.append(h('div', { class: 'center muted' }, mine ? 'Locked in. Waiting for the others…' : 'Pick an answer!'));
     if (st.phase === 'reveal') {

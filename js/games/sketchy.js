@@ -158,7 +158,7 @@ export default {
     if (st.phase === 'reveal' && ctx.local && drawing) el.append(h('div', { class: 'row center' }, btn('Next drawer', () => ctx.send({ type: 'next' }), 'primary')));
     // guesses / chat
     if (!ctx.local) {
-      const chat = h('div', { class: 'sk-chat' }, st.chat.slice(-8).map(m => h('div', { class: m.sys ? 'sys' : m.ok ? 'ok' : '' },
+      const chat = h('div', { class: 'sk-chat' }, st.chat.slice(-8).map((m, n, arr) => h('div', { 'data-k': `chat-${st.chat.length - arr.length + n}-${st.turnNo}`, class: m.sys ? 'sys' : m.ok ? 'ok' : '' },
         m.sys ? m.text : h('span', null, h('b', { style: { color: COLORS[m.seat] } }, st.p[m.seat].name + ': '), m.ok ? 'guessed it ✓' : m.text, m.close && m.seat === me ? h('em', { class: 'close' }, ' (so close!)') : ''))));
       el.append(chat);
       if (!drawing && st.phase === 'draw' && !st.correct.includes(me)) {

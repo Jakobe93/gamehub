@@ -1,5 +1,6 @@
 import { h, scoreStrip } from '../ui.js';
 import { fail, say, humanSeats, clone } from '../engine.js';
+import { trackPieces } from '../anim.js';
 
 // Board: 64 cells, null or {o: owner, k: king}. Seat 0 starts at the bottom and moves up.
 function fresh() {
@@ -103,6 +104,7 @@ export default {
     const count = o => st.b.filter(x => x?.o === o).length;
     el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${['Red', 'Black'][i]} · ${count(i)} left · ${v} won`));
     el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw') : mine ? (st.chain != null ? 'Keep jumping!' : ms.some(m => m.cap != null) ? 'You must capture' : 'Your move') : `${st.p[st.turn].name}'s move`));
+    const ids = trackPieces(ctx.store, st.b.map(p => p ? p.o + (p.k ? 'K' : '') : null));
     const g = h('div', { class: 'board8' });
     for (let k = 0; k < 64; k++) {
       const i = flip ? 63 - k : k, r = i >> 3, c = i & 7, dark = (r + c) % 2 === 1, pc = st.b[i];
@@ -111,7 +113,7 @@ export default {
       g.append(h('div', {
         class: 'sq ' + (dark ? 'dk' : 'lt') + (st.last?.includes(i) ? ' last' : '') + (sel === i ? ' sel' : '') + (target ? ' tgt' : '') + (canPick ? ' clickable' : ''),
         onclick: target ? () => { ctx.store.sel = null; ctx.send({ from: sel, to: i }); } : canPick ? () => { ctx.store.sel = i; ctx.rerender(); } : null
-      }, pc ? h('div', { class: 'ck o' + pc.o + (pc.k ? ' king' : '') }, pc.k ? '♛' : '') : null));
+      }, pc ? h('div', { class: 'ck o' + pc.o + (pc.k ? ' king' : ''), 'data-k': 'ck' + ids[i], 'data-to': '' }, pc.k ? '♛' : '') : null));
     }
     el.append(g);
     const row = h('div', { class: 'row center' });

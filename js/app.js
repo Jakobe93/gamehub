@@ -3,6 +3,7 @@ import { Session } from './engine.js';
 import { hostRoom, joinRoom } from './net.js';
 import { GAMES, GAME_LIST, CATEGORIES } from './games/index.js';
 import { iconEl } from './icons.js';
+import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 
 // ---------- identity ----------
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('gn.' + k, JSON.stringify(v)); } catch { } } };
@@ -272,9 +273,18 @@ function drawGame() {
   try { game.render(area, L.view, ctx); }
   catch (e) { console.error(e); area.append(h('p', { class: 'bad' }, 'Display error: ' + e.message)); }
   const top = topBar(game);
+  const prev = document.querySelector('.game.g-' + L.gameId);
+  const before = prev && S.animGame === L.gameId + L.seat ? snapshot(prev) : null;
+  S.animGame = L.gameId + L.seat;
   const keepScroll = document.querySelector('.game') ? window.scrollY : 0;
   screen(top, area, h('div', { id: 'reacts' }));
   if (keepScroll) window.scrollTo(0, keepScroll);
+  const oldStatus = prev?.querySelector('.status')?.textContent, newStatus = area.querySelector('.status');
+  if (before && newStatus && oldStatus !== newStatus.textContent) newStatus.animate?.([{ opacity: 0, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'ease-out' });
+  const won = L.view?.done && (L.view.done.w === L.seat || (Array.isArray(L.view.done.w) && L.view.done.w.includes(L.seat)));
+  if (before && won && !S.celebrated) { S.celebrated = true; confetti(); }
+  if (!L.view?.done) S.celebrated = false;
+  if (before) { play(area, before); tweenNumbers(area, before); } else area.animate?.([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 260, easing: 'ease-out' });
 }
 
 function topBar(game) {

@@ -151,8 +151,8 @@ export default {
       st.trump ? h('span', null, 'Trump: ', h('b', { class: RED[st.trump] ? 'bad' : '' }, suitSym(st.trump)), ` called by ${st.p[st.maker].name}${st.alone ? ' (alone)' : ''}`) : null));
     const tag = i => st.trump ? `${st.tricks[i]} tricks` : i === st.dealer ? 'dealer' : '';
     const showTrick = st.trick.length ? st.trick : (st.lastTrick && st.phase === 'play' ? st.lastTrick : []);
-    const center = st.phase === 'call1' ? h('div', null, cardEl(st.up), h('div', { class: 'small' }, 'turned up')) : st.phase === 'call2' ? h('div', { class: 'muted small' }, `${suitSym(st.up.s)} was turned down`) : null;
-    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: st.done || st.phase === 'scored' ? [] : [st.turn], tag, center, hidden: st.out >= 0 && st.phase === 'play' ? [st.out] : [] }));
+    const center = st.phase === 'call1' ? h('div', null, cardEl(st.up, { to: `deal` }), h('div', { class: 'small' }, 'turned up')) : st.phase === 'call2' ? h('div', { class: 'muted small' }, `${suitSym(st.up.s)} was turned down`) : null;
+    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: st.done || st.phase === 'scored' ? [] : [st.turn], tag, center, hidden: st.out >= 0 && st.phase === 'play' ? [st.out] : [], sink: st.trick[0]?.seat ?? st.turn }));
     if (myTurn && st.phase === 'call1') el.append(h('div', { class: 'row center' }, btn(me === st.dealer ? 'Pick up' : 'Order up', () => ctx.send({ type: 'order' }), 'primary'), btn('Alone', () => ctx.send({ type: 'order', alone: true })), btn('Pass', () => ctx.send({ type: 'pass' }), 'ghost')));
     if (myTurn && st.phase === 'call2') {
       const alone = ctx.store.alone;

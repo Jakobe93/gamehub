@@ -32,19 +32,19 @@ export function positions(n, viewer) {
 }
 
 // Felt table showing the current trick and each player's tag
-export function trickTable({ players, viewer, trick = [], turn = [], tag = () => '', center = null, hidden = [] }) {
+export function trickTable({ players, viewer, trick = [], turn = [], tag = () => '', center = null, hidden = [], sink = null }) {
   const pos = positions(players.length, viewer);
   const t = h('div', { class: 'trick' });
   players.forEach((p, i) => {
     if (hidden.includes(i)) return;
     const played = trick.find(x => x.seat === i);
-    const name = h('div', { class: 'pname' + (turn.includes(i) ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` } }, (i === viewer ? 'You' : p.name) + (tag(i) ? ' · ' + tag(i) : ''));
+    const name = h('div', { class: 'pname' + (turn.includes(i) ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` }, 'data-anchor': `seat-${i}`, 'data-sink': sink === i ? 'trick' : null }, (i === viewer ? 'You' : p.name) + (tag(i) ? ' · ' + tag(i) : ''));
     const [x, y] = pos[i], bottom = y > 70;
-    const slot = h('div', { class: 'tslot', style: { left: x + '%', top: y + '%' } }, bottom ? [played ? cardEl(played.c, { small: true }) : null, name] : [name, played ? cardEl(played.c, { small: true }) : null]);
+    const slot = h('div', { class: 'tslot', style: { left: x + '%', top: y + '%' } }, bottom ? [played ? cardEl(played.c, { small: true, from: `seat-${i}`, to: 'trick' }) : null, name] : [name, played ? cardEl(played.c, { small: true, from: `seat-${i}`, to: 'trick' }) : null]);
     t.append(slot);
   });
   if (center) t.append(h('div', { class: 'mid' }, center));
-  return h('div', { class: 'table' }, t);
+  return h('div', { class: 'table', 'data-anchor': 'deck' }, t);
 }
 
 // The viewer's hand; ok(c) says whether a card can be tapped right now
@@ -55,7 +55,7 @@ export function handRow(cards, { ok = () => false, onTap = null, sel = [] } = {}
   const any = cards.some((c, i) => ok(c, i)); // only grey out cards when it's actually your move
   cards.forEach((c, i) => {
     const can = ok(c, i);
-    row.append(cardEl(c, { sel: sel.includes(i), dim: onTap && any && !can, onclick: can && onTap ? () => onTap(c, i) : null }));
+    row.append(cardEl(c, { sel: sel.includes(i), dim: onTap && any && !can, onclick: can && onTap ? () => onTap(c, i) : null, from: 'deck' }));
   });
   return row;
 }

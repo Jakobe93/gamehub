@@ -82,7 +82,7 @@ export default {
     const canGuess = mine && !master && st.phase === 'guess';
     el.append(h('div', { class: 'sw-grid' }, st.words.map((w, i) => {
       const k = st.key[i], cls = k == null ? '' : ['r', 'b', 'n', 'x'][k];
-      return h('div', { class: `sw-card ${cls}` + (st.shown[i] ? ' shown' : '') + (canGuess && !st.shown[i] ? ' clickable' : ''), onclick: canGuess && !st.shown[i] ? () => ctx.confirm(`Guess ${w}?`, () => ctx.send({ type: 'guess', i })) : null }, k === 3 && !st.shown[i] ? '☠ ' + w : w);
+      return h('div', { 'data-k': `sw-${i}`, 'data-v': st.shown[i] ? 'shown' : '', 'data-flip': '', class: `sw-card ${cls}` + (st.shown[i] ? ' shown' : '') + (canGuess && !st.shown[i] ? ' clickable' : ''), onclick: canGuess && !st.shown[i] ? () => ctx.confirm(`Guess ${w}?`, () => ctx.send({ type: 'guess', i })) : null }, k === 3 && !st.shown[i] ? '☠ ' + w : w);
     })));
     if (master && mine && st.phase === 'clue') {
       const word = h('input', { class: 'inp', placeholder: 'One-word clue', maxlength: 20, autocomplete: 'off' });

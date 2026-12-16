@@ -135,8 +135,8 @@ export default {
     let center = null;
     if (st.phase === 'scored') center = h('div', null, h('b', null, 'This hand'), st.p.map((p, i) => h('div', null, `${p.name}: +${st.handPts[i]}`)));
     else if (!st.broken && st.phase === 'play') center = h('div', { class: 'muted small' }, 'Hearts not broken');
-    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: turnSeats, tag: i => `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards`, center }));
-    if (st.received && st.phase === 'play' && st.received[me]) el.append(h('div', { class: 'center small muted' }, 'You received: ', st.received[me].map(c => cardEl(c, { small: true }))));
+    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: turnSeats, tag: i => `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards`, center, sink: st.trick[0]?.seat ?? st.turn }));
+    if (st.received && st.phase === 'play' && st.received[me]) el.append(h('div', { class: 'center small muted' }, 'You received: ', st.received[me].map(c => cardEl(c, { small: true, k: null }))));
     const sel = ctx.store.sel ||= [];
     if (st.phase === 'pass' && !st.passes[me]) {
       el.append(handRow(hand, { ok: () => true, sel: sel.map(c => hand.findIndex(x => same(x, c))), onTap: c => { const k = sel.findIndex(x => same(x, c)); if (k >= 0) sel.splice(k, 1); else if (sel.length < 3) sel.push(c); ctx.rerender(); } }));

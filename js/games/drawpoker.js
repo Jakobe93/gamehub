@@ -110,19 +110,19 @@ export default {
     const me = ctx.seat, pot = st.put.reduce((a, b) => a + b, 0);
     const myBet = !st.done && st.turn === me && (st.phase === 'bet1' || st.phase === 'bet2');
     const seatEl = i => h('div', { class: 'pseat' + (st.turn === i ? ' on' : '') + (st.folded[i] || !st.inHand[i] ? ' out' : '') + (st.result?.pots.some(p => p.win.includes(i)) ? ' win' : '') },
-      h('div', { class: 'pcards' }, i === me ? null : (st.hand[i] || []).map(c => cardEl(c, { small: true, back: !c }))),
+      h('div', { class: 'pcards' }, i === me ? null : (st.hand[i] || []).map((c, k) => cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true }))),
       h('div', { class: 'pname' + (st.turn === i ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` } }, (i === me ? 'You' : st.p[i].name) + (i === st.button ? ' · D' : '')),
-      h('div', { class: 'pstack' }, st.stacks[i] > 0 || st.inHand[i] ? fmt(st.stacks[i]) : 'BUST', st.allin[i] ? h('span', { class: 'tag warn' }, 'All in') : null),
-      st.bet[i] ? chipTag(st.bet[i]) : null,
+      h('div', { class: 'pstack', 'data-anchor': `seat-${i}` }, st.stacks[i] > 0 || st.inHand[i] ? h('span', { 'data-k': `stack-${i}`, 'data-num': st.stacks[i] }, fmt(st.stacks[i])) : 'BUST', st.allin[i] ? h('span', { class: 'tag warn' }, 'All in') : null),
+      st.bet[i] ? h('span', { 'data-k': `bet-${i}`, 'data-to': 'pot', 'data-from': `seat-${i}` }, chipTag(st.bet[i])) : null,
       st.phase === 'draw' && st.drew[i] != null ? h('div', { class: 'small muted' }, st.drew[i] ? `Drew ${st.drew[i]}` : 'Pat') : null,
       st.result?.shown.includes(i) ? h('div', { class: 'small good' }, st.result.names[i]) : st.folded[i] && st.inHand[i] ? h('div', { class: 'small muted' }, 'Folded') : null);
-    el.append(ring(st.p.length, me, seatEl, h('div', { class: 'pot' }, 'Pot ', h('b', null, fmt(pot)))));
+    el.append(ring(st.p.length, me, seatEl, h('div', { class: 'pot', 'data-anchor': 'deck pot', 'data-sink': 'pot' }, 'Pot ', h('b', { 'data-k': 'pot', 'data-num': pot }, fmt(pot)))));
     const mine = st.hand[me]?.[0] ? st.hand[me] : null;
     const S = ctx.store; if (S.key !== st.handNo + st.phase) { S.key = st.handNo + st.phase; S.pick = []; }
     const drawing = st.phase === 'draw' && live(st).includes(me) && st.drew[me] == null;
     let status = st.done ? `${st.p[st.done.w[0]].name} wins the table!` : st.phase === 'result' ? (st.log.at(-1) || '') : drawing ? 'Tap cards to swap, then draw' : myBet ? 'Your turn' : st.phase === 'draw' ? 'Waiting for others to draw…' : `${st.p[st.turn]?.name || ''} is thinking…`;
     el.append(h('div', { class: 'status' }, status));
-    if (mine) el.append(h('div', { class: 'row center hand5' }, mine.map((c, i) => cardEl(c, { sel: S.pick.includes(i), onclick: drawing ? () => { const k = S.pick.indexOf(i); k >= 0 ? S.pick.splice(k, 1) : S.pick.length < maxDraw(mine) && S.pick.push(i); ctx.rerender(); } : null })),
+    if (mine) el.append(h('div', { class: 'row center hand5' }, mine.map((c, i) => cardEl(c, { k: `dm-${st.handNo}-${c.r}${c.s}`, from: 'deck', to: '', sel: S.pick.includes(i), onclick: drawing ? () => { const k = S.pick.indexOf(i); k >= 0 ? S.pick.splice(k, 1) : S.pick.length < maxDraw(mine) && S.pick.push(i); ctx.rerender(); } : null })),
       h('span', { class: 'tag cy' }, HAND_NAMES[rank5(mine)[0]])));
     if (drawing) el.append(h('div', { class: 'row center' }, btn(S.pick.length ? `Swap ${S.pick.length}` : 'Stand pat', () => ctx.send({ type: 'draw', idx: S.pick.slice() }), 'primary')));
     if (myBet) {

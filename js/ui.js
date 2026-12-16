@@ -24,22 +24,24 @@ const RED = { H: 1, D: 1 };
 export const suitSym = s => SUIT[s];
 export const rankLabel = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] || String(r));
 
-// card: {r, s}; opts: {onclick, sel, dim, small, back}
+// card: {r, s}; opts: {onclick, sel, dim, small, back, k, from, to}. k defaults to the card itself; pass k: null for none.
+const animAttrs = (o, k) => ({ 'data-k': k, 'data-from': o.from, 'data-to': o.to, 'data-v': o.v, 'data-flip': o.flip ? '' : null });
 export function cardEl(c, opts = {}) {
-  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : '') });
+  const k = opts.k !== undefined ? opts.k : c ? 'c' + c.r + c.s : null;
+  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : ''), ...animAttrs(opts, opts.k ?? null) });
   const cls = ['card', RED[c.s] ? 'red' : 'black'];
   if (opts.sel) cls.push('sel');
   if (opts.dim) cls.push('dim');
   if (opts.small) cls.push('small');
   if (opts.onclick) cls.push('clickable');
-  return h('div', { class: cls.join(' '), onclick: opts.onclick || null },
+  return h('div', { class: cls.join(' '), onclick: opts.onclick || null, ...animAttrs(opts, k) },
     h('span', { class: 'cr' }, rankLabel(c.r)), h('span', { class: 'cs' }, SUIT[c.s]),
     h('span', { class: 'cc' }, SUIT[c.s]));
 }
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
 export function dieEl(v, opts = {}) {
-  const d = h('div', { class: 'die' + (opts.held ? ' held' : '') + (opts.onclick ? ' clickable' : '') + (opts.roll ? ' rolling' : ''), onclick: opts.onclick || null });
+  const d = h('div', { class: 'die' + (opts.held ? ' held' : '') + (opts.onclick ? ' clickable' : '') + (opts.roll ? ' rolling' : ''), onclick: opts.onclick || null, 'data-k': opts.k || null });
   for (let i = 1; i <= 9; i++) d.append(h('i', { class: (v && PIPS[v].includes(i)) ? 'pip' : '' }));
   return d;
 }
@@ -71,10 +73,12 @@ export function playerChip(p, i, extra) {
 }
 
 // Scoreboard strip: rows of [name, value], highlights the active seat
-export function scoreStrip(players, values, active = [], fmt = v => v) {
+const plain = v => v;
+export function scoreStrip(players, values, active = [], fmt = plain) {
   return h('div', { class: 'scores' + (players.length > 4 ? ' many' : '') }, players.map((p, i) =>
-    h('div', { class: 'score' + (active.includes(i) ? ' active' : ''), style: { borderColor: COLORS[i % COLORS.length] } },
-      h('div', { class: 'sname' }, p.name), h('div', { class: 'sval' }, fmt(values[i], i)))));
+    h('div', { class: 'score' + (active.includes(i) ? ' active' : ''), style: { borderColor: COLORS[i % COLORS.length] }, 'data-anchor': `seat-${i}` },
+      h('div', { class: 'sname' }, p.name),
+      h('div', { class: 'sval', 'data-k': `score-${i}`, 'data-v': String(fmt(values[i], i)).slice(0, 40), 'data-num': fmt === plain && typeof values[i] === 'number' ? values[i] : null }, fmt(values[i], i)))));
 }
 
 export function logEl(log) {

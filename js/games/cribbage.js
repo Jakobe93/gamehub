@@ -171,8 +171,8 @@ export default {
     // score pegs
     const lanes = n === 4 ? [[0, 2], [1, 3]] : st.p.map((_, i) => [i]);
     el.append(h('div', { class: 'crib-board' }, lanes.map((seats, k) => h('div', { class: 'lane' },
-      h('div', { class: 'lane-name' }, seats.map(s => s === me ? 'You' : st.p[s].name).join(' & '), h('b', null, ` ${st.score[k]}`)),
-      h('div', { class: 'track' }, h('div', { class: 'peg back', style: { left: `${(st.prev[k] / WIN) * 100}%`, background: COLORS[seats[0]] } }), h('div', { class: 'peg', style: { left: `${(st.score[k] / WIN) * 100}%`, background: COLORS[seats[0]] } }))))));
+      h('div', { class: 'lane-name' }, seats.map(s => s === me ? 'You' : st.p[s].name).join(' & '), h('b', { 'data-k': `cs-${k}`, 'data-num': st.score[k], 'data-fmt': 'plain' }, ` ${st.score[k]}`)),
+      h('div', { class: 'track' }, h('div', { class: 'peg back', style: { left: `${(st.prev[k] / WIN) * 100}%`, background: COLORS[seats[0]] } }), h('div', { class: 'peg', style: { left: `${(st.score[k] / WIN) * 100}%`, background: COLORS[seats[0]] }, 'data-k': `peg-${k}` }))))));
     const myTurn = !st.done && st.turn === me && st.phase === 'peg';
     let status;
     if (st.done) status = `${st.done.w.map(i => st.p[i].name).join(' & ')} win${st.done.w.length > 1 ? '' : 's'}!`;
@@ -183,16 +183,16 @@ export default {
     if (st.phase === 'peg' || (st.phase === 'discard' && st.starter)) {
       el.append(h('div', { class: 'table crib-table' },
         h('div', { class: 'row center' }, h('div', { class: 'center small' }, cardEl(st.starter), h('div', null, 'starter')),
-          h('div', { class: 'count' }, h('div', { class: 'big-count' }, st.count), h('div', { class: 'small' }, 'count')),
+          h('div', { class: 'count' }, h('div', { class: 'big-count', 'data-k': 'count', 'data-v': st.count }, st.count), h('div', { class: 'small' }, 'count')),
           h('div', { class: 'center small' }, cardEl(null, { back: true }), h('div', null, `${st.p[st.dealer].name}'s crib`))),
-        h('div', { class: 'pile' }, st.pile.map(c => cardEl(c, { small: true }))),
-        h('div', { class: 'played' }, st.p.map((p, i) => h('div', { class: 'pl' + (st.turn === i ? ' on' : '') }, h('span', { class: 'pname' + (st.turn === i ? ' turn' : '') }, i === me ? 'You' : p.name), ' ', st.played[i].map(c => cardEl(c, { small: true, dim: !st.pile.some(x => same(x, c)) })))))));
+        h('div', { class: 'pile', 'data-sink': 'count' }, st.pile.map(c => cardEl(c, { small: true, from: `seat-${st.played.findIndex(pl => pl.some(x => x.r === c.r && x.s === c.s))}`, to: 'count' }))),
+        h('div', { class: 'played' }, st.p.map((p, i) => h('div', { class: 'pl' + (st.turn === i ? ' on' : '') }, h('span', { class: 'pname' + (st.turn === i ? ' turn' : ''), 'data-anchor': `seat-${i}` }, i === me ? 'You' : p.name), ' ', st.played[i].map(c => cardEl(c, { small: true, k: null, dim: !st.pile.some(x => same(x, c)) })))))));
     }
     if (st.phase === 'show') {
       el.append(h('div', { class: 'row center' }, cardEl(st.starter), h('span', { class: 'muted' }, ' starter')));
       st.show.forEach(sh => el.append(h('div', { class: 'show-row' },
         h('div', null, h('b', null, (sh.seat === me ? 'You' : st.p[sh.seat].name) + ' · ' + sh.label), h('span', { class: 'good' }, ` +${sh.total}`)),
-        h('div', { class: 'hand mini' }, sh.cards.map(c => cardEl(c, { small: true }))),
+        h('div', { class: 'hand mini' }, sh.cards.map(c => cardEl(c, { small: true, k: `show-${sh.seat}-${sh.label}-${c.r}${c.s}` }))),
         h('div', { class: 'small muted' }, sh.parts.length ? sh.parts.map(p => `${p[0]} ${p[1]}`).join(' · ') : 'Nineteen (nothing!)'))));
       if (!st.done) el.append(h('div', { class: 'row center' }, btn('Next deal', () => ctx.send({ type: 'next' }), 'primary')));
     } else {

@@ -2,6 +2,7 @@ import { h, btn, COLORS } from '../ui.js';
 import { fail, say, humanSeats, rnd } from '../engine.js';
 import * as SF from '../sf.js';
 import { asset } from '../assets.js';
+import { trackPieces } from '../anim.js';
 
 // Board: 64 chars, index r*8+c, r=0 is rank 8. Uppercase = white (seat 0), lowercase = black (seat 1).
 const START = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
@@ -297,6 +298,7 @@ export default {
     const top = flip ? 0 : 1, bottom = flip ? 1 : 0;
     el.append(bar(top));
     // board with eval bar
+    const ids = trackPieces(S, shown.b);
     const g = h('div', { class: 'board8 chess' });
     for (let k = 0; k < 64; k++) {
       const i = flip ? 63 - k : k, r = i >> 3, c = i & 7, p = shown.b[i];
@@ -310,7 +312,7 @@ export default {
       g.append(h('div', {
         class: 'sq ' + ((r + c) % 2 ? 'dk' : 'lt') + (shown.last?.includes(i) ? ' last' : '') + (sel === i ? ' sel' : '') + (tgts.length ? (p !== '.' ? ' tgt cap' : ' tgt') : '') + (check && i === ks ? ' check' : '') + (canPick ? ' clickable' : ''),
         onclick: tgts.length ? go : canPick ? () => { S.sel = i; ctx.rerender(); } : null
-      }, p !== '.' ? h('img', { class: 'pc', src: PIECE(p), alt: p, draggable: 'false' }) : null,
+      }, p !== '.' ? h('img', { class: 'pc', src: PIECE(p), alt: p, draggable: 'false', 'data-k': 'pc' + ids[i], 'data-to': '' }) : null,
         (c === (flip ? 7 : 0)) ? h('i', { class: 'rk' }, 8 - r) : null, (r === (flip ? 0 : 7)) ? h('i', { class: 'fl' }, 'abcdefgh'[c]) : null));
     }
     // hint arrow

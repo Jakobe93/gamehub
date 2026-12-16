@@ -39,7 +39,7 @@ function endBout(st, took) {
   const def = st.defender;
   if (took) { st.hands[def].push(...st.table.flatMap(p => p.d ? [p.a, p.d] : [p.a])); say(st, `${st.p[def].name} picks up ${st.table.length * 2 - st.table.filter(p => !p.d).length} cards`); }
   else say(st, `${st.p[def].name} beats off the attack. Bito!`);
-  st.lastTable = st.table;
+  st.lastTable = st.table; st.lastBout = { took, def };
   draw(st); checkOut(st);
   if (st.done) return;
   const nextAtt = took ? nextIn(st, def) : (st.out[def] ? nextIn(st, def) : def);
@@ -132,10 +132,12 @@ export default {
     const tableEl = h('div', { class: 'durak-table' }, st.table.map((p, i) => h('div', {
       class: 'dpair' + (myTurn && st.phase === 'defend' && !p.d && pick && beats(pick, p.a, st.trump) ? ' can clickable' : ''),
       onclick: myTurn && st.phase === 'defend' && !p.d && pick ? () => { ctx.store.pick = null; ctx.send({ type: 'beat', i, card: pick }); } : null
-    }, cardEl(p.a, { small: true }), p.d ? h('div', { class: 'dcover' }, cardEl(p.d, { small: true })) : null)));
-    el.append(h('div', { class: 'table' },
+    }, cardEl(p.a, { small: true, from: `seat-${p.by}`, to: 'bout' }), p.d ? h('div', { class: 'dcover' }, cardEl(p.d, { small: true, from: `seat-${st.defender}`, to: 'bout' })) : null)));
+    const sinkSeat = st.lastBout?.took ? st.lastBout.def : null;
+    if (sinkSeat != null) { const seatEl = el.querySelector(`[data-anchor~="seat-${sinkSeat}"]`); if (seatEl) seatEl.dataset.sink = 'bout'; }
+    el.append(h('div', { class: 'table', 'data-anchor': 'deck', 'data-sink': sinkSeat == null ? 'bout' : null },
       h('div', { class: 'row', style: { justifyContent: 'space-between' } },
-        h('div', { class: 'center small' }, st.stock ? cardEl(st.trumpCard, { small: true }) : h('div', { class: 'face' }, suitSym(st.trump)), h('div', null, `Trump ${suitSym(st.trump)} · deck ${st.stock}`)),
+        h('div', { class: 'center small' }, st.stock ? cardEl(st.trumpCard, { small: true, k: 'trump' }) : h('div', { class: 'face' }, suitSym(st.trump)), h('div', null, `Trump ${suitSym(st.trump)} · deck ${st.stock}`)),
         h('div', { class: 'small muted' }, `Bout: ${st.table.length}/${st.limit}`)),
       st.table.length ? tableEl : h('div', { class: 'center muted pad' }, 'Table is empty')));
     if (myTurn) {

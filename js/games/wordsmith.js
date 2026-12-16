@@ -186,7 +186,7 @@ export default {
       const cell = h('div', {
         class: 'ws-cell ' + (PREM[i] ? 'p' + PREM[i] : '') + (i === CENTER ? ' star' : '') + (st.last.includes(i) ? ' last' : ''),
         onclick: !myTurn ? null : p ? () => { S.placed = placed.filter(x => x !== p); ctx.rerender(); } : (!t && S.pick != null) ? () => place(i) : null
-      }, t || p ? h('div', { class: 'tile' + (p ? ' pending' : '') + ((t || p).blank ? ' blank' : '') }, (t || p).l, h('sub', null, (t || p).blank ? '' : VAL[(t || p).l])) : (PREM[i] ? h('span', null, i === CENTER ? '★' : PREM[i]) : ''));
+      }, t || p ? h('div', { 'data-k': p ? `rk-${p.ri}` : `wt-${i}`, class: 'tile' + (p ? ' pending' : '') + ((t || p).blank ? ' blank' : '') }, (t || p).l, h('sub', null, (t || p).blank ? '' : VAL[(t || p).l])) : (PREM[i] ? h('span', null, i === CENTER ? '★' : PREM[i]) : ''));
       g.append(cell);
     }
     const place = i => {
@@ -196,12 +196,13 @@ export default {
       else put(l, false);
     };
     el.append(h('div', { class: 'ws-wrap' }, g));
-    el.append(h('div', { class: 'muted center small' }, `${st.bag} tiles in the bag`));
+    el.append(h('div', { class: 'muted center small', 'data-anchor': 'bag' }, `${st.bag} tiles in the bag`));
     const rackEl = h('div', { class: 'ws-rack' });
     S.order.forEach(ri => {
       if (ri >= rack.length || usedIdx.has(ri)) return;
       const l = rack[ri], swapping = S.swap;
       rackEl.append(h('div', {
+        'data-k': `rk-${ri}`, 'data-from': 'bag',
         class: 'tile big' + (S.pick === ri ? ' sel' : '') + (swapping?.includes(ri) ? ' sel' : '') + (l === '?' ? ' blank' : ''),
         onclick: myTurn ? () => { if (swapping) { const k = swapping.indexOf(ri); k >= 0 ? swapping.splice(k, 1) : swapping.push(ri); } else S.pick = S.pick === ri ? null : ri; ctx.rerender(); } : null
       }, l === '?' ? ' ' : l, h('sub', null, VAL[l] || '')));

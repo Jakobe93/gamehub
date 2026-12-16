@@ -250,13 +250,13 @@ export default {
     const me = ctx.seat, myTurn = !st.done && !st.trade && st.turn === me;
     // money strip
     el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score' + (st.turn === i && !st.done ? ' active' : ''), style: { borderColor: COLORS[i] } },
-      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' · jail' : '') + (st.free[i] ? ' · free card' : '')), h('div', { class: 'sval' }, st.broke[i] ? 'out' : `$${st.cash[i]}`)))));
+      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' · jail' : '') + (st.free[i] ? ' · free card' : '')), h('div', { class: 'sval', 'data-k': `cash-${i}`, 'data-num': st.broke[i] ? null : st.cash[i], 'data-prefix': '$' }, st.broke[i] ? 'out' : `$${st.cash[i]}`)))));
     // board
     const board = h('div', { class: 'mono' });
     const coord = i => i <= 10 ? [10 - i, 10] : i <= 20 ? [0, 20 - i] : i <= 30 ? [i - 20, 0] : [10, i - 30];
     BOARD.forEach((b, i) => {
       const [x, y] = coord(i);
-      const tokens = st.p.map((_, s) => !st.broke[s] && st.pos[s] === i ? h('i', { class: 'tkn', style: { background: COLORS[s] } }) : null);
+      const tokens = st.p.map((_, s) => !st.broke[s] && st.pos[s] === i ? h('i', { class: 'tkn', style: { background: COLORS[s] }, 'data-k': `tok-${s}` }) : null);
       const side = i < 10 ? 'b' : i < 20 ? 'l' : i < 30 ? 't' : 'r';
       board.append(h('div', {
         class: `msq ${side}` + (i % 10 === 0 ? ' corner' : '') + (st.mort[i] ? ' mort' : '') + (ctx.store.sel === i ? ' on' : ''),

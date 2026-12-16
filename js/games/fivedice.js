@@ -124,7 +124,7 @@ export default {
       tbl.append(row(label, i => {
         const v = st.cards[i][c];
         const can = mine && i === st.turn && st.rolls && v == null;
-        return h('td', { class: (can ? 'pick clickable' : '') + (v != null ? ' used' : ''), onclick: can ? () => ctx.send({ type: 'score', cat: c }) : null },
+        return h('td', { 'data-k': `fd-${i}-${c}`, 'data-v': v ?? '', class: (can ? 'pick clickable' : '') + (v != null ? ' used' : ''), onclick: can ? () => ctx.send({ type: 'score', cat: c }) : null },
           v != null ? v : can ? h('span', { class: 'preview' }, scoreFor(c, st.dice, st.cards[i])) : '');
       }));
       if (ci === 5) tbl.append(row('Bonus (63+)', i => { const t = totals(st.cards[i]); return h('td', { class: 'sub' }, t.bonus ? 35 : `${t.up}/63`); }, 'subrow'));

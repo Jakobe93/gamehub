@@ -114,7 +114,7 @@ export default {
     const tag = i => st.bids[i] == null ? '…' : `${st.tricks[i]}/${st.bids[i] === 0 ? 'nil' : st.bids[i]}`;
     const showTrick = st.trick.length ? st.trick : (st.lastTrick && st.phase === 'play' ? st.lastTrick : []);
     const center = st.phase === 'scored' ? h('div', { class: 'small' }, st.result.map(r => h('div', null, r))) : st.phase === 'play' && !st.broken ? h('div', { class: 'muted small' }, 'Spades not broken') : null;
-    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: st.done || st.phase === 'scored' ? [] : [st.turn], tag, center }));
+    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: st.done || st.phase === 'scored' ? [] : [st.turn], tag, center, sink: st.trick[0]?.seat ?? st.turn }));
     if (st.phase === 'bid' && st.turn === me) {
       el.append(h('div', { class: 'muted center small' }, `Suggested: ${estimate(hand)}`));
       el.append(h('div', { class: 'bid-row' }, btn('Nil', () => ctx.send({ type: 'bid', bid: 0 }), 'small'), range(1, 13).map(b => btn(String(b), () => ctx.send({ type: 'bid', bid: b }), 'small'))));

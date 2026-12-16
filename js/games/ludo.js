@@ -132,6 +132,7 @@ export default {
       const can = tk.s === ctx.seat && ms.includes(tk.t);
       const off = list.length > 1 ? (k - (list.length - 1) / 2) * 0.22 : 0;
       g.append(h('div', {
+        'data-k': `tok-${tk.s}-${tk.t}`,
         class: 'tok' + (can ? ' can' : '') + (st.last && st.last.seat === tk.s && st.last.t === tk.t ? ' moved' : ''),
         style: { left: `${((tk.xy[0] + 0.5 + off) / 15) * 100}%`, top: `${((tk.xy[1] + 0.5 + off) / 15) * 100}%`, background: CCOL[tk.c] },
         onclick: can ? () => ctx.send({ type: 'move', t: tk.t }) : null
