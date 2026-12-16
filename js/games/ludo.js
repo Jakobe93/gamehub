@@ -114,7 +114,7 @@ export default {
       cell(x, y, 'trk' + (SAFE.has(i) ? ' safe' : ''), startOf >= 0 ? { background: CCOL[startOf] + '88' } : null, SAFE.has(i) && startOf < 0 ? '★' : '');
     });
     HOME_COL.forEach((cells, c) => cells.forEach(([x, y]) => cell(x, y, 'trk', { background: CCOL[c] + '77' })));
-    cell(6, 6, 'center', { gridColumn: '7 / span 3', gridRow: '7 / span 3' }, '🏠');
+    cell(6, 6, 'center', { gridColumn: '7 / span 3', gridRow: '7 / span 3' }, '');
     // tokens: group by position
     const spots = new Map();
     st.tok.forEach((toks, s) => toks.forEach((q, t) => {

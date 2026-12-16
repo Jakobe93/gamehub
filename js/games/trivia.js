@@ -72,7 +72,7 @@ export default {
     const me = ctx.seat;
     if (ctx.store.iv) clearInterval(ctx.store.iv);
     el.append(scoreStrip(st.p, st.scores, [], (v, i) => `${v}${st.phase === 'ask' && st.answers[i] ? ' ✔' : ''}`));
-    if (st.done) { el.append(h('div', { class: 'status' }, `🏆 ${st.done.w.map(i => st.p[i].name).join(' & ')} wins!`)); return; }
+    if (st.done) { el.append(h('div', { class: 'status' }, `${st.done.w.map(i => st.p[i].name).join(' & ')} wins!`)); return; }
     const skew = Date.now() - st.now;
     const bar = h('div', { class: 'tbar' }, h('i'));
     if (st.endsAt) {

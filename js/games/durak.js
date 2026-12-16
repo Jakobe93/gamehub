@@ -22,7 +22,7 @@ function checkOut(st) {
   const left = inPlay(st);
   if (left.length <= 1) {
     st.done = { durak: left[0] ?? null, w: st.p.map((_, i) => i).filter(i => i !== left[0]) };
-    say(st, left.length ? `${st.p[left[0]].name} is the DURAK! 🤡` : 'Everyone got out: a draw!');
+    say(st, left.length ? `${st.p[left[0]].name} is the DURAK!` : 'Everyone got out: a draw!');
   }
 }
 function beginBout(st, attacker) {
@@ -121,10 +121,10 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, hand = Array.isArray(st.hands[me]) ? st.hands[me] : [];
     const counts = st.hands.map(hd => typeof hd === 'number' ? hd : hd.length);
-    el.append(scoreStrip(st.p, counts, st.done ? [] : [st.turn], (v, i) => st.out[i] ? '✅ safe' : `${v} cards` + (i === st.attacker ? ' ⚔️' : i === st.defender ? ' 🛡️' : '')));
+    el.append(scoreStrip(st.p, counts, st.done ? [] : [st.turn], (v, i) => st.out[i] ? 'Safe' : `${v} cards` + (i === st.attacker ? ' · attack' : i === st.defender ? ' · defend' : '')));
     const myTurn = !st.done && st.turn === me;
     let status;
-    if (st.done) status = st.done.durak == null ? 'Draw!' : st.done.durak === me ? 'You\'re the DURAK 🤡' : `${st.p[st.done.durak].name} is the durak 🤡`;
+    if (st.done) status = st.done.durak == null ? 'Draw!' : st.done.durak === me ? 'You\'re the DURAK' : `${st.p[st.done.durak].name} is the durak`;
     else if (st.phase === 'defend') status = myTurn ? 'Defend! Tap a card, then the attack to beat' : `${st.p[st.defender].name} is defending`;
     else status = myTurn ? (st.table.length ? 'Throw in a matching rank, or pass' : `Attack ${st.p[st.defender].name}`) : `${st.p[st.turn].name} is attacking`;
     el.append(h('div', { class: 'status' }, status));

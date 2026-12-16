@@ -103,7 +103,7 @@ function drawCard(st, seat, kind, dice) {
   if (e.repair) { const hs = owns(st, seat).reduce((s, i) => s + (st.houses[i] === 5 ? e.repair[1] : st.houses[i] * e.repair[0]), 0); if (!hs || charge(st, seat, hs, -1, 'repairs')) afterLand(st); return; }
 }
 function bankrupt(st, seat, to) {
-  say(st, `💸 ${st.p[seat].name} goes bankrupt!`);
+  say(st, `${st.p[seat].name} goes bankrupt!`);
   for (const i of owns(st, seat)) {
     st.houses[i] = 0;
     if (to >= 0) st.own[i] = to; else { st.own[i] = null; st.mort[i] = false; }
@@ -111,7 +111,7 @@ function bankrupt(st, seat, to) {
   if (to >= 0) { st.cash[to] += st.cash[seat]; st.free[to] += st.free[seat]; }
   st.cash[seat] = 0; st.free[seat] = 0; st.broke[seat] = true; st.debt = null;
   const left = alive(st);
-  if (left.length === 1) { st.done = { w: left }; say(st, `🏆 ${st.p[left[0]].name} owns the town!`); return; }
+  if (left.length === 1) { st.done = { w: left }; say(st, `${st.p[left[0]].name} owns the town!`); return; }
   if (st.trade && (st.trade.from === seat || st.trade.to === seat)) st.trade = null;
   nextPlayer(st);
 }
@@ -143,7 +143,7 @@ export default {
       if (t.mine.some(i => st.own[i] !== t.from) || t.theirs.some(i => st.own[i] !== t.to)) { say(st, 'Trade failed: properties changed'); return; }
       t.mine.forEach(i => st.own[i] = t.to); t.theirs.forEach(i => st.own[i] = t.from);
       st.cash[t.from] += t.get - t.give; st.cash[t.to] += t.give - t.get;
-      say(st, `🤝 ${st.p[t.from].name} and ${st.p[t.to].name} make a trade`);
+      say(st, `${st.p[t.from].name} and ${st.p[t.to].name} make a trade`);
       return;
     }
     if (seat !== st.turn) fail('Not your turn');
@@ -250,7 +250,7 @@ export default {
     const me = ctx.seat, myTurn = !st.done && !st.trade && st.turn === me;
     // money strip
     el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score' + (st.turn === i && !st.done ? ' active' : ''), style: { borderColor: COLORS[i] } },
-      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' 🔒' : '') + (st.free[i] ? ' 🎫' : '')), h('div', { class: 'sval' }, st.broke[i] ? '💸 out' : `$${st.cash[i]}`)))));
+      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' · jail' : '') + (st.free[i] ? ' · free card' : '')), h('div', { class: 'sval' }, st.broke[i] ? 'out' : `$${st.cash[i]}`)))));
     // board
     const board = h('div', { class: 'mono' });
     const coord = i => i <= 10 ? [10 - i, 10] : i <= 20 ? [0, 20 - i] : i <= 30 ? [i - 20, 0] : [10, i - 30];
@@ -262,8 +262,8 @@ export default {
         class: `msq ${side}` + (i % 10 === 0 ? ' corner' : '') + (st.mort[i] ? ' mort' : '') + (ctx.store.sel === i ? ' on' : ''),
         style: { gridColumn: x + 1, gridRow: y + 1 }, onclick: () => { ctx.store.sel = i; ctx.rerender(); }
       },
-        b.g ? h('div', { class: 'band', style: { background: G[b.g] } }, st.houses[i] === 5 ? '🏨' : st.houses[i] ? '🏠'.repeat(st.houses[i]) : '') : null,
-        h('div', { class: 'mname' }, { go: '➡️ GO', jail: '🔒', free: '🅿️', gojail: '👮', ch: '❓', cc: '📦', tax: '💰', rr: '🚂', ut: b.name.startsWith('Power') ? '💡' : '🚰' }[b.t] || b.name),
+        b.g ? h('div', { class: 'band', style: { background: G[b.g] } }, st.houses[i] === 5 ? h('i', { class: 'hotel' }) : Array.from({ length: st.houses[i] }, () => h('i', { class: 'house' }))) : null,
+        h('div', { class: 'mname' }, { go: 'GO', jail: 'JAIL', free: 'FREE PARKING', gojail: 'GO TO JAIL', ch: 'CHANCE', cc: 'COMMUNITY', tax: b.name.toUpperCase(), rr: b.name, ut: b.name }[b.t] || b.name),
         st.own[i] != null ? h('div', { class: 'owner', style: { background: COLORS[st.own[i]] } }) : null,
         h('div', { class: 'tkns' }, tokens)));
     });
@@ -272,12 +272,12 @@ export default {
     const fresh = ctx.store.rid !== st.rollId; ctx.store.rid = st.rollId;
     center.append(h('div', { class: 'dice-row' }, st.dice.map(v => dieEl(v, { roll: fresh }))));
     let status;
-    if (st.done) status = `🏆 ${st.p[st.done.w[0]].name} wins!`;
+    if (st.done) status = `${st.p[st.done.w[0]].name} wins!`;
     else if (st.trade) status = st.trade.to === me ? 'Trade offer for you!' : `${st.p[st.trade.to].name} is considering a trade…`;
     else if (st.phase === 'debt') status = st.turn === me ? `You owe $${st.debt.amt}. Raise cash!` : `${st.p[st.turn].name} is raising cash…`;
     else status = myTurn ? { roll: st.jail[me] ? 'You\'re in jail' : 'Your roll', buy: `Buy ${BOARD[st.pos[me]].name}?`, end: 'Build, trade, or end your turn' }[st.phase] : `${st.p[st.turn].name}'s turn`;
     center.append(h('div', { class: 'mstatus' }, status));
-    if (st.card) center.append(h('div', { class: 'mcard ' + st.card.kind }, (st.card.kind === 'ch' ? '❓ ' : '📦 ') + st.card.text));
+    if (st.card) center.append(h('div', { class: 'mcard ' + st.card.kind }, h('b', null, st.card.kind === 'ch' ? 'Chance: ' : 'Community: '), st.card.text));
     const acts = h('div', { class: 'row center' });
     if (myTurn) {
       if (st.phase === 'roll') {
@@ -317,7 +317,7 @@ export default {
     }
     // portfolio
     el.append(h('details', { class: 'portfolio' }, h('summary', null, 'Who owns what'), st.p.map((p, s) => h('div', { class: 'small' }, h('b', { style: { color: COLORS[s] } }, p.name + ': '),
-      owns(st, s).map(k => h('span', { class: 'ptag', style: { borderColor: G[BOARD[k].g] || '#888' } }, BOARD[k].name + (st.houses[k] ? ` ${st.houses[k] === 5 ? '🏨' : st.houses[k] + '🏠'}` : '') + (st.mort[k] ? ' (m)' : ''))), ` · worth $${netWorth(st, s)}`))));
+      owns(st, s).map(k => h('span', { class: 'ptag', style: { borderColor: G[BOARD[k].g] || '#888' } }, BOARD[k].name + (st.houses[k] ? ` ${st.houses[k] === 5 ? 'hotel' : st.houses[k] + 'h'}` : '') + (st.mort[k] ? ' (m)' : ''))), ` · worth $${netWorth(st, s)}`))));
     if (ctx.mode !== 'client' && !st.done) el.append(h('div', { class: 'row center' }, btn('End game & count net worth', () => ctx.confirm('End now? Highest net worth wins.', () => ctx.sendAs(st.turn, { type: 'endgame' })), 'ghost small')));
     el.append(logEl(st.log));
   }

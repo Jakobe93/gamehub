@@ -14,6 +14,7 @@ export class Session {
     this.listeners = new Set();
     this.botDelay = opts.botDelay || 750;
     this.timers = new Map();
+    this.thinking = new Set();
     this.state = game.setup(players.map(p => ({ name: p.name, bot: !!p.bot })), opts.options || {});
     this.version = 0;
     this.dead = false;
@@ -48,15 +49,21 @@ export class Session {
     if (this.dead || this.state.over) return;
     const seats = this.turn();
     for (const s of seats) {
-      if (!this.players[s]?.bot || this.timers.has(s)) continue;
+      if (!this.players[s]?.bot || this.timers.has(s) || this.thinking.has(s)) continue;
       const t = setTimeout(() => {
         this.timers.delete(s);
         if (this.dead) return;
         if (!this.turn().includes(s)) { this.scheduleBots(); return; }
         let a;
         try { a = this.game.bot(clone(this.state), s); } catch (e) { console.error('bot crashed', e); return; }
-        const err = this.act(s, a);
-        if (err) console.warn('bot move rejected', this.game.meta.id, s, a, err);
+        const v = this.version;
+        this.thinking.add(s);
+        Promise.resolve(a).then(move => {
+          this.thinking.delete(s);
+          if (this.dead || this.version !== v) { this.scheduleBots(); return; } // something changed while it thought
+          const err = this.act(s, move);
+          if (err) console.warn('bot move rejected', this.game.meta.id, s, move, err);
+        });
       }, this.botDelay * (0.7 + Math.random() * 0.6));
       this.timers.set(s, t);
     }

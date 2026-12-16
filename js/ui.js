@@ -67,14 +67,14 @@ export function modal(title, body, actions = [['Close', null]]) {
 export const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308', '#a855f7', '#14b8a6'];
 export function playerChip(p, i, extra) {
   return h('span', { class: 'chip', style: { borderColor: COLORS[i % COLORS.length] } },
-    h('b', { style: { color: COLORS[i % COLORS.length] } }, '●'), ' ', p.name, p.bot ? ' 🤖' : '', extra != null ? h('em', null, ' ' + extra) : null);
+    h('b', { style: { color: COLORS[i % COLORS.length] } }, '●'), ' ', p.name, p.bot ? h('span', { class: 'botmark' }, 'BOT') : '', extra != null ? h('em', null, ' ' + extra) : null);
 }
 
 // Scoreboard strip: rows of [name, value], highlights the active seat
 export function scoreStrip(players, values, active = [], fmt = v => v) {
   return h('div', { class: 'scores' + (players.length > 4 ? ' many' : '') }, players.map((p, i) =>
     h('div', { class: 'score' + (active.includes(i) ? ' active' : ''), style: { borderColor: COLORS[i % COLORS.length] } },
-      h('div', { class: 'sname' }, p.name + (p.bot ? ' 🤖' : '')), h('div', { class: 'sval' }, fmt(values[i], i)))));
+      h('div', { class: 'sname' }, p.name), h('div', { class: 'sval' }, fmt(values[i], i)))));
 }
 
 export function logEl(log) {

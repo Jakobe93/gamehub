@@ -23,7 +23,7 @@ async def main():
             if await pg.locator('.handoff button').count(): await pg.click('.handoff button')
             await pg.wait_for_timeout(wait)
             await pg.screenshot(path=f'shot-{g.replace(" ","_").replace(chr(39),"")}.png', full_page=True)
-            await pg.click('text=← Lobby'); await pg.click('text=Back to lobby')
+            await pg.click('.topbar button >> nth=0'); await pg.click('text=Back to lobby')
         print('errors:', [e for e in errs if '404' not in e])
         await b.close()
 asyncio.run(main())

@@ -26,10 +26,10 @@ function pull(st, seat) {
   st.shots[seat]++;
   const dead = st.shots[seat] === st.bullet[seat];
   st.reveal.shot = { seat, dead, n: st.shots[seat] };
-  if (dead) { st.alive[seat] = false; say(st, `💥 BANG. ${st.p[seat].name} is out!`); }
+  if (dead) { st.alive[seat] = false; say(st, `BANG. ${st.p[seat].name} is out!`); }
   else say(st, `*click* ${st.p[seat].name} survives (${st.shots[seat]}/6)`);
   const left = st.alive.map((a, i) => a ? i : -1).filter(i => i >= 0);
-  if (left.length === 1) { st.done = { w: left }; say(st, `🏆 ${st.p[left[0]].name} is the last one standing!`); }
+  if (left.length === 1) { st.done = { w: left }; say(st, `${st.p[left[0]].name} is the last one standing!`); }
 }
 
 export default {
@@ -97,16 +97,16 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, hand = Array.isArray(st.hands[me]) ? st.hands[me] : [];
     el.append(h('div', { class: 'liar-seats' }, st.p.map((p, i) => h('div', { class: 'lseat' + (st.turn === i && !st.reveal && !st.done ? ' on' : '') + (st.alive[i] ? '' : ' dead'), style: { borderColor: COLORS[i] } },
-      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (p.bot ? ' 🤖' : '')),
+      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (p.bot ? ' · bot' : '')),
       h('div', { class: 'cyl' }, Array.from({ length: 6 }, (_, k) => h('i', { class: k < st.shots[i] ? 'spent' : '' }))),
-      h('div', { class: 'small' }, st.alive[i] ? `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards` : '💀 out')))));
+      h('div', { class: 'small' }, st.alive[i] ? `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards` : 'Out')))));
     el.append(h('div', { class: 'table liar-table' },
       h('div', { class: 'center' }, h('div', { class: 'muted small' }, 'TABLE CARD'), h('div', { class: 'face big' }, st.table), h('div', null, FACES[st.table] + 's')),
       st.reveal ? h('div', { class: 'center reveal' },
         h('div', null, `${st.p[st.reveal.caller].name} called LIAR on ${st.p[st.reveal.liar].name}`),
         h('div', { class: 'row center' }, st.reveal.cards.map(c => h('div', { class: 'face' + (ok(c, st.table) ? ' good' : ' badc') }, c))),
         h('div', { class: st.reveal.lie ? 'bad' : 'good' }, st.reveal.lie ? 'BLUFF!' : 'TRUTH!'),
-        h('div', { class: 'shot ' + (st.reveal.shot.dead ? 'bang' : 'click') }, st.reveal.shot.dead ? `💥 BANG! ${st.p[st.reveal.shot.seat].name} is out` : `🔫 *click*: ${st.p[st.reveal.shot.seat].name} lives (${st.reveal.shot.n}/6)`))
+        h('div', { class: 'shot ' + (st.reveal.shot.dead ? 'bang' : 'click') }, st.reveal.shot.dead ? `BANG! ${st.p[st.reveal.shot.seat].name} is out` : `*click*: ${st.p[st.reveal.shot.seat].name} lives (${st.reveal.shot.n}/6)`))
         : h('div', { class: 'center' }, h('div', { class: 'pile-stack' }, st.pile ? `${st.pile} card${st.pile === 1 ? '' : 's'} in the pile` : 'Empty pile'),
           st.last ? h('div', null, `${st.last.seat === me ? 'You' : st.p[st.last.seat].name} claimed ${st.last.n} × ${FACES[st.table]}`) : null)));
     let status = st.done ? `${st.p[st.done.w[0]].name} wins!` : st.reveal ? '' : !st.alive[me] ? 'You\'re out. Watching…' : st.turn === me ? (hand.length ? 'Your turn' : 'No cards left: you must call') : `${st.p[st.turn].name} is thinking…`;

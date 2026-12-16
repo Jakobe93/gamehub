@@ -101,7 +101,7 @@ export default {
     const ms = mine ? legal(st) : [];
     const sel = ctx.store.sel != null && ms.some(m => m.from === ctx.store.sel) ? ctx.store.sel : (st.chain ?? null);
     const count = o => st.b.filter(x => x?.o === o).length;
-    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${['🔴', '⚫'][i]} ${count(i)} left · ${v} won`));
+    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${['Red', 'Black'][i]} · ${count(i)} left · ${v} won`));
     el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw') : mine ? (st.chain != null ? 'Keep jumping!' : ms.some(m => m.cap != null) ? 'You must capture' : 'Your move') : `${st.p[st.turn].name}'s move`));
     const g = h('div', { class: 'board8' });
     for (let k = 0; k < 64; k++) {

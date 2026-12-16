@@ -31,7 +31,7 @@ export function hostRoom({ onHello, onMessage, onLeave, onStatus }) {
             cid = String(msg.cid).slice(0, 40);
             const old = conns.get(cid); if (old && old !== conn) old.close();
             conns.set(cid, conn);
-            const err = onHello(cid, String(msg.name || 'Player').slice(0, 16));
+            const err = onHello(cid, String(msg.name || 'Player').slice(0, 16), msg.v);
             if (err) { conn.send({ t: 'denied', msg: err }); setTimeout(() => conn.close(), 300); conns.delete(cid); }
             return;
           }
@@ -50,13 +50,13 @@ export function hostRoom({ onHello, onMessage, onLeave, onStatus }) {
   });
 }
 
-export function joinRoom(code, { cid, name, onMessage, onStatus }) {
+export function joinRoom(code, { cid, name, v, onMessage, onStatus }) {
   return new Promise((resolve, reject) => {
     const peer = new window.Peer({ debug: 0, ...ICE });
     let conn = null, joined = false, closed = false;
     const connect = () => {
       conn = peer.connect(PREFIX + code.toUpperCase(), { reliable: true, serialization: 'json' });
-      conn.on('open', () => { conn.send({ t: 'hello', cid, name }); onStatus?.('connected'); });
+      conn.on('open', () => { conn.send({ t: 'hello', cid, name, v }); onStatus?.('connected'); });
       conn.on('data', msg => {
         if (msg?.t === 'denied') { reject(new Error(msg.msg)); closed = true; peer.destroy(); return; }
         if (!joined) { joined = true; resolve(api); }

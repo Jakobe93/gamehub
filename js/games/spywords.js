@@ -69,7 +69,7 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, master = isMaster(st, me);
     const mine = !st.done && ctx.seat >= 0 && teamOf(st, me) === st.team;
-    const roster = t => st.p.map((p, i) => teamOf(st, i) === t ? p.name + (isMaster(st, i) ? ' 👁' : '') : null).filter(Boolean).join(' · ');
+    const roster = t => st.p.map((p, i) => teamOf(st, i) === t ? p.name + (isMaster(st, i) ? ' (spymaster)' : '') : null).filter(Boolean).join(' · ');
     el.append(h('div', { class: 'sw-head' },
       h('div', { class: 'sw-team red' + (st.team === 0 ? ' on' : '') }, `Red ${left(st, 0)} left`, h('div', { class: 'small' }, roster(0))),
       h('div', { class: 'sw-team blue' + (st.team === 1 ? ' on' : '') }, `Blue ${left(st, 1)} left`, h('div', { class: 'small' }, st.coop ? 'Rival' : roster(1)))));

@@ -84,7 +84,7 @@ export default {
     if (!st.hands.some(hd => hd.length)) {
       const got = st.taken.map(t => t.reduce((s, c) => s + pts(c), 0));
       const moon = got.indexOf(26);
-      if (moon >= 0) { st.p.forEach((_, i) => { if (i !== moon) st.scores[i] += 26; }); say(st, `🌙 ${st.p[moon].name} SHOT THE MOON!`); }
+      if (moon >= 0) { st.p.forEach((_, i) => { if (i !== moon) st.scores[i] += 26; }); say(st, `${st.p[moon].name} SHOT THE MOON!`); }
       else got.forEach((g, i) => st.scores[i] += g);
       st.handPts = got;
       st.phase = 'scored';
@@ -135,7 +135,7 @@ export default {
     let center = null;
     if (st.phase === 'scored') center = h('div', null, h('b', null, 'This hand'), st.p.map((p, i) => h('div', null, `${p.name}: +${st.handPts[i]}`)));
     else if (!st.broken && st.phase === 'play') center = h('div', { class: 'muted small' }, 'Hearts not broken');
-    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: turnSeats, tag: i => `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length}🂠`, center }));
+    el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: turnSeats, tag: i => `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards`, center }));
     if (st.received && st.phase === 'play' && st.received[me]) el.append(h('div', { class: 'center small muted' }, 'You received: ', st.received[me].map(c => cardEl(c, { small: true }))));
     const sel = ctx.store.sel ||= [];
     if (st.phase === 'pass' && !st.passes[me]) {

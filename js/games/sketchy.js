@@ -104,18 +104,18 @@ export default {
     const me = ctx.seat, drawing = me === st.drawer && !st.done;
     if (ctx.store.iv) clearInterval(ctx.store.iv);
     const skew = Date.now() - st.now; // host clock → my clock
-    el.append(scoreStrip(st.p, st.scores, st.done ? st.done.w : [st.drawer], (v, i) => `${v}${st.correct.includes(i) ? ' ✅' : ''}${i === st.drawer ? ' ✏️' : ''}`));
+    el.append(scoreStrip(st.p, st.scores, st.done ? st.done.w : [st.drawer], (v, i) => `${v}${st.correct.includes(i) ? ' ✓' : ''}${i === st.drawer ? ' · drawing' : ''}`));
     const timer = h('span', { class: 'timer' });
     const tickUI = () => { if (!st.endsAt) { timer.textContent = ''; return; } const s = Math.max(0, Math.ceil((st.endsAt + skew - Date.now()) / 1000)); timer.textContent = `⏱ ${s}s`; };
     tickUI(); ctx.store.iv = setInterval(tickUI, 250);
     let top;
-    if (st.done) top = `🏆 ${st.done.w.map(i => st.p[i].name).join(' & ')} wins!`;
+    if (st.done) top = `${st.done.w.map(i => st.p[i].name).join(' & ')} wins!`;
     else if (st.phase === 'choose') top = drawing ? 'Pick a word to draw' : `${st.p[st.drawer].name} is choosing a word…`;
     else if (st.phase === 'reveal') top = `It was: ${st.word}`;
     else if (drawing) top = ctx.local ? null : `Draw: ${st.word}`;
     else top = st.word;
     const head = h('div', { class: 'status sk-word' }, top, ' ', timer);
-    if (drawing && st.phase === 'draw' && ctx.local) head.prepend(btn(ctx.store.peek ? `Word: ${st.word}` : '👁 Peek at word', () => { ctx.store.peek = !ctx.store.peek; ctx.rerender(); }, 'small'));
+    if (drawing && st.phase === 'draw' && ctx.local) head.prepend(btn(ctx.store.peek ? `Word: ${st.word}` : 'Peek at word', () => { ctx.store.peek = !ctx.store.peek; ctx.rerender(); }, 'small'));
     el.append(head);
     el.append(h('div', { class: 'muted center small' }, `Round ${Math.min(st.rounds, Math.floor(st.turnNo / st.p.length) + 1)}/${st.rounds}`));
     if (st.phase === 'choose' && drawing) { el.append(h('div', { class: 'row center' }, (st.choices || []).map(w => btn(w, () => ctx.send({ type: 'choose', word: w }), 'big')))); return; }
@@ -149,9 +149,9 @@ export default {
       const pal = ['#111111', '#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#8b5a2b', '#9ca3af', '#ffffff'];
       el.append(h('div', { class: 'sk-tools' }, pal.map(c => h('button', { class: 'sw' + (tool.c === c ? ' on' : ''), style: { background: c }, onclick: () => { tool.c = c; ctx.rerender(); } })),
         [3, 8, 18].map(w => h('button', { class: 'sz' + (tool.w === w ? ' on' : ''), onclick: () => { tool.w = w; ctx.rerender(); } }, h('i', { style: { width: w + 'px', height: w + 'px' } }))),
-        btn('🗑', () => ctx.ink({ clear: true }), 'small')));
+        btn('Clear', () => ctx.ink({ clear: true }), 'small')));
       const row = h('div', { class: 'row center' });
-      if (ctx.local) { row.append(h('span', { class: 'muted small' }, 'Who guessed it?')); st.p.forEach((p, i) => { if (i !== me && !st.correct.includes(i)) row.append(btn(`✅ ${p.name}`, () => ctx.send({ type: 'award', seat: i }), 'small primary')); }); }
+      if (ctx.local) { row.append(h('span', { class: 'muted small' }, 'Who guessed it?')); st.p.forEach((p, i) => { if (i !== me && !st.correct.includes(i)) row.append(btn(`${p.name} got it`, () => ctx.send({ type: 'award', seat: i }), 'small primary')); }); }
       row.append(btn('End turn', () => ctx.send({ type: 'skip' }), 'ghost small'));
       el.append(row);
     }
@@ -159,7 +159,7 @@ export default {
     // guesses / chat
     if (!ctx.local) {
       const chat = h('div', { class: 'sk-chat' }, st.chat.slice(-8).map(m => h('div', { class: m.sys ? 'sys' : m.ok ? 'ok' : '' },
-        m.sys ? m.text : h('span', null, h('b', { style: { color: COLORS[m.seat] } }, st.p[m.seat].name + ': '), m.ok ? 'guessed it! ✅' : m.text, m.close && m.seat === me ? h('em', { class: 'close' }, ' (so close!)') : ''))));
+        m.sys ? m.text : h('span', null, h('b', { style: { color: COLORS[m.seat] } }, st.p[m.seat].name + ': '), m.ok ? 'guessed it ✓' : m.text, m.close && m.seat === me ? h('em', { class: 'close' }, ' (so close!)') : ''))));
       el.append(chat);
       if (!drawing && st.phase === 'draw' && !st.correct.includes(me)) {
         const inp = h('input', { class: 'inp', placeholder: 'Type your guess…', autocomplete: 'off', maxlength: 40 });
