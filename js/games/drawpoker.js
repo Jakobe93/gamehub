@@ -110,7 +110,7 @@ export default {
     const me = ctx.seat, pot = st.put.reduce((a, b) => a + b, 0);
     const myBet = !st.done && st.turn === me && (st.phase === 'bet1' || st.phase === 'bet2');
     const seatEl = i => h('div', { class: 'pseat' + (st.turn === i ? ' on' : '') + (st.folded[i] || !st.inHand[i] ? ' out' : '') + (st.result?.pots.some(p => p.win.includes(i)) ? ' win' : '') },
-      h('div', { class: 'pcards' }, i === me ? null : (st.hand[i] || []).map((c, k) => cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true }))),
+      h('div', { class: 'pcards' }, i === me ? null : (st.hand[i] || []).map((c, k) => cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true, deal: k * st.p.length + ((i - st.button - 1 + st.p.length) % st.p.length) }))),
       h('div', { class: 'pname' + (st.turn === i ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` } }, (i === me ? 'You' : st.p[i].name) + (i === st.button ? ' · D' : '')),
       h('div', { class: 'pstack', 'data-anchor': `seat-${i}` }, st.stacks[i] > 0 || st.inHand[i] ? h('span', { 'data-k': `stack-${i}`, 'data-num': st.stacks[i] }, fmt(st.stacks[i])) : 'BUST', st.allin[i] ? h('span', { class: 'tag warn' }, 'All in') : null),
       st.bet[i] ? h('span', { 'data-k': `bet-${i}`, 'data-to': 'pot', 'data-from': `seat-${i}` }, chipTag(st.bet[i])) : null,

@@ -185,9 +185,12 @@ export default {
     el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score' + (st.cur?.seat === i ? ' active' : ''), style: { borderColor: COLORS[i] } },
       h('div', { class: 'sname' }, i === me ? 'You' : p.name), h('div', { class: 'sval', 'data-k': `chips-${i}`, 'data-num': st.chips[i] }, fmt(st.chips[i]))))));
     const dealerShown = st.dealer.filter(Boolean);
+    // dealing order: one card to each seat in turn, then the dealer, twice round
+    const inPlay = st.p.map((_, i) => i).filter(i => (st.hands[i] || []).length), m = inPlay.length;
+    const dealIdx = (i, hk, n) => hk === 0 && n < 2 ? n * (m + 1) + inPlay.indexOf(i) : null;
     const dt = dealerShown.length ? total(dealerShown) : null;
     const table = h('div', { class: 'table bj', 'data-anchor': 'shoe' },
-      h('div', { class: 'bj-dealer' }, h('span', { class: 'tag off' }, 'Dealer'), h('div', { class: 'bj-cards' }, st.dealer.map((c, k) => cardEl(c, { back: !c, k: `bjd-${st.round}-${k}`, from: 'shoe', to: '', v: c ? 'up' : 'down', flip: true }))),
+      h('div', { class: 'bj-dealer' }, h('span', { class: 'tag off' }, 'Dealer'), h('div', { class: 'bj-cards' }, st.dealer.map((c, k) => cardEl(c, { back: !c, k: `bjd-${st.round}-${k}`, from: 'shoe', to: '', v: c ? 'up' : 'down', flip: true, deal: k < 2 ? k * (m + 1) + m : k - 1 }))),
         dt ? h('span', { class: 'bj-total' }, st.phase === 'play' ? `${dt.t}` : dt.t > 21 ? 'Bust' : `${dt.t}`) : h('span', { class: 'muted small' }, 'Place your bets')),
       h('div', { class: 'bj-seats' }, st.p.map((p, i) => {
         const hs = st.hands[i] || [];
@@ -197,7 +200,7 @@ export default {
           hs.map((hd, k) => {
             const tt = total(hd.cards);
             return h('div', { class: 'bj-hand' + (st.cur?.seat === i && st.cur.h === k ? ' cur' : '') },
-              h('div', { class: 'bj-cards sm' }, hd.cards.map((c, n) => cardEl(c, { small: true, k: `bj-${st.round}-${i}-${k}-${n}`, from: 'shoe', to: '' }))),
+              h('div', { class: 'bj-cards sm' }, hd.cards.map((c, n) => cardEl(c, { small: true, k: `bj-${st.round}-${i}-${k}-${n}`, from: 'shoe', to: '', deal: dealIdx(i, k, n) }))),
               h('div', { class: 'small' }, h('b', null, tt.t > 21 ? 'Bust' : isBJ(hd) ? 'BJ' : (tt.soft ? 'Soft ' : '') + tt.t), ` · ${fmt(hd.bet)}`),
               hd.res ? h('span', { class: 'tag ' + (hd.pay > 0 ? 'ok' : hd.pay < 0 ? 'bad' : 'off') }, hd.res + (hd.pay ? ` ${hd.pay > 0 ? '+' : ''}${fmt(hd.pay)}` : '')) : null);
           }));

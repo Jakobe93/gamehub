@@ -38,7 +38,7 @@ function settle(st) {
 }
 
 export default {
-  meta: { id: 'craps', name: 'Craps', min: 1, max: 6, botDelay: 1000,
+  meta: { id: 'craps', name: 'Craps', min: 1, max: 6, botDelay: 1000, wide: true,
     blurb: 'Bet with the shooter, or against them. Play chips only.',
     rules: 'One player is the <b>shooter</b>; everyone bets on their rolls. The first roll is the <b>come-out</b>.<br><br><b>Pass line:</b> on the come-out, 7 or 11 wins and 2, 3 or 12 loses. Any other number becomes the <b>point</b>. Roll the point again before a 7 and pass wins; a 7 first (<b>seven out</b>) loses and the dice move to the next shooter. <b>Don\'t pass</b> is the opposite (12 on the come-out is a push). Once a point is on, back your pass bet with <b>odds</b> (up to 3×) paid at true odds: 2:1 on 4/10, 3:2 on 5/9, 6:5 on 6/8.<br><br><b>Field</b> (one roll): 3, 4, 9, 10, 11 pay even money, 2 pays double, 12 pays triple. <b>Place 6/8</b>: pays 7:6 every time it rolls while a point is on, until a 7. <b>Hard ways</b>: a pair (2+2, 3+3…) before a 7 or the easy way; 9:1 on 6 and 8, 7:1 on 4 and 10. <b>Any 7</b> (one roll) pays 4:1.<br><br>Bet, then tap <b>Ready</b>. When everyone is ready the shooter rolls. Play chips only, no real money.',
     options: [{ key: 'chips', label: 'Starting chips', def: 1000, choices: [['1,000', 1000], ['5,000', 5000]] }] },
@@ -119,17 +119,18 @@ function renderCraps(el, st, ctx) {
     h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.shooter === i ? ' · shooter' : '') + (st.phase === 'bet' && st.ready[i] ? ' · set' : '')),
     h('div', { class: 'sval', 'data-k': `chips-${i}`, 'data-num': st.chips[i] }, fmt(st.chips[i]))))));
   const fresh = S.rid !== st.rollId; S.rid = st.rollId;
-  if (fresh && st.last) { sfx('dice'); const nt = st.net?.[me]; if (nt > 0) setTimeout(() => sfx('chip'), 600); }
+  if (fresh && st.last) { sfx('dice'); const nt = st.net?.[me]; if (nt > 0) setTimeout(() => sfx('payout'), 600); }
   // status
   let status;
   if (st.phase === 'roll') status = st.shooter === me ? 'You\'re the shooter: roll!' : `${st.p[st.shooter].name} is shooting…`;
   else status = st.ready[me] ? 'Waiting for everyone to be ready…' : st.point ? `Point is ${st.point}. Place bets, then Ready` : 'Come-out roll. Place bets, then Ready';
-  el.append(h('div', { class: 'status' }, status));
+  const L = h('div', { class: 'cr-left' }), R = h('div', { class: 'cr-right' });
+  L.append(h('div', { class: 'status' }, status));
   if (st.last && st.net && st.phase === 'bet' && fresh !== undefined) {
     const nt = st.net[me];
-    el.append(h('div', { class: 'cr-roll' }, h('div', { class: 'dice-row' }, st.dice.map(v => dieEl(v, { roll: fresh }))),
+    L.append(h('div', { class: 'cr-roll' }, h('div', { class: 'dice-row' }, st.dice.map(v => dieEl(v, { roll: fresh }))),
       h('div', { class: 'cr-said' }, h('b', null, String(st.last.n)), nt ? h('span', { class: nt > 0 ? 'good' : 'bad' }, `${nt > 0 ? '+' : '−'}${fmt(Math.abs(nt))}`) : null)));
-  } else el.append(h('div', { class: 'cr-roll' }, h('div', { class: 'dice-row' }, st.dice.map(v => dieEl(v)))));
+  } else L.append(h('div', { class: 'cr-roll' }, h('div', { class: 'dice-row' }, st.dice.map(v => dieEl(v)))));
   // the felt
   const betting = st.phase === 'bet' && !st.ready[me];
   const can = k => betting && st.chips[me] >= S.chip && !(BETS[k][1] === 'out' && st.point) && !(BETS[k][1] === 'on' && (!st.point || !mine.pass || (mine.odds || 0) + S.chip > mine.pass * 3));
@@ -143,7 +144,7 @@ function renderCraps(el, st, ctx) {
   };
   const pts = h('div', { class: 'cr-pts' }, POINTS.map(v => h('div', { class: 'cr-pt' + (st.point === v ? ' on' : '') }, String(v === 6 ? 'SIX' : v === 9 ? 'NINE' : v), st.point === v ? h('i', { class: 'puck' }, 'ON') : null)),
     !st.point ? h('i', { class: 'puck off' }, 'OFF') : null);
-  el.append(h('div', { class: 'cr-felt' }, pts,
+  R.append(h('div', { class: 'cr-felt' }, pts,
     h('div', { class: 'cr-grid' },
       area('p6', 'Place 6', 'pays 7:6', 'half'), area('p8', 'Place 8', 'pays 7:6', 'half'),
       area('field', 'Field', '2 pays 2× · 3 4 9 10 11 · 12 pays 3×', 'wide field'),
@@ -153,12 +154,22 @@ function renderCraps(el, st, ctx) {
       area('pass', 'Pass line', null, 'wide pass'),
       area('odds', 'Odds', st.point ? `true odds ${ODDS[st.point].join(':')} · up to 3×` : 'after the point', 'wide odds'))));
   if (betting) {
-    el.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
+    R.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
     const tot = Object.values(mine).reduce((s, v) => s + v, 0);
-    el.append(h('div', { class: 'muted center small' }, 'Tap an area to bet. Tap your chip to take a bet down.'));
-    el.append(h('div', { class: 'row center' }, btn(tot ? `Ready · ${fmt(tot)} riding` : 'Ready (no bets)', () => ctx.send({ type: 'ready' }), 'primary'),
+    R.append(h('div', { class: 'muted center small' }, 'Tap an area to bet. Tap your chip to take a bet down.'));
+    R.append(h('div', { class: 'row center' }, btn(tot ? `Ready · ${fmt(tot)} riding` : 'Ready (no bets)', () => ctx.send({ type: 'ready' }), 'primary'),
       st.chips[me] < MIN && !tot ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
   }
-  if (st.phase === 'roll' && st.shooter === me) el.append(h('div', { class: 'row center' }, btn('Roll the dice', () => ctx.send({ type: 'roll' }), 'primary big')));
+  if (st.phase === 'roll' && st.shooter === me) L.append(h('div', { class: 'row center' }, btn('Roll the dice', () => ctx.send({ type: 'roll' }), 'primary big')));
+  // a plain-words guide for first-timers
+  let seen = false; try { seen = localStorage.getItem('gn.crapsGuide') === '1'; } catch { }
+  L.append(h('details', { class: 'cr-guide', open: seen ? null : true, ontoggle: e => { try { if (!e.currentTarget.open) localStorage.setItem('gn.crapsGuide', '1'); } catch { } } },
+    h('summary', null, 'New to craps? Start here'),
+    h('ol', null,
+      h('li', null, h('b', null, 'Put a chip on the Pass Line'), ' and tap Ready. That\'s the main bet; you can ignore everything else.'),
+      h('li', null, h('b', null, 'First roll: '), '7 or 11 wins right away. 2, 3 or 12 loses. Anything else (4, 5, 6, 8, 9, 10) becomes ', h('b', null, 'the point'), ' and the ON puck goes on it.'),
+      h('li', null, h('b', null, 'Then: '), 'the shooter keeps rolling. Roll the point again and you win. Roll a 7 first and you lose, and the dice pass to the next player.'),
+      h('li', null, h('b', null, 'Want more? '), 'Once there\'s a point, add ', h('b', null, 'Odds'), ' behind your pass bet. It pays fair odds, so it\'s the best bet on the table.'))));
+  el.append(h('div', { class: 'cr-layout' }, L, R));
   el.append(logEl(st.log));
 }

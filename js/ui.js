@@ -26,7 +26,7 @@ export const suitSym = s => SUIT[s];
 export const rankLabel = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] || String(r));
 
 // card: {r, s}; opts: {onclick, sel, dim, small, back, k, from, to}. k defaults to the card itself; pass k: null for none.
-const animAttrs = (o, k) => ({ 'data-k': k, 'data-from': o.from, 'data-to': o.to, 'data-v': o.v, 'data-flip': o.flip ? '' : null });
+const animAttrs = (o, k) => ({ 'data-k': k, 'data-from': o.from, 'data-to': o.to, 'data-v': o.v, 'data-flip': o.flip ? '' : null, 'data-deal': o.deal ?? null });
 export function cardEl(c, opts = {}) {
   const k = opts.k !== undefined ? opts.k : c ? 'c' + c.r + c.s : null;
   if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : ''), ...animAttrs(opts, opts.k ?? null) }, h('img', { src: asset('assets/cards/back.svg'), alt: '', draggable: 'false' }));

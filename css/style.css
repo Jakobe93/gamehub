@@ -712,3 +712,40 @@ select.inp { appearance: auto; }
 .cr-a.field .cr-t { color: #fde68a; } .cr-a.seven { background: #7a1d1255; } .cr-a.pass { min-height: 52px; background: #ffffff0f; } .cr-a.pass .cr-t { font-size: 18px; } .cr-a.dont { background: #00000026; }
 .cr-a.can { cursor: pointer; } .cr-a.can:hover { border-color: var(--nx-cyan, #22d3ee); } .cr-a.off { opacity: .45; }
 .cr-a .rl-chip { top: 4px; right: 6px; cursor: pointer; }
+/* wide games (roulette, craps): use the whole screen on a computer */
+#app.wide { max-width: 1480px; }
+.rl-layout { display: grid; gap: 10px; justify-items: center; }
+.rl-layout.wide { grid-template-columns: minmax(300px, 40%) 1fr; align-items: center; gap: 28px; justify-items: stretch; margin-top: 6px; }
+.rl-left { display: grid; justify-items: center; gap: 10px; }
+.rl-layout .rl-wheelwrap { width: min(300px, 76vw); }
+.rl-layout.wide .rl-wheelwrap { width: min(100%, 52vh, 520px); }
+.rl-layout.wide .rl-res { width: 15%; height: auto; aspect-ratio: 1; font-size: clamp(18px, 2.6vw, 34px); }
+.rl-layout .rl-hist { flex-direction: row; flex-wrap: wrap; justify-content: center; max-height: none; }
+.rl-right { display: grid; gap: 10px; width: 100%; }
+.rl-layout .rl-table { margin: 0 auto; }
+.rl-table.across { width: 100%; grid-template-columns: 1.1fr repeat(12, 1fr) 1.25fr; grid-template-rows: repeat(3, clamp(40px, 7.5vh, 70px)) clamp(36px, 5vh, 50px) clamp(36px, 5vh, 50px); padding: 10px; gap: 3px; }
+.rl-table.across .rl-c { font-size: clamp(14px, 1.4vw, 22px); }
+.rl-table.across .rl-c.out { font-size: clamp(11px, 1vw, 15px); letter-spacing: .08em; text-transform: uppercase; }
+.rl-table.across .rl-c.zero span { font-size: 1.3em; }
+.rl-table.across .rl-chip { min-width: 28px; height: 28px; font-size: 11px; }
+.rl-ctl { display: grid; gap: 8px; }
+.rl-layout.wide .status { margin: 0; }
+.rl-c .rl-chip { right: 2px; bottom: 2px; } .rl-table.across .rl-c .rl-chip { right: 4px; bottom: 4px; }
+.rl-layout:not(.wide) .rl-left { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.rl-layout:not(.wide) .rl-wheelwrap { width: min(180px, 46vw); }
+.rl-layout:not(.wide) .rl-hist { flex-direction: column; max-height: 180px; flex-wrap: nowrap; overflow: hidden; }
+.rl-layout:not(.wide) .rl-table { grid-template-rows: repeat(14, 26px); }
+.rl-layout:not(.wide) .rl-chips .pchip { width: 46px; height: 46px; }
+.cr-layout { display: grid; gap: 8px; }
+.cr-left, .cr-right { display: grid; gap: 8px; align-content: start; }
+@media (min-width: 900px) {
+  .cr-layout { grid-template-columns: minmax(280px, 34%) 1fr; gap: 28px; align-items: start; margin-top: 6px; }
+  .cr-left .cr-roll .die { width: 84px; height: 84px; padding: 10px; } .cr-left .cr-roll .die i.pip::after { width: 14px; height: 14px; }
+  .cr-left .cr-said b { font-size: 52px; }
+  .g-craps .cr-felt { width: 100%; padding: 14px; }
+  .g-craps .cr-pt { height: 64px; font-size: 22px; } .g-craps .cr-a { min-height: 62px; } .g-craps .cr-a.pass { min-height: 78px; } .g-craps .cr-t { font-size: 17px; } .g-craps .cr-s { font-size: 12px; }
+  .g-craps .puck { width: 36px; height: 36px; font-size: 12px; }
+}
+.cr-guide { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); padding: 8px 12px; font-size: 14px; line-height: 1.4; }
+.cr-guide summary { cursor: pointer; font: 700 13px Rajdhani; letter-spacing: .1em; text-transform: uppercase; color: var(--nx-cyan, #22d3ee); }
+.cr-guide ol { margin: 8px 0 2px; padding-left: 20px; display: grid; gap: 6px; }

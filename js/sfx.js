@@ -38,6 +38,8 @@ const SOUNDS = {
   bad: c => { const t = c.currentTime; tone(c, 160, t, 0.25, 'sawtooth', 0.07); tone(c, 120, t + 0.12, 0.3, 'sawtooth', 0.06); },
   flip: c => swish(c, c.currentTime, 0.12, 0.06, 3500),
   tick: c => tone(c, 1500, c.currentTime, 0.03, 'square', 0.04),
+  payout: c => { const t = c.currentTime; [0, .06, .12].forEach(k => { tone(c, 2100, t + k, 0.06, 'triangle', 0.1); tone(c, 2650, t + k + 0.03, 0.08, 'triangle', 0.08); }); },
+  shuffle: (c) => { for (let k = 0; k < 10; k++) swish(c, c.currentTime + k * 0.05, 0.1, 0.05, 3000); },
   // naval: incoming shell whistle, explosion, water splash, sonar ping, torpedo run
   whistle: c => { const t = c.currentTime, o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.32); env(c, o, t, 0.05, 0.02, 0.32); o.start(t); o.stop(t + 0.4); },
   boom: (c, big) => {
@@ -54,5 +56,30 @@ const SOUNDS = {
   ping: c => { const t = c.currentTime; [0, 0.45].forEach((k, j) => tone(c, 1320, t + k, 0.9, 'sine', j ? 0.05 : 0.12)); },
   torpedo: c => { const t = c.currentTime, n = noise(c, 0.9), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400, t); f.frequency.linearRampToValueAtTime(1600, t + 0.8); n.connect(f); env(c, f, t, 0.25, 0.2, 0.7); n.start(t); n.stop(t + 0.95); },
 };
-export function sfx(name, arg) { const c = ac(); if (c && SOUNDS[name]) try { SOUNDS[name](c, arg); } catch { } }
+// Recorded sounds (made with ElevenLabs) take over from the synthesized ones once loaded
+import { asset } from './assets.js';
+const SAMPLES = { card: 'card', chip: 'chip', payout: 'payout', shuffle: 'shuffle', ping: 'sonar', win: 'win' };
+const buffers = {}; let loading = false;
+function loadSamples(c) {
+  if (loading) return; loading = true;
+  for (const f of new Set(Object.values(SAMPLES))) {
+    fetch(asset(`assets/sfx/${f}.mp3`)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(buf => { buffers[f] = buf; }).catch(() => { });
+  }
+}
+function playSample(c, f, { rate = 1, vol = 1, at = 0 } = {}) {
+  const src = c.createBufferSource(), g = c.createGain();
+  src.buffer = buffers[f]; src.playbackRate.value = rate; g.gain.value = vol;
+  src.connect(g); g.connect(c.destination); src.start(c.currentTime + at);
+}
+const VOL = { card: 0.55, chip: 0.6, payout: 0.6, shuffle: 0.55, sonar: 0.5, win: 0.55 };
+export function sfx(name, arg) {
+  const c = ac(); if (!c) return;
+  loadSamples(c);
+  const f = SAMPLES[name];
+  if (name === 'deal' && buffers.card) { for (let k = 0; k < Math.min(arg || 3, 8); k++) playSample(c, 'card', { rate: 0.94 + Math.random() * 0.12, vol: VOL.card, at: k * 0.07 }); return; }
+  if (f && buffers[f]) { try { playSample(c, f, { rate: f === 'win' || f === 'sonar' ? 1 : 0.94 + Math.random() * 0.12, vol: VOL[f] }); } catch { } return; }
+  if (SOUNDS[name]) try { SOUNDS[name](c, arg); } catch { }
+}
 export function buzz(pattern = 40) { if (!muted && navigator.vibrate) try { navigator.vibrate(pattern); } catch { } }
+// warm up audio on the first tap so the recorded sounds are ready when play starts
+if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => { const c = ac(); if (c) loadSamples(c); }, { once: true });

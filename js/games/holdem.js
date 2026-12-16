@@ -109,20 +109,20 @@ export default {
       const hole = st.hole[i] || [];
       const win = st.result?.pots.some(p => p.win.includes(i));
       return h('div', { class: 'pseat' + (st.turn === i ? ' on' : '') + (folded || out ? ' out' : '') + (win ? ' win' : '') },
-        h('div', { class: 'pcards' }, i === me ? null : hole.map((c, k) => mark(cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true }), c))),
+        h('div', { class: 'pcards' }, i === me ? null : hole.map((c, k) => mark(cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true, deal: k * st.p.length + ((i - st.button - 1 + st.p.length) % st.p.length) }), c))),
         h('div', { class: 'pname' + (st.turn === i ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` } }, (i === me ? 'You' : st.p[i].name) + (i === st.button ? ' · D' : '')),
         h('div', { class: 'pstack', 'data-anchor': `seat-${i}` }, st.stacks[i] > 0 || st.inHand[i] ? h('span', { 'data-k': `stack-${i}`, 'data-num': st.stacks[i] }, fmt(st.stacks[i])) : 'BUST', st.allin[i] ? h('span', { class: 'tag warn' }, 'All in') : null),
         st.bet[i] ? h('span', { 'data-k': `bet-${i}`, 'data-to': 'pot', 'data-from': `seat-${i}` }, chipTag(st.bet[i])) : null,
         st.result?.names[i] && st.result.shown.includes(i) ? h('div', { class: 'small good' }, st.result.names[i]) : folded && st.inHand[i] ? h('div', { class: 'small muted' }, 'Folded') : null);
     };
-    const center = h('div', null, h('div', { class: 'board5' }, Array.from({ length: 5 }, (_, k) => st.board[k] ? mark(cardEl(st.board[k], { small: true, k: `b-${st.handNo}-${k}`, from: 'deck', to: '' }), st.board[k]) : h('div', { class: 'card small ghostc' }))),
+    const center = h('div', null, h('div', { class: 'board5' }, Array.from({ length: 5 }, (_, k) => st.board[k] ? mark(cardEl(st.board[k], { small: true, k: `b-${st.handNo}-${k}`, from: 'deck', to: '', deal: k < 3 ? k : 0 }), st.board[k]) : h('div', { class: 'card small ghostc' }))),
       h('div', { class: 'pot', 'data-anchor': 'deck pot', 'data-sink': 'pot' }, 'Pot ', h('b', { 'data-k': 'pot', 'data-num': pot }, fmt(pot))));
     el.append(ring(st.p.length, me, seatEl, center));
     const mine = Array.isArray(st.hole[me]) && st.hole[me][0] ? st.hole[me] : null;
     let handName = '';
     if (mine && st.board.length >= 3) handName = HAND_NAMES[best([...mine, ...st.board]).rank[0]];
     el.append(h('div', { class: 'status' }, st.done ? `${st.p[st.done.w[0]].name} wins the table!` : st.street === 'result' ? (st.log.at(-1) || 'Hand over') : myTurn ? 'Your turn' : `${st.p[st.turn]?.name || ''} is thinking…`));
-    if (mine) el.append(h('div', { class: 'row center' }, mine.map((c, k) => mark(cardEl(c, { k: `m-${st.handNo}-${k}`, from: 'deck', to: '' }), c)), handName ? h('span', { class: 'tag cy' }, handName) : null));
+    if (mine) el.append(h('div', { class: 'row center' }, mine.map((c, k) => mark(cardEl(c, { k: `m-${st.handNo}-${k}`, from: 'deck', to: '', deal: k * st.p.length + ((me - st.button - 1 + st.p.length) % st.p.length) }), c)), handName ? h('span', { class: 'tag cy' }, handName) : null));
     if (myTurn) {
       const toCall = st.cur - st.bet[me], stack = st.stacks[me], maxTo = st.bet[me] + stack;
       const minTo = Math.min(maxTo, st.cur + st.minRaise);

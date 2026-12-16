@@ -90,12 +90,15 @@ export default {
     const me = ctx.seat, S = ctx.store, r = st.phase === 'result' ? st.last : null;
     el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score', style: { borderColor: COLORS[i] } },
       h('div', { class: 'sname' }, i === me ? 'You' : p.name), h('div', { class: 'sval', 'data-k': `chips-${i}`, 'data-num': st.chips[i] }, fmt(st.chips[i]))))));
+    // results wait until the last card has landed
+    const nCards = r ? r.P.length + r.B.length : 0, fresh = r && S.shown !== st.round; if (r) S.shown = st.round;
+    const reveal = fresh ? { animation: `appear .3s ${nCards * 240 + 250}ms both` } : null;
     const side = (key, cards, sc) => h('div', { class: 'bac-side' + (r && r.win === key ? ' win' : '') },
       h('div', { class: 'tag ' + (key === 'player' ? 'cy' : 'warn') }, SIDES[key]),
-      h('div', { class: 'bj-cards' }, cards ? cards.map((c, k) => h('div', { class: k === 2 ? 'third' : '' }, cardEl(c, { k: `bac-${st.round}-${key}-${k}`, from: 'shoe', to: '' }))) : [cardEl(null, { back: true }), cardEl(null, { back: true })]),
-      h('div', { class: 'bac-score' }, cards ? sc : '–'));
+      h('div', { class: 'bj-cards' }, cards ? cards.map((c, k) => h('div', { class: k === 2 ? 'third' : '' }, cardEl(c, { k: `bac-${st.round}-${key}-${k}`, from: 'shoe', to: '', deal: k < 2 ? k * 2 + (key === 'banker' ? 1 : 0) : 4 + (key === 'banker' && r.P.length > 2 ? 1 : 0) }))) : [cardEl(null, { back: true }), cardEl(null, { back: true })]),
+      h('div', { class: 'bac-score', style: reveal }, cards ? sc : '–'));
     el.append(h('div', { class: 'table bac', 'data-anchor': 'shoe' }, h('div', { class: 'bac-row' }, side('player', r?.P, r?.ps), side('banker', r?.B, r?.bs)),
-      r ? h('div', { class: 'status' }, r.win === 'tie' ? `Tie ${r.ps}–${r.bs}` : `${SIDES[r.win]} wins ${Math.max(r.ps, r.bs)} to ${Math.min(r.ps, r.bs)}`) : h('div', { class: 'muted center' }, 'Place your bets'),
+      r ? h('div', { class: 'status', style: reveal }, r.win === 'tie' ? `Tie ${r.ps}–${r.bs}` : `${SIDES[r.win]} wins ${Math.max(r.ps, r.bs)} to ${Math.min(r.ps, r.bs)}`) : h('div', { class: 'muted center' }, 'Place your bets'),
       h('div', { class: 'road' }, st.road.map(x => h('i', { class: 'r' + x }, x)))));
     el.append(h('div', { class: 'bac-bets' }, st.p.map((p, i) => {
       const b = st.bets[i];

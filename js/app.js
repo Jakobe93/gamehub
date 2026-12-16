@@ -28,7 +28,7 @@ const S = {
   status: '',
 };
 const root = document.getElementById('app');
-const screen = (...kids) => { root.replaceChildren(...kids); window.scrollTo(0, 0); };
+const screen = (...kids) => { root.classList.remove('wide'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home ----------
 function home() {
@@ -47,7 +47,7 @@ function home() {
     resumePanel(),
     h('div', { class: 'game-icons' }, GAME_LIST.map(g => iconEl(g.meta.id, g.meta.name))),
     installHint(),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL).'))));
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 
@@ -233,6 +233,7 @@ async function startGame() {
   S.wasDone = !!S.resumeState?.done;
   S.session = new Session(game, S.players.map(p => ({ name: p.name, bot: !!p.bot })), { botDelay: game.meta.botDelay, state: S.resumeState, options: { ...gameOpts(game), local: S.mode === 'local' } });
   S.resumeState = null;
+  if (['cards', 'casino'].includes(game.meta.cat) && !['roulette', 'craps'].includes(game.meta.id)) sfx('shuffle');
   S.session.on(() => pushViews());
   if (game.ink) S.session.onInk = (seat, d) => { inkListeners.forEach(f => f(d)); S.net?.broadcast?.({ t: 'ink', d }); };
   pushViews();
@@ -341,6 +342,7 @@ function drawGame() {
   S.animGame = L.gameId + L.seat;
   const keepScroll = document.querySelector('.game') ? window.scrollY : 0;
   screen(top, area, h('div', { id: 'reacts' }));
+  root.classList.toggle('wide', !!game.meta.wide);
   if (keepScroll) window.scrollTo(0, keepScroll);
   const oldStatus = prev?.querySelector('.status')?.textContent, newStatus = area.querySelector('.status');
   if (before && newStatus && oldStatus !== newStatus.textContent) newStatus.animate?.([{ opacity: 0, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'ease-out' });
@@ -350,7 +352,7 @@ function drawGame() {
   if (before) {
     const st = play(area, before), nums = tweenNumbers(area, before);
     const rolling = area.querySelectorAll('.die.rolling').length && !prev.querySelector('.die.rolling');
-    if (st.deals > 1) sfx('deal', st.deals); else if (st.deals || st.cards || st.left) sfx('card');
+    if (st.deals > 1) st.dealAt.slice(0, 26).forEach(d => setTimeout(() => sfx('card'), d + 60)); else if (st.deals || st.cards || st.left) sfx('card');
     if (st.pieces) sfx('move');
     if (rolling) sfx('dice');
     if (nums && area.querySelector('.chipamt, .pot, .pchip')) sfx('chip');

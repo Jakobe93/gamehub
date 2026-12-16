@@ -19,7 +19,7 @@ const center = r => [r.left + r.width / 2, r.top + r.height / 2];
 
 // Returns what happened, so the caller can play matching sounds: {cards, deals, pieces, left}
 export function play(root, before) {
-  const stats = { cards: 0, deals: 0, pieces: 0, left: 0 };
+  const stats = { cards: 0, deals: 0, pieces: 0, left: 0, dealAt: [] };
   if (!before || !before.size || typeof Element === 'undefined' || !Element.prototype.animate) return stats;
   const kind = el => el.classList.contains('card') || el.classList.contains('cc') || el.classList.contains('face') ? 'card' : el.matches('.pc, .ck, .tok, .tkn, .tile') ? 'piece' : null;
   const still = reduced();
@@ -27,6 +27,9 @@ export function play(root, before) {
   root.querySelectorAll('[data-k]').forEach(el => after.set(el.dataset.k, el));
   const find = (attr, name) => name ? root.querySelector(`[${attr}~="${CSS.escape(name)}"]`) : null;
   let n = 0;
+  // several new cards at once are dealt one by one; data-deal fixes the order (table order, round by round)
+  let fresh = 0; for (const [k, el] of after) if (!before.has(k) && kind(el) === 'card') fresh++;
+  const step = fresh >= 3 ? 115 : 65;
   for (const [k, el] of after) {
     const old = before.get(k), r = el.getBoundingClientRect();
     if (old) {
@@ -46,9 +49,10 @@ export function play(root, before) {
       continue;
     }
     // new element
-    if (kind(el) === 'card') stats.deals++;
+    const isCard = kind(el) === 'card';
+    const delay = el.dataset.deal != null ? +el.dataset.deal * 240 : Math.min(n++, 20) * (isCard ? step : 65);
+    if (isCard) { stats.deals++; stats.dealAt.push(delay); }
     if (still) continue;
-    const delay = Math.min(n++, 14) * 65;
     const from = find('data-anchor', el.dataset.from);
     if (from) {
       const [ax, ay] = center(from.getBoundingClientRect()), [bx, by] = center(r);

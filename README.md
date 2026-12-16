@@ -62,4 +62,4 @@ then open http://localhost:8000. (Opening index.html directly from disk won't wo
 - Online rooms: [PeerJS](https://peerjs.com) (MIT)
 - Game and board icons: [game-icons.net](https://game-icons.net) by Lorc, Delapouite and contributors, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Placed on our own colour tiles.
 - Playing card faces: [@letele/playing-cards](https://github.com/letele/playing-cards), public domain (CC0, `assets/cards/LICENSE-CC0.txt`). The card back is ours.
-- Sound effects are generated in the browser; there are no sound files.
+- Sound effects in `assets/sfx/` were made with [ElevenLabs](https://elevenlabs.io) sound generation; any sound without a file is synthesized in the browser.

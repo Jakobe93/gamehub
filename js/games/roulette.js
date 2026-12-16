@@ -27,7 +27,7 @@ const validKey = (st, k) => OUT[k] || (/^n(\d+|00)$/.test(k) && (k === 'n00' ? s
 const label = k => k.startsWith('n') ? k.slice(1) : OUT[k][0];
 
 export default {
-  meta: { id: 'roulette', name: 'Roulette', min: 1, max: 6, botDelay: 1100,
+  meta: { id: 'roulette', name: 'Roulette', min: 1, max: 6, wide: true, botDelay: 1100,
     blurb: 'Place your chips, spin the wheel. Play chips only.',
     rules: 'Everyone bets at the same time. Pick a chip, then tap the table to put it down: on a <b>number</b> (pays 35 to 1), a <b>dozen</b> or <b>column</b> (2 to 1), or <b>red/black</b>, <b>odd/even</b>, <b>1–18/19–36</b> (1 to 1). When everyone taps <b>Spin</b>, the wheel spins and the ball drops. Zero (and double zero on the American wheel) loses every bet except one placed straight on it.<br><br>The single-zero wheel gives the house a 2.7% edge, the double-zero wheel 5.26%. Play chips only, no real money.',
     options: [{ key: 'wheel', label: 'Wheel', def: 'eu', choices: [['Single zero', 'eu'], ['Double zero', 'us']] },
@@ -139,18 +139,18 @@ function renderRoulette(el, st, ctx) {
     if (fresh && st.phase === 'result') {
       rotEl.animate([{ transform: `rotate(${ang - 1080}deg)` }, { transform: `rotate(${ang}deg)` }], { duration: 3800, easing: 'cubic-bezier(.12,.6,.15,1)' });
       ball.animate([{ transform: 'rotate(0deg) translateY(-22px)' }, { transform: 'rotate(1440deg) translateY(-22px)', offset: .55 }, { transform: 'rotate(1800deg) translateY(0)' }], { duration: 3800, easing: 'cubic-bezier(.2,.5,.3,1)' });
-      sfx('dice'); setTimeout(() => sfx('chip'), 3700);
+      const w = st.won?.[me]; sfx('dice'); setTimeout(() => sfx(w && w.back > w.stake ? 'payout' : 'chip'), 3700);
     }
   }
   const resEl = st.result != null ? h('div', { class: 'rl-res c-' + colorOf(st.result) + (fresh ? ' late' : '') }, String(st.result)) : null;
-  el.append(h('div', { class: 'rl-top' }, h('div', { class: 'rl-wheelwrap' }, wheel, resEl),
-    h('div', { class: 'rl-hist' }, h('span', { class: 'muted small' }, 'Last'), st.history.map((n, k) => h('i', { class: 'c-' + colorOf(n) + (k === 0 && fresh && st.phase === 'result' ? ' late' : '') }, String(n))))));
+  const hist = h('div', { class: 'rl-hist' }, h('span', { class: 'muted small' }, 'Last'), st.history.map((n, k) => h('i', { class: 'c-' + colorOf(n) + (k === 0 && fresh && st.phase === 'result' ? ' late' : '') }, String(n))));
   // status and winnings
   let status;
   if (st.phase === 'result') { const w = st.won?.[me]; status = !w?.stake ? 'You sat this one out' : w.back > w.stake ? `You win ${fmt(w.back - w.stake)}!` : w.back === w.stake ? 'You break even' : `You lose ${fmt(w.stake - w.back)}`; }
   else status = st.ready[me] ? 'Waiting for the others to finish betting…' : 'Place your bets';
-  el.append(h('div', { class: 'status' + (fresh && st.phase === 'result' ? ' late' : '') }, status));
-  // the betting table
+  const statusEl = h('div', { class: 'status' + (fresh && st.phase === 'result' ? ' late' : '') }, status);
+  // the betting table: across on wide screens (like a real layout), down on phones
+  const wide = typeof matchMedia === 'function' && matchMedia('(min-width: 900px)').matches;
   const can = st.phase === 'bet' && !st.ready[me] && st.chips[me] >= S.chip;
   const place = k => can ? () => ctx.send({ type: 'bet', key: k, amt: S.chip }) : null;
   const winKey = k => st.phase === 'result' && st.result != null && wins(k, st.result);
@@ -158,24 +158,39 @@ function renderRoulette(el, st, ctx) {
     h('span', null, text),
     myBet(k) ? h('b', { class: 'rl-chip', 'data-k': 'rb-' + k }, fmt(myBet(k))) : null,
     others(k).length ? h('i', { class: 'rl-dots' }, others(k).map(i => h('em', { style: { background: COLORS[i] } }))) : null);
-  const grid = h('div', { class: 'rl-table' + (st.wheel === 'us' ? ' us' : '') });
-  if (st.wheel === 'us') { grid.append(cell('n0', '0', 'num g', { gridColumn: '3 / span 1', gridRow: 1 })); grid.append(cell('n00', '00', 'num g', { gridColumn: '4 / span 2', gridRow: 1 })); }
-  else grid.append(cell('n0', '0', 'num g', { gridColumn: '3 / span 3', gridRow: 1 }));
-  for (let r = 0; r < 12; r++) for (let c = 0; c < 3; c++) { const n = r * 3 + c + 1; grid.append(cell('n' + n, String(n), 'num ' + colorOf(n), { gridColumn: c + 3, gridRow: r + 2 })); }
-  ['low', 'even', 'red', 'black', 'odd', 'high'].forEach((k, j) => grid.append(cell(k, k === 'red' || k === 'black' ? '' : OUT[k][0], 'out v' + (k === 'red' ? ' red' : k === 'black' ? ' blk' : ''), { gridColumn: 1, gridRow: `${j * 2 + 2} / span 2` })));
-  ['d1', 'd2', 'd3'].forEach((k, j) => grid.append(cell(k, OUT[k][0], 'out v', { gridColumn: 2, gridRow: `${j * 4 + 2} / span 4` })));
-  ['c1', 'c2', 'c3'].forEach((k, j) => grid.append(cell(k, '2:1', 'out', { gridColumn: j + 3, gridRow: 14 })));
-  el.append(grid);
+  const grid = h('div', { class: 'rl-table' + (wide ? ' across' : '') + (st.wheel === 'us' ? ' us' : '') });
+  const EVEN = ['low', 'even', 'red', 'black', 'odd', 'high'];
+  const evenText = k => k === 'red' || k === 'black' ? '' : OUT[k][0];
+  const evenCls = k => 'out' + (k === 'red' ? ' red' : k === 'black' ? ' blk' : '');
+  if (wide) {
+    if (st.wheel === 'us') { grid.append(cell('n00', '00', 'num g', { gridColumn: 1, gridRow: '1 / span 1' }), cell('n0', '0', 'num g', { gridColumn: 1, gridRow: '2 / span 2' })); }
+    else grid.append(cell('n0', '0', 'num g zero', { gridColumn: 1, gridRow: '1 / span 3' }));
+    for (let n = 1; n <= 36; n++) grid.append(cell('n' + n, String(n), 'num ' + colorOf(n), { gridColumn: Math.ceil(n / 3) + 1, gridRow: 3 - ((n - 1) % 3) }));
+    ['c3', 'c2', 'c1'].forEach((k, j) => grid.append(cell(k, '2 to 1', 'out', { gridColumn: 14, gridRow: j + 1 })));
+    ['d1', 'd2', 'd3'].forEach((k, j) => grid.append(cell(k, OUT[k][0], 'out', { gridColumn: `${j * 4 + 2} / span 4`, gridRow: 4 })));
+    EVEN.forEach((k, j) => grid.append(cell(k, evenText(k), evenCls(k), { gridColumn: `${j * 2 + 2} / span 2`, gridRow: 5 })));
+  } else {
+    if (st.wheel === 'us') { grid.append(cell('n0', '0', 'num g', { gridColumn: '3 / span 1', gridRow: 1 })); grid.append(cell('n00', '00', 'num g', { gridColumn: '4 / span 2', gridRow: 1 })); }
+    else grid.append(cell('n0', '0', 'num g', { gridColumn: '3 / span 3', gridRow: 1 }));
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 3; c++) { const n = r * 3 + c + 1; grid.append(cell('n' + n, String(n), 'num ' + colorOf(n), { gridColumn: c + 3, gridRow: r + 2 })); }
+    EVEN.forEach((k, j) => grid.append(cell(k, evenText(k), evenCls(k) + ' v', { gridColumn: 1, gridRow: `${j * 2 + 2} / span 2` })));
+    ['d1', 'd2', 'd3'].forEach((k, j) => grid.append(cell(k, OUT[k][0], 'out v', { gridColumn: 2, gridRow: `${j * 4 + 2} / span 4` })));
+    ['c1', 'c2', 'c3'].forEach((k, j) => grid.append(cell(k, '2:1', 'out', { gridColumn: j + 3, gridRow: 14 })));
+  }
   // chips and buttons
+  const controls = h('div', { class: 'rl-ctl' });
   if (st.phase === 'bet' && !st.ready[me]) {
     const total = mine.reduce((s, b) => s + b.amt, 0);
-    el.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
-    el.append(h('div', { class: 'row center' },
+    controls.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
+    controls.append(h('div', { class: 'row center' },
       btn('Undo', () => ctx.send({ type: 'undo' }), 'small', !mine.length), btn('Clear', () => ctx.send({ type: 'clear' }), 'small', !mine.length),
-      st.lastBets[me]?.length ? btn('Repeat', () => ctx.send({ type: 'repeat' }), 'small') : null,
-      btn(total ? `Spin · ${fmt(total)} on the table` : 'Spin (sit out)', () => ctx.send({ type: 'spin' }), 'primary')));
-    if (st.chips[me] < MIN && !mine.length) el.append(h('div', { class: 'row center' }, btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn')));
+      st.lastBets[me]?.length ? btn('Repeat', () => ctx.send({ type: 'repeat' }), 'small') : null),
+      h('div', { class: 'row center' }, btn(total ? `Spin · ${fmt(total)} on the table` : 'Spin (sit out)', () => ctx.send({ type: 'spin' }), 'primary big')));
+    if (st.chips[me] < MIN && !mine.length) controls.append(h('div', { class: 'row center' }, btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn')));
   }
-  if (st.phase === 'result') el.append(h('div', { class: 'row center' }, btn('Next spin', () => ctx.send({ type: 'next' }), 'primary'), st.chips[me] < MIN ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
+  if (st.phase === 'result') controls.append(h('div', { class: 'row center' }, btn('Next spin', () => ctx.send({ type: 'next' }), 'primary big'), st.chips[me] < MIN ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
+  el.append(h('div', { class: 'rl-layout' + (wide ? ' wide' : '') },
+    h('div', { class: 'rl-left' }, h('div', { class: 'rl-wheelwrap' }, wheel, resEl), hist),
+    h('div', { class: 'rl-right' }, statusEl, grid, controls)));
   el.append(logEl(st.log));
 }
