@@ -1,0 +1,21 @@
+import landlord from './landlord.js';
+import wordsmith from './wordsmith.js';
+import sketchy from './sketchy.js';
+import fivedice from './fivedice.js';
+import cribbage from './cribbage.js';
+import euchre from './euchre.js';
+import hearts from './hearts.js';
+import spades from './spades.js';
+import durak from './durak.js';
+import liars from './liars.js';
+import spywords from './spywords.js';
+import trivia from './trivia.js';
+import chess from './chess.js';
+import checkers from './checkers.js';
+import ludo from './ludo.js';
+import farkle from './farkle.js';
+import connect4 from './connect4.js';
+import tictactoe from './tictactoe.js';
+
+export const GAME_LIST = [landlord, wordsmith, sketchy, fivedice, cribbage, euchre, hearts, spades, durak, liars, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
+export const GAMES = Object.fromEntries(GAME_LIST.map(g => [g.meta.id, g]));

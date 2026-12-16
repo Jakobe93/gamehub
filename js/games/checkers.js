@@ -1,0 +1,122 @@
+import { h, scoreStrip } from '../ui.js';
+import { fail, say, humanSeats, clone } from '../engine.js';
+
+// Board: 64 cells, null or {o: owner, k: king}. Seat 0 starts at the bottom and moves up.
+function fresh() {
+  const b = Array(64).fill(null);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if ((r + c) % 2 === 1) {
+    if (r < 3) b[r * 8 + c] = { o: 1, k: false };
+    if (r > 4) b[r * 8 + c] = { o: 0, k: false };
+  }
+  return b;
+}
+function stepsFor(pc) { const f = pc.o === 0 ? -1 : 1; return pc.k ? [[1,1],[1,-1],[-1,1],[-1,-1]] : [[f,1],[f,-1]]; }
+const inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+function captures(b, i) {
+  const pc = b[i], r = i >> 3, c = i & 7, out = [];
+  for (const [dr, dc] of stepsFor(pc)) {
+    const mr = r + dr, mc = c + dc, tr = r + 2 * dr, tc = c + 2 * dc;
+    if (inb(tr, tc) && b[mr * 8 + mc] && b[mr * 8 + mc].o !== pc.o && !b[tr * 8 + tc]) out.push({ from: i, to: tr * 8 + tc, cap: mr * 8 + mc });
+  }
+  return out;
+}
+export function legal(st) {
+  const b = st.b, me = st.turn;
+  if (st.chain != null) return captures(b, st.chain);
+  let caps = [], moves = [];
+  for (let i = 0; i < 64; i++) if (b[i]?.o === me) {
+    caps.push(...captures(b, i));
+    const r = i >> 3, c = i & 7;
+    for (const [dr, dc] of stepsFor(b[i])) if (inb(r + dr, c + dc) && !b[(r + dr) * 8 + c + dc]) moves.push({ from: i, to: (r + dr) * 8 + c + dc });
+  }
+  return caps.length ? caps : moves;
+}
+function apply(st, m) {
+  const pc = st.b[m.from];
+  st.b[m.to] = pc; st.b[m.from] = null;
+  let crowned = false;
+  if (m.cap != null) { st.b[m.cap] = null; st.quiet = 0; } else st.quiet++;
+  const row = m.to >> 3;
+  if (!pc.k && ((pc.o === 0 && row === 0) || (pc.o === 1 && row === 7))) { pc.k = true; crowned = true; }
+  st.last = [m.from, m.to];
+  if (m.cap != null && !crowned && captures(st.b, m.to).length) { st.chain = m.to; return; }
+  st.chain = null; st.turn = 1 - st.turn;
+  if (!legal(st).length) st.done = { w: 1 - st.turn };
+  else if (st.quiet >= 80) st.done = { w: null };
+}
+function evalB(b, me) {
+  let s = 0;
+  for (let i = 0; i < 64; i++) if (b[i]) {
+    const r = i >> 3, adv = b[i].o === 0 ? 7 - r : r;
+    const v = (b[i].k ? 30 : 10 + adv * 0.4) + ((i & 7) > 1 && (i & 7) < 6 ? 0.5 : 0);
+    s += b[i].o === me ? v : -v;
+  }
+  return s;
+}
+function search(st, depth, me, a, bb) {
+  if (st.done) return st.done.w === me ? 1000 + depth : st.done.w == null ? 0 : -1000 - depth;
+  if (depth <= 0 && st.chain == null) return evalB(st.b, me);
+  const max = st.turn === me;
+  let best = max ? -1e9 : 1e9;
+  for (const m of legal(st)) {
+    const n = { b: st.b.map(x => x && { ...x }), turn: st.turn, chain: st.chain, quiet: st.quiet };
+    apply(n, m);
+    const v = search(n, depth - 1, me, a, bb);
+    if (max) { best = Math.max(best, v); a = Math.max(a, v); } else { best = Math.min(best, v); bb = Math.min(bb, v); }
+    if (a >= bb) break;
+  }
+  return best;
+}
+
+export default {
+  meta: { id: 'checkers', name: 'Checkers', icon: '⛀', min: 2, max: 2, blurb: 'Jump, chain, get kinged.',
+    rules: 'Pieces move diagonally forward one square. Jump over an enemy piece to capture it. <b>Captures are mandatory</b> and multi-jumps must be finished. Reach the far row to become a king, which moves both directions. Take every piece or leave your opponent with no moves to win.' },
+  setup(p) { return { p, b: fresh(), turn: 0, first: 0, chain: null, quiet: 0, wins: [0, 0], done: null, last: null, log: [] }; },
+  turn: st => st.done ? humanSeats(st) : [st.turn],
+  act(st, seat, a) {
+    if (a.type === 'next') { if (!st.done) fail('Game still going'); Object.assign(st, { b: fresh(), first: 1 - st.first, chain: null, quiet: 0, done: null, last: null }); st.turn = st.first; return; }
+    if (a.type === 'resign') { if (st.done) fail('Over'); st.done = { w: 1 - seat }; st.wins[1 - seat]++; say(st, `${st.p[seat].name} resigns.`); return; }
+    if (st.done) fail('Game over');
+    if (seat !== st.turn) fail('Not your turn');
+    const m = legal(st).find(m => m.from === a.from && m.to === a.to);
+    if (!m) fail(legal(st).some(x => x.cap != null) ? 'You must capture' : 'Illegal move');
+    apply(st, m);
+    if (st.done) { if (st.done.w != null) { st.wins[st.done.w]++; say(st, `${st.p[st.done.w].name} wins!`); } else say(st, 'Draw: 40 moves without a capture.'); }
+  },
+  bot(st, seat) {
+    if (st.done) return { type: 'next' };
+    const ms = legal(st);
+    let best = -1e9, pick = ms[0];
+    for (const m of ms) {
+      const n = clone(st); apply(n, m);
+      const v = search(n, 4, seat, -1e9, 1e9) + Math.random();
+      if (v > best) { best = v; pick = m; }
+    }
+    return { from: pick.from, to: pick.to };
+  },
+  render(el, st, ctx) {
+    const mine = !st.done && ctx.seat === st.turn;
+    const flip = ctx.seat === 1 && !ctx.local;
+    const ms = mine ? legal(st) : [];
+    const sel = ctx.store.sel != null && ms.some(m => m.from === ctx.store.sel) ? ctx.store.sel : (st.chain ?? null);
+    const count = o => st.b.filter(x => x?.o === o).length;
+    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${['🔴', '⚫'][i]} ${count(i)} left · ${v} won`));
+    el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw') : mine ? (st.chain != null ? 'Keep jumping!' : ms.some(m => m.cap != null) ? 'You must capture' : 'Your move') : `${st.p[st.turn].name}'s move`));
+    const g = h('div', { class: 'board8' });
+    for (let k = 0; k < 64; k++) {
+      const i = flip ? 63 - k : k, r = i >> 3, c = i & 7, dark = (r + c) % 2 === 1, pc = st.b[i];
+      const target = sel != null && ms.find(m => m.from === sel && m.to === i);
+      const canPick = ms.some(m => m.from === i);
+      g.append(h('div', {
+        class: 'sq ' + (dark ? 'dk' : 'lt') + (st.last?.includes(i) ? ' last' : '') + (sel === i ? ' sel' : '') + (target ? ' tgt' : '') + (canPick ? ' clickable' : ''),
+        onclick: target ? () => { ctx.store.sel = null; ctx.send({ from: sel, to: i }); } : canPick ? () => { ctx.store.sel = i; ctx.rerender(); } : null
+      }, pc ? h('div', { class: 'ck o' + pc.o + (pc.k ? ' king' : '') }, pc.k ? '♛' : '') : null));
+    }
+    el.append(g);
+    const row = h('div', { class: 'row center' });
+    if (st.done) row.append(h('button', { class: 'btn primary', onclick: () => ctx.send({ type: 'next' }) }, 'New game'));
+    else if (ctx.seat === 0 || ctx.seat === 1) row.append(h('button', { class: 'btn ghost', onclick: () => ctx.confirm('Resign this game?', () => ctx.send({ type: 'resign' })) }, 'Resign'));
+    el.append(row);
+  }
+};

@@ -1,0 +1,82 @@
+// Small DOM helpers shared by every game renderer.
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  if (props) for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'style' && typeof v === 'object') Object.assign(el.style, v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'html') el.innerHTML = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) {
+    if (k == null || k === false) continue;
+    el.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  }
+  return el;
+}
+
+export const btn = (label, onclick, cls = '', disabled = false) =>
+  h('button', { class: 'btn ' + cls, onclick: disabled ? null : onclick, disabled }, label);
+
+const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const RED = { H: 1, D: 1 };
+export const suitSym = s => SUIT[s];
+export const rankLabel = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] || String(r));
+
+// card: {r, s}; opts: {onclick, sel, dim, small, back}
+export function cardEl(c, opts = {}) {
+  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : '') });
+  const cls = ['card', RED[c.s] ? 'red' : 'black'];
+  if (opts.sel) cls.push('sel');
+  if (opts.dim) cls.push('dim');
+  if (opts.small) cls.push('small');
+  if (opts.onclick) cls.push('clickable');
+  return h('div', { class: cls.join(' '), onclick: opts.onclick || null },
+    h('span', { class: 'cr' }, rankLabel(c.r)), h('span', { class: 'cs' }, SUIT[c.s]),
+    h('span', { class: 'cc' }, SUIT[c.s]));
+}
+
+const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };
+export function dieEl(v, opts = {}) {
+  const d = h('div', { class: 'die' + (opts.held ? ' held' : '') + (opts.onclick ? ' clickable' : '') + (opts.roll ? ' rolling' : ''), onclick: opts.onclick || null });
+  for (let i = 1; i <= 9; i++) d.append(h('i', { class: (v && PIPS[v].includes(i)) ? 'pip' : '' }));
+  return d;
+}
+
+export function toast(msg, ms = 2200) {
+  let box = document.getElementById('toasts');
+  const t = h('div', { class: 'toast' }, msg);
+  box.append(t);
+  setTimeout(() => t.classList.add('out'), ms);
+  setTimeout(() => t.remove(), ms + 400);
+}
+
+export function modal(title, body, actions = [['Close', null]]) {
+  const bg = h('div', { class: 'modal-bg' });
+  const close = () => bg.remove();
+  const box = h('div', { class: 'modal' }, h('h2', null, title),
+    typeof body === 'string' ? h('div', { class: 'modal-body', html: body }) : h('div', { class: 'modal-body' }, body),
+    h('div', { class: 'row end' }, actions.map(([l, f, c]) => btn(l, () => { close(); f && f(); }, c || ''))));
+  bg.append(box);
+  bg.addEventListener('click', e => { if (e.target === bg) close(); });
+  document.body.append(bg);
+  return close;
+}
+
+export const COLORS = ['#ef4444', '#3b82f6', '#22c55e', '#eab308'];
+export function playerChip(p, i, extra) {
+  return h('span', { class: 'chip', style: { borderColor: COLORS[i % 4] } },
+    h('b', { style: { color: COLORS[i % 4] } }, '●'), ' ', p.name, p.bot ? ' 🤖' : '', extra != null ? h('em', null, ' ' + extra) : null);
+}
+
+// Scoreboard strip: rows of [name, value], highlights the active seat
+export function scoreStrip(players, values, active = [], fmt = v => v) {
+  return h('div', { class: 'scores' }, players.map((p, i) =>
+    h('div', { class: 'score' + (active.includes(i) ? ' active' : ''), style: { borderColor: COLORS[i % 4] } },
+      h('div', { class: 'sname' }, p.name + (p.bot ? ' 🤖' : '')), h('div', { class: 'sval' }, fmt(values[i], i)))));
+}
+
+export function logEl(log) {
+  return h('div', { class: 'log' }, (log || []).slice(-4).map(l => h('div', null, l)));
+}
