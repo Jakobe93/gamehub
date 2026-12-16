@@ -12,7 +12,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const APP_VERSION = 4; // bump when the rules or messages change, so mixed versions can't share a room
+export const APP_VERSION = 5; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {

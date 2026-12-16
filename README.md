@@ -1,8 +1,8 @@
 # Game Night
 
-23 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
+27 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
 
-Landlord (property trading), Wordsmith (crossword tiles), Texas Hold'em, Blackjack, Five Card Draw, Baccarat, Sketchy (draw & guess), Five Dice, Color Clash (match colours, shed your hand), Cribbage, Euchre, Hearts, Spades, Durak, Liar's Table, Spy Words, Trivia, Chess (with Stockfish), Checkers, Ludo, Farkle, Connect Four, Tic Tac Toe.
+Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Stack Up (build piles 1 to 12, race to empty your stock), Landlord (property trading), Wordsmith (crossword tiles), Texas Hold'em, Blackjack, Five Card Draw, Baccarat, Sketchy (draw & guess), Five Dice, Color Clash (match colours, shed your hand), Cribbage, Euchre, Hearts, Spades, Durak, Liar's Table, Spy Words, Trivia, Chess (with Stockfish), Checkers, Ludo, Farkle, Connect Four, Tic Tac Toe.
 
 Casino games use play chips only. Nothing is real money.
 
