@@ -6,7 +6,15 @@ Landlord (property trading), Wordsmith (crossword tiles), Texas Hold'em, Blackja
 
 Casino games use play chips only. Nothing is real money.
 
-## Put it online (free, ~2 minutes)
+## Download and play
+
+**[Download GameNight.html](https://github.com/Jakobe93/gamehub/blob/main/GameNight.html)**: on that page, tap the download button (the arrow icon, or *⋯ → Download*). Then double-click the file. No install, no account.
+
+- Works on any computer: Windows, Mac, Linux, Chromebook, in Chrome, Edge, Firefox or Safari.
+- **Play together:** one person taps *Host an online room* and sends the 4-letter code. Everyone else opens their copy, types the code and taps *Join*. Everyone needs an internet connection and the same version of the file.
+- **Phones** won't run a downloaded web file. On a phone, use the web link below once it is switched on, and *Add to Home Screen*.
+
+## The web link (for phones)
 
 It's a static site: no server, no build step. Any static host works.
 
@@ -21,6 +29,13 @@ Then send friends the link. On a phone: Share → *Add to Home Screen* (iPhone) 
 The host's device runs the game. Everyone else connects to it directly (WebRTC via PeerJS). The free public PeerJS server only introduces the devices; no game data is stored anywhere. Invite links look like `…/?room=ABCD` and drop friends straight into the room.
 
 Some strict networks (some workplaces or mobile carriers) block direct device-to-device connections. If a friend can't join, try switching them between Wi-Fi and mobile data.
+
+## Build the download
+
+```
+npm i --no-save esbuild && node tools/build-single.mjs
+```
+writes `GameNight.html`. Rebuild it before every push that changes the app, and bump `APP_VERSION` in `js/app.js` when rules or messages change so old and new copies can't share a room.
 
 ## Run it locally
 
