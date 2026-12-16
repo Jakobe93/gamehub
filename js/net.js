@@ -5,11 +5,11 @@ const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const newCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
 const ICE = { config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:global.stun.twilio.com:3478' }] } };
 
-export function hostRoom({ onHello, onMessage, onLeave, onStatus }) {
+export function hostRoom({ onHello, onMessage, onLeave, onStatus, code: want }) {
   return new Promise((resolve, reject) => {
     let tries = 0;
     const attempt = () => {
-      const code = newCode();
+      const code = (!tries && want) || newCode(); // reopen the same room code when resuming
       const peer = new window.Peer(PREFIX + code, { debug: 0, ...ICE });
       const conns = new Map(); // cid -> conn
       let opened = false;
@@ -73,7 +73,7 @@ export function joinRoom(code, { cid, name, v, onMessage, onStatus }) {
     peer.on('error', e => {
       if (e.type === 'peer-unavailable') {
         if (!joined) { closed = true; peer.destroy(); reject(new Error(`No room called ${code.toUpperCase()}. Check the code with your host.`)); }
-        else onStatus?.('host offline, retrying…');
+        else { onStatus?.('host offline, retrying…'); setTimeout(() => { if (!closed && !peer.destroyed) connect(); }, 3000); }
         return;
       }
       if (!joined) { closed = true; reject(new Error('Couldn\'t connect: ' + e.type)); }

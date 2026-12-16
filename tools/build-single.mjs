@@ -10,7 +10,7 @@ const safe = s => s.replace(/<\/script/gi, '<\\/script'); // keep inline code fr
 const js = (await build({ entryPoints: [root + 'js/app.js'], bundle: true, format: 'iife', write: false, minify: true, target: 'es2020' })).outputFiles[0].text;
 const css = read('css/style.css').toString().replace(/url\('\.\.\/fonts\/(rajdhani-\d+\.woff2)'\)/g, (_, f) => `url(data:font/woff2;base64,${read('fonts/' + f).toString('base64')})`);
 const assets = {};
-for (const f of fs.readdirSync(root + 'assets/pieces').filter(f => f.endsWith('.svg'))) assets['assets/pieces/' + f] = 'data:image/svg+xml;base64,' + read('assets/pieces/' + f).toString('base64');
+for (const dir of ['assets/pieces', 'assets/cards']) for (const f of fs.readdirSync(root + dir).filter(f => f.endsWith('.svg'))) assets[dir + '/' + f] = 'data:image/svg+xml;base64,' + read(dir + '/' + f).toString('base64');
 const icon = 'data:image/png;base64,' + read('icons/icon-192.png').toString('base64');
 const version = JSON.parse(fs.readFileSync(root + 'tools/version.json', 'utf8')).version;
 

@@ -1,8 +1,8 @@
 # Game Night
 
-22 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
+23 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
 
-Landlord (property trading), Wordsmith (crossword tiles), Texas Hold'em, Blackjack, Five Card Draw, Baccarat, Sketchy (draw & guess), Five Dice, Cribbage, Euchre, Hearts, Spades, Durak, Liar's Table, Spy Words, Trivia, Chess (with Stockfish), Checkers, Ludo, Farkle, Connect Four, Tic Tac Toe.
+Landlord (property trading), Wordsmith (crossword tiles), Texas Hold'em, Blackjack, Five Card Draw, Baccarat, Sketchy (draw & guess), Five Dice, Color Clash (match colours, shed your hand), Cribbage, Euchre, Hearts, Spades, Durak, Liar's Table, Spy Words, Trivia, Chess (with Stockfish), Checkers, Ludo, Farkle, Connect Four, Tic Tac Toe.
 
 Casino games use play chips only. Nothing is real money.
 
@@ -27,6 +27,8 @@ Then send friends the link. On a phone: Share → *Add to Home Screen* (iPhone) 
 ## How online play works
 
 The host's device runs the game. Everyone else connects to it directly (WebRTC via PeerJS). The free public PeerJS server only introduces the devices; no game data is stored anywhere. Invite links look like `…/?room=ABCD` and drop friends straight into the room.
+
+If the host's page closes or refreshes mid-game, the host can reopen the same room from the home screen (*Reopen room*) and everyone's game carries on where it was.
 
 Some strict networks (some workplaces or mobile carriers) block direct device-to-device connections. If a friend can't join, try switching them between Wi-Fi and mobile data.
 
@@ -58,3 +60,6 @@ then open http://localhost:8000. (Opening index.html directly from disk won't wo
 - Chess pieces: Colin M.L. Burnett's set, BSD licence (`assets/pieces/LICENSE.txt`)
 - Font: Rajdhani, SIL Open Font License (`fonts/Rajdhani-LICENSE.txt`)
 - Online rooms: [PeerJS](https://peerjs.com) (MIT)
+- Game and board icons: [game-icons.net](https://game-icons.net) by Lorc, Delapouite and contributors, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Placed on our own colour tiles.
+- Playing card faces: [@letele/playing-cards](https://github.com/letele/playing-cards), public domain (CC0, `assets/cards/LICENSE-CC0.txt`). The card back is ours.
+- Sound effects are generated in the browser; there are no sound files.

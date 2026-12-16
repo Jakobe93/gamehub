@@ -1,7 +1,7 @@
 // Bot-vs-bot run of every game with bots: node tools/sim.mjs [game,game] [runs]
 import { clone } from '../js/engine.js';
 const only = process.argv[2];
-const ids = only ? only.split(',') : ['tictactoe','connect4','checkers','chess','fivedice','farkle','ludo','hearts','spades','euchre','cribbage','liars','durak','landlord','wordsmith','trivia','holdem','drawpoker','blackjack','baccarat'];
+const ids = only ? only.split(',') : ['tictactoe','connect4','checkers','chess','fivedice','farkle','ludo','hearts','spades','euchre','cribbage','liars','durak','landlord','wordsmith','trivia','holdem','drawpoker','blackjack','baccarat','clash'];
 const runs = +(process.argv[3] || 3);
 for (const id of ids) {
   const mod = await import(`../js/games/${id}.js`); const g = mod.default;

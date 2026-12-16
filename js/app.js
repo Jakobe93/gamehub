@@ -2,8 +2,9 @@ import { h, btn, toast, modal, COLORS } from './ui.js';
 import { Session } from './engine.js';
 import { hostRoom, joinRoom } from './net.js';
 import { GAMES, GAME_LIST, CATEGORIES } from './games/index.js';
-import { iconEl } from './icons.js';
+import { iconEl, uiIcon } from './icons.js';
 import { snapshot, play, tweenNumbers, confetti } from './anim.js';
+import { sfx, buzz, isMuted, setMuted } from './sfx.js';
 
 // ---------- identity ----------
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('gn.' + k, JSON.stringify(v)); } catch { } } };
@@ -11,7 +12,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const APP_VERSION = 2; // bump when the rules or messages change, so mixed versions can't share a room
+export const APP_VERSION = 3; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -43,8 +44,10 @@ function home() {
       h('div', { class: 'join-row' }, code, btn('Join', () => needName() && startJoin(code.value.trim()), 'big')),
       h('div', { class: 'or' }, 'OR'),
       btn('Play on this device', () => needName() && startLocal(), 'big')),
+    resumePanel(),
     h('div', { class: 'game-icons' }, GAME_LIST.map(g => iconEl(g.meta.id, g.meta.name))),
-    installHint()));
+    installHint(),
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL).'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 
@@ -53,7 +56,7 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferr
 function installHint() {
   if (matchMedia('(display-mode: standalone)').matches) return null;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  return h('div', { class: 'install' }, deferredInstall ? btn('⬇️  Install Game Night', async () => { deferredInstall.prompt(); deferredInstall = null; }, 'ghost') :
+  return h('div', { class: 'install' }, deferredInstall ? btn('Install Game Night', async () => { deferredInstall.prompt(); deferredInstall = null; }, 'ghost') :
     h('span', { class: 'muted small' }, ios ? 'Install: tap Share → Add to Home Screen' : 'Install: browser menu → Install app / Add to Home screen'));
 }
 
@@ -72,7 +75,7 @@ function startLocal() {
 }
 
 // ---------- host ----------
-async function startHost() {
+async function startHost(resume) {
   stopAll();
   S.mode = 'host';
   screen(h('div', { class: 'center pad' }, h('div', { class: 'spinner' }), h('p', null, 'Opening a room…')));
@@ -99,11 +102,13 @@ async function startHost() {
         if (msg.t === 'react') broadcastReact(seat, msg.e);
       },
       onLeave(cid) { const p = S.players.find(p => p.cid === cid); if (!p) return; if (S.session) { p.online = false; toast(`${p.name} disconnected`); } else { S.players = S.players.filter(x => x !== p); toast(`${p.name} left`); } refresh(); },
-      onStatus(s) { S.status = s; }
+      onStatus(s) { S.status = s; },
+      code: resume?.code
     });
   } catch (e) { modal('Could not host', e.message); home(); return; }
   S.code = S.net.code;
   S.players = [{ name: me.name, cid: me.cid, online: true }];
+  if (resume) { restore(resume); if (S.code !== resume.code) toast(`Room code changed to ${S.code}. Send it to your friends again.`); return; }
   lobby();
 }
 function uniqueName(n) { let name = n, k = 2; while (S.players.some(p => p.name === name)) name = `${n} ${k++}`; return name; }
@@ -221,7 +226,11 @@ async function startGame() {
   }
   S.session?.stop();
   S.store = {}; S.revealed = null;
-  S.session = new Session(game, S.players.map(p => ({ name: p.name, bot: !!p.bot })), { botDelay: game.meta.botDelay, options: { ...gameOpts(game), local: S.mode === 'local' } });
+  const key = S.gameId + '|' + S.players.map(p => p.name).join(',');
+  if (S.series?.key !== key) S.series = { key, wins: {} };
+  S.wasDone = !!S.resumeState?.done;
+  S.session = new Session(game, S.players.map(p => ({ name: p.name, bot: !!p.bot })), { botDelay: game.meta.botDelay, state: S.resumeState, options: { ...gameOpts(game), local: S.mode === 'local' } });
+  S.resumeState = null;
   S.session.on(() => pushViews());
   if (game.ink) S.session.onInk = (seat, d) => { inkListeners.forEach(f => f(d)); S.net?.broadcast?.({ t: 'ink', d }); };
   pushViews();
@@ -230,9 +239,14 @@ async function startGame() {
 // host/local: publish views to everyone
 function pushViews() {
   const ss = S.session, gid = S.gameId, pl = S.players.map(p => ({ name: p.name, bot: !!p.bot, online: p.online !== false }));
-  if (S.mode === 'host') S.players.forEach((p, seat) => { if (!p.bot && p.cid !== me.cid) S.net.send(p.cid, { t: 'game', gameId: gid, view: ss.view(seat), seat, players: pl }); });
+  const done = ss.state.done;
+  if (done && !S.wasDone) for (const w of [].concat(done.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; }
+  S.wasDone = !!done;
+  const series = S.series.wins;
+  saveResume();
+  if (S.mode === 'host') S.players.forEach((p, seat) => { if (!p.bot && p.cid !== me.cid) S.net.send(p.cid, { t: 'game', gameId: gid, view: ss.view(seat), seat, players: pl, series }); });
   const mySeat = S.mode === 'local' ? localSeat() : S.players.findIndex(p => p.cid === me.cid);
-  S.live = { gameId: gid, view: ss.view(mySeat), seat: mySeat, players: pl };
+  S.live = { gameId: gid, view: ss.view(mySeat), seat: mySeat, players: pl, series };
   drawGame();
 }
 // which seat the shared screen shows in local mode
@@ -241,6 +255,52 @@ function localSeat() {
   const acting = ss.turn().filter(s => humans.includes(s));
   if (acting.length) { if (acting.includes(S.revealed)) return S.revealed; return acting[0]; }
   return S.revealed ?? humans[0] ?? 0;
+}
+
+// ---------- series score, rematch, resume ----------
+function seriesBar(area, L) {
+  const names = Object.entries(L.series || {}).sort((a, b) => b[1] - a[1]);
+  const hasNext = [...area.querySelectorAll('button')].some(b => /new game|next round|next hand|next deal|play again/i.test(b.textContent));
+  const bar = h('div', { class: 'series' },
+    names.length ? h('div', { class: 'srow' }, h('span', { class: 'slab' }, 'Series'), names.map(([n, w]) => h('span', { class: 'sv' }, n, h('b', null, String(w))))) : null);
+  if (!hasNext) bar.append(S.mode === 'client' ? h('p', { class: 'muted small' }, 'Waiting for the host to start a rematch') :
+    h('div', { class: 'row center' }, btn('Rematch', () => startGame(), 'primary'), btn('Lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'ghost')));
+  return bar;
+}
+let saveTimer = null;
+function saveResume() {
+  if (S.mode === 'client' || !S.session) return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    if (!S.session) return;
+    const data = { mode: S.mode, code: S.code, gameId: S.gameId, opts: S.opts || {}, players: S.players.map(p => ({ name: p.name, bot: !!p.bot, cid: p.cid, local: p.local })), state: S.session.state, series: S.series, at: Date.now() };
+    try { localStorage.setItem('gn.resume', JSON.stringify(data)); } catch { clearResume(); }
+  }, 300);
+}
+function clearResume() { clearTimeout(saveTimer); try { localStorage.removeItem('gn.resume'); } catch { } }
+function savedGame() {
+  const r = LS.get('resume', null);
+  if (!r || !GAMES[r.gameId] || Date.now() - r.at > 12 * 3600e3) return null;
+  return r;
+}
+function resumePanel() {
+  const r = savedGame(); if (!r) return null;
+  const g = GAMES[r.gameId].meta, ago = Math.max(1, Math.round((Date.now() - r.at) / 60000));
+  const when = ago < 60 ? `${ago} min ago` : `${Math.round(ago / 60)} h ago`;
+  return h('div', { class: 'panel resume' },
+    h('div', { class: 'rhead' }, iconEl(g.id), h('div', null, h('b', null, `Unfinished ${g.name}`), h('div', { class: 'muted small' }, `${r.players.map(p => p.name).join(', ')} · ${when}`))),
+    h('div', { class: 'row' }, btn(r.mode === 'host' ? `Reopen room ${r.code}` : 'Resume', () => {
+      if (r.mode === 'host') { if (!me.name) me.name = r.players.find(p => p.cid === me.cid)?.name || 'Host'; startHost(r); }
+      else { stopAll(); S.mode = 'local'; restore(r); }
+    }, 'primary'), btn('Discard', () => { clearResume(); home(); }, 'ghost')));
+}
+// rebuild seats and the running game from a save (host keeps the room open for the others to rejoin)
+function restore(r) {
+  S.gameId = r.gameId; S.opts = r.opts; S.series = r.series;
+  S.players = r.players.map(p => ({ ...p, online: p.bot || p.cid === me.cid || S.mode === 'local' }));
+  S.resumeState = r.state;
+  startGame();
+  if (S.mode === 'host') toast(`Room ${S.code} is open again. Friends rejoin with the same code.`);
 }
 
 const inkListeners = new Set();
@@ -272,6 +332,7 @@ function drawGame() {
   };
   try { game.render(area, L.view, ctx); }
   catch (e) { console.error(e); area.append(h('p', { class: 'bad' }, 'Display error: ' + e.message)); }
+  if (L.view?.done) area.append(seriesBar(area, L));
   const top = topBar(game);
   const prev = document.querySelector('.game.g-' + L.gameId);
   const before = prev && S.animGame === L.gameId + L.seat ? snapshot(prev) : null;
@@ -282,19 +343,30 @@ function drawGame() {
   const oldStatus = prev?.querySelector('.status')?.textContent, newStatus = area.querySelector('.status');
   if (before && newStatus && oldStatus !== newStatus.textContent) newStatus.animate?.([{ opacity: 0, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'ease-out' });
   const won = L.view?.done && (L.view.done.w === L.seat || (Array.isArray(L.view.done.w) && L.view.done.w.includes(L.seat)));
-  if (before && won && !S.celebrated) { S.celebrated = true; confetti(); }
+  if (before && won && !S.celebrated) { S.celebrated = true; confetti(); sfx('win'); buzz([60, 60, 120]); }
   if (!L.view?.done) S.celebrated = false;
-  if (before) { play(area, before); tweenNumbers(area, before); } else area.animate?.([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 260, easing: 'ease-out' });
+  if (before) {
+    const st = play(area, before), nums = tweenNumbers(area, before);
+    const rolling = area.querySelectorAll('.die.rolling').length && !prev.querySelector('.die.rolling');
+    if (st.deals > 1) sfx('deal', st.deals); else if (st.deals || st.cards || st.left) sfx('card');
+    if (st.pieces) sfx('move');
+    if (rolling) sfx('dice');
+    if (nums && area.querySelector('.chipamt, .pot, .pchip')) sfx('chip');
+    const txt = newStatus?.textContent || '';
+    if (oldStatus !== txt && /^your (turn|move|roll|bid|play)/i.test(txt)) { sfx('turn'); buzz(35); }
+    if (oldStatus !== txt && /farkle|bang|bust|euchred|durak|busts/i.test(txt)) sfx('bad');
+  } else area.animate?.([{ opacity: 0, translate: '0 8px' }, { opacity: 1, translate: '0 0' }], { duration: 260, easing: 'ease-out' });
 }
 
 function topBar(game) {
   return h('div', { class: 'topbar' },
     h('button', { class: 'btn small', onclick: () => {
       if (S.mode === 'client') { modal('Leave the game?', 'You can rejoin with the same code.', [['Stay', null], ['Leave', home, 'danger']]); return; }
-      modal('End this game?', 'Everyone goes back to the lobby.', [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; refresh(); }, 'danger']]);
+      modal('End this game?', 'Everyone goes back to the lobby.', [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
     } }, S.mode === 'client' ? 'Leave' : 'Lobby'),
     h('div', { class: 'title' }, iconEl(game.meta.id), game.meta.name),
-    h('div', { class: 'row' }, S.mode !== 'local' ? h('button', { class: 'btn small', onclick: reactMenu }, 'React') : null,
+    h('div', { class: 'row' }, h('button', { class: 'btn small ico', title: 'Sound', onclick: e => { setMuted(!isMuted()); e.currentTarget.replaceChildren(uiIcon(isMuted() ? 'mute' : 'sound')); if (!isMuted()) sfx('turn'); } }, uiIcon(isMuted() ? 'mute' : 'sound')),
+      S.mode !== 'local' ? h('button', { class: 'btn small', onclick: reactMenu }, 'React') : null,
       h('button', { class: 'btn small', onclick: () => modal(game.meta.name, game.meta.rules) }, '?')));
 }
 

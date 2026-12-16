@@ -1,4 +1,5 @@
 // Small DOM helpers shared by every game renderer.
+import { asset } from './assets.js';
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   if (props) for (const [k, v] of Object.entries(props)) {
@@ -28,15 +29,14 @@ export const rankLabel = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r]
 const animAttrs = (o, k) => ({ 'data-k': k, 'data-from': o.from, 'data-to': o.to, 'data-v': o.v, 'data-flip': o.flip ? '' : null });
 export function cardEl(c, opts = {}) {
   const k = opts.k !== undefined ? opts.k : c ? 'c' + c.r + c.s : null;
-  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : ''), ...animAttrs(opts, opts.k ?? null) });
+  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : ''), ...animAttrs(opts, opts.k ?? null) }, h('img', { src: asset('assets/cards/back.svg'), alt: '', draggable: 'false' }));
   const cls = ['card', RED[c.s] ? 'red' : 'black'];
   if (opts.sel) cls.push('sel');
   if (opts.dim) cls.push('dim');
   if (opts.small) cls.push('small');
   if (opts.onclick) cls.push('clickable');
   return h('div', { class: cls.join(' '), onclick: opts.onclick || null, ...animAttrs(opts, k) },
-    h('span', { class: 'cr' }, rankLabel(c.r)), h('span', { class: 'cs' }, SUIT[c.s]),
-    h('span', { class: 'cc' }, SUIT[c.s]));
+    h('img', { src: asset(`assets/cards/${c.s}${rankLabel(c.r)}.svg`), alt: rankLabel(c.r) + SUIT[c.s], draggable: 'false' }));
 }
 
 const PIPS = { 1: [5], 2: [1, 9], 3: [1, 5, 9], 4: [1, 3, 7, 9], 5: [1, 3, 5, 7, 9], 6: [1, 3, 4, 6, 7, 9] };

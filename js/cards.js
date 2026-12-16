@@ -51,7 +51,7 @@ export function trickTable({ players, viewer, trick = [], turn = [], tag = () =>
 export function handRow(cards, { ok = () => false, onTap = null, sel = [] } = {}) {
   const row = h('div', { class: 'hand' });
   const n = cards.length;
-  row.style.setProperty('--overlap', n > 10 ? '-26px' : n > 7 ? '-20px' : '-8px');
+  row.style.setProperty('--overlap', n > 10 ? 'calc(var(--cardw) * -0.55)' : n > 7 ? 'calc(var(--cardw) * -0.42)' : 'calc(var(--cardw) * -0.2)');
   const any = cards.some((c, i) => ok(c, i)); // only grey out cards when it's actually your move
   cards.forEach((c, i) => {
     const can = ok(c, i);

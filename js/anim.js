@@ -17,8 +17,12 @@ export function snapshot(root) {
 
 const center = r => [r.left + r.width / 2, r.top + r.height / 2];
 
+// Returns what happened, so the caller can play matching sounds: {cards, deals, pieces, left}
 export function play(root, before) {
-  if (!before || !before.size || reduced() || typeof Element === 'undefined' || !Element.prototype.animate) return;
+  const stats = { cards: 0, deals: 0, pieces: 0, left: 0 };
+  if (!before || !before.size || typeof Element === 'undefined' || !Element.prototype.animate) return stats;
+  const kind = el => el.classList.contains('card') || el.classList.contains('cc') || el.classList.contains('face') ? 'card' : el.matches('.pc, .ck, .tok, .tkn, .tile') ? 'piece' : null;
+  const still = reduced();
   const after = new Map();
   root.querySelectorAll('[data-k]').forEach(el => after.set(el.dataset.k, el));
   const find = (attr, name) => name ? root.querySelector(`[${attr}~="${CSS.escape(name)}"]`) : null;
@@ -29,10 +33,12 @@ export function play(root, before) {
       const dx = old.rect.left - r.left, dy = old.rect.top - r.top;
       const sx = old.rect.width && r.width ? old.rect.width / r.width : 1;
       if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
-        el.animate([{ translate: `${dx}px ${dy}px`, scale: `${sx}`, zIndex: 20 }, { translate: '0 0', scale: '1', zIndex: 20 }],
+        const kd = kind(el); if (kd === 'card') stats.cards++; else if (kd === 'piece') stats.pieces++;
+        if (!still) el.animate([{ translate: `${dx}px ${dy}px`, scale: `${sx}`, zIndex: 20 }, { translate: '0 0', scale: '1', zIndex: 20 }],
           { duration: Math.min(560, 260 + Math.hypot(dx, dy) * 0.45), easing: EASE });
       } else if (el.dataset.v != null && old.v !== el.dataset.v) {
-        el.animate(el.dataset.flip != null
+        if (el.dataset.flip != null) stats.cards++;
+        if (!still) el.animate(el.dataset.flip != null
           ? [{ rotate: 'y 90deg' }, { rotate: 'y 0deg' }]
           : [{ scale: '1.18', filter: 'brightness(1.5)' }, { scale: '1', filter: 'none' }],
           { duration: 360, easing: EASE });
@@ -40,6 +46,8 @@ export function play(root, before) {
       continue;
     }
     // new element
+    if (kind(el) === 'card') stats.deals++;
+    if (still) continue;
     const delay = Math.min(n++, 14) * 65;
     const from = find('data-anchor', el.dataset.from);
     if (from) {
@@ -53,6 +61,8 @@ export function play(root, before) {
   // things that left: a copy flies to its sink, or fades where it was
   for (const [k, old] of before) {
     if (after.has(k) || old.to == null) continue;
+    stats.left++;
+    if (still) continue;
     const sink = find('data-sink', old.to);
     const g = old.el.cloneNode(true);
     Object.assign(g.style, { position: 'fixed', left: old.rect.left + 'px', top: old.rect.top + 'px', width: old.rect.width + 'px', height: old.rect.height + 'px', margin: 0, zIndex: 60, pointerEvents: 'none' });
@@ -62,6 +72,7 @@ export function play(root, before) {
     if (sink) { const [sx, sy] = center(sink.getBoundingClientRect()), [ox, oy] = center(old.rect); end = `translate(${sx - ox}px, ${sy - oy}px) scale(.4)`; }
     g.animate([{ transform: 'none', opacity: 1 }, { transform: end, opacity: sink ? 0.2 : 0 }], { duration: sink ? 480 : 300, delay: sink ? 150 : 0, easing: EASE, fill: 'both' }).onfinish = () => g.remove();
   }
+  return stats;
 }
 
 // A short burst of confetti over the page (game won)
@@ -83,17 +94,21 @@ export function confetti() {
 
 // Count a number up or down to its new value (scores, chips, money)
 export function tweenNumbers(root, before) {
-  if (!before || reduced()) return;
+  let changed = 0;
+  if (!before) return changed;
   root.querySelectorAll('[data-k][data-num]').forEach(el => {
     const old = before.get(el.dataset.k);
     const a = old ? +old.el.dataset.num : NaN, b = +el.dataset.num;
     if (!Number.isFinite(a) || a === b) return;
+    changed++;
+    if (reduced()) return;
     const fmt = el.dataset.fmt === 'plain' ? x => String(x) : x => x.toLocaleString('en-US');
     const prefix = el.dataset.prefix || '', t0 = performance.now(), dur = 500;
     const step = t => { const f = Math.min(1, (t - t0) / dur), v = Math.round(a + (b - a) * (1 - (1 - f) ** 3)); el.textContent = prefix + fmt(v); if (f < 1) requestAnimationFrame(step); };
     requestAnimationFrame(step);
     el.animate([{ color: b > a ? '#a3e635' : '#f5556d' }, { color: 'inherit' }], { duration: 900 });
   });
+  return changed;
 }
 
 // Stable ids for pieces on a board between renders, so a moved piece keeps its id and slides.

@@ -1,4 +1,6 @@
 import { h, btn, dieEl, COLORS, logEl, modal } from '../ui.js';
+import { uiIcon } from '../icons.js';
+import { sfx } from '../sfx.js';
 import { fail, say, rnd, shuffle } from '../engine.js';
 
 // ---------- board ----------
@@ -59,7 +61,7 @@ function canMortgage(st, seat, i) { return st.own[i] === seat && !st.mort[i] && 
 function charge(st, seat, amt, to, why) {
   // to: seat number or -1 for the bank
   if (st.cash[seat] >= amt) {
-    st.cash[seat] -= amt; if (to >= 0) st.cash[to] += amt;
+    st.cash[seat] -= amt; if (to >= 0) st.cash[to] += amt; else toPot(st, amt);
     say(st, `${st.p[seat].name} pays ${to >= 0 ? st.p[to].name + ' ' : ''}$${amt}${why ? ' (' + why + ')' : ''}`);
     return true;
   }
@@ -68,9 +70,14 @@ function charge(st, seat, amt, to, why) {
   say(st, `${st.p[seat].name} owes $${amt} and needs to raise cash!`);
   return false;
 }
-function goJail(st, seat) { st.pos[seat] = 10; st.jail[seat] = 1; st.dbl = 0; say(st, `${st.p[seat].name} goes to jail!`); }
+function toPot(st, amt) { if (st.rules.freepark) st.pot = (st.pot || 0) + amt; }
+function goJail(st, seat) { st.walk = { seat, from: st.pos[seat], to: 10, id: (st.walk?.id || 0) + 1, jump: true }; st.pos[seat] = 10; st.jail[seat] = 1; st.dbl = 0; say(st, `${st.p[seat].name} goes to jail!`); }
 function move(st, seat, to, passGo = true) {
-  if (passGo && to < st.pos[seat]) { st.cash[seat] += 200; say(st, `${st.p[seat].name} passes GO: +$200`); }
+  if (passGo && to < st.pos[seat]) {
+    const pay = to === 0 && st.rules.godouble ? 400 : 200;
+    st.cash[seat] += pay; say(st, `${st.p[seat].name} ${to === 0 ? 'lands on' : 'passes'} GO: +$${pay}`);
+  }
+  st.walk = { seat, from: st.pos[seat], to, id: (st.walk?.id || 0) + 1, jump: !passGo };
   st.pos[seat] = to;
 }
 function land(st, seat, dice, mult = 1) {
@@ -81,6 +88,7 @@ function land(st, seat, dice, mult = 1) {
     if (o !== seat && !st.mort[i]) { const r = rentFor(st, i, dice) * mult; if (!charge(st, seat, r, o, `rent on ${b.name}`)) return; }
   } else if (b.t === 'tax') { if (!charge(st, seat, b.amt, -1, b.name)) return; }
   else if (b.t === 'gojail') { goJail(st, seat); st.phase = 'end'; return; }
+  else if (b.t === 'free' && st.rules.freepark && st.pot) { st.cash[seat] += st.pot; say(st, `${st.p[seat].name} collects the Free Parking pot: $${st.pot}`); st.pot = 0; }
   else if (b.t === 'ch' || b.t === 'cc') { drawCard(st, seat, b.t, dice); return; }
   afterLand(st);
 }
@@ -93,7 +101,7 @@ function drawCard(st, seat, kind, dice) {
   say(st, `${st.p[seat].name} draws: ${text}`);
   if (e.to != null) { move(st, seat, e.to); land(st, seat, dice); return; }
   if (e.near) { let k = st.pos[seat]; do k = (k + 1) % 40; while (BOARD[k].t !== e.near); move(st, seat, k); land(st, seat, dice, e.near === 'rr' ? 2 : 1); return; }
-  if (e.back) { st.pos[seat] = (st.pos[seat] + 37) % 40; land(st, seat, dice); return; }
+  if (e.back) { const to = (st.pos[seat] + 37) % 40; st.walk = { seat, from: st.pos[seat], to, id: (st.walk?.id || 0) + 1, back: true }; st.pos[seat] = to; land(st, seat, dice); return; }
   if (e.jail) { goJail(st, seat); st.phase = 'end'; return; }
   if (e.card) { st.free[seat]++; afterLand(st); return; }
   if (e.cash > 0) { st.cash[seat] += e.cash; afterLand(st); return; }
@@ -119,20 +127,47 @@ const tradeValue = (st, props, cash) => props.reduce((s, i) => s + BOARD[i].pric
 
 // ---------- game ----------
 export default {
-  meta: { id: 'landlord', name: 'Landlord', icon: '🏦', min: 2, max: 6, blurb: 'Buy streets, build houses, bankrupt your friends.',
-    rules: 'Roll and move around the board. Buy unowned properties you land on (or skip them). Land on someone else\'s and you pay rent. Own a whole <b>color group</b> to double the rent and build houses evenly, up to a hotel. Stations pay more the more you own; utilities pay a multiple of the dice.<br><br>Doubles roll again, and three doubles in a row sends you to jail. In jail, pay $50, use a card, or try for doubles (you pay automatically on the third try). Pass GO for $200.<br><br>Tap any property to build, sell or mortgage it. Use <b>Trade</b> to swap properties and cash. Can\'t pay? Sell houses and mortgage to raise cash, or go bankrupt. Last player standing wins, or the host can end early: highest net worth wins. No auctions.' },
-  setup(p) {
-    return { p, cash: p.map(() => 1500), pos: p.map(() => 0), jail: p.map(() => 0), free: p.map(() => 0), broke: p.map(() => false),
+  meta: { id: 'landlord', name: 'Landlord', min: 2, max: 6, botDelay: 1100, blurb: 'Buy streets, build houses, bankrupt your friends.',
+    rules: 'Roll and move around the board. Buy unowned properties you land on (or skip them). Land on someone else\'s and you pay rent. Own a whole <b>color group</b> to double the rent and build houses evenly, up to a hotel. Stations pay more the more you own; utilities pay a multiple of the dice.<br><br>Doubles roll again, and three doubles in a row sends you to jail. In jail, pay $50, use a card, or try for doubles (you pay automatically on the third try). Pass GO for $200.<br><br>Tap any property to build, sell or mortgage it. Use <b>Trade</b> to swap properties and cash. Can\'t pay? Sell houses and mortgage to raise cash, or go bankrupt. Last player standing wins, or the host can end early: highest net worth wins.<br><br><b>Auctions</b> (on by default): skip a property and everyone bids on it, going round until one bidder is left.<br><b>Free Parking jackpot</b> (house rule): taxes and fees go into a pot that whoever lands on Free Parking takes.<br><b>$400 on GO</b> (house rule): land exactly on GO to collect double.',
+    options: [
+      { key: 'auction', label: 'Auctions', def: true, choices: [['On', true], ['Off', false]] },
+      { key: 'freepark', label: 'Free Parking jackpot', def: false, choices: [['Off', false], ['On', true]] },
+      { key: 'godouble', label: '$400 for landing on GO', def: false, choices: [['Off', false], ['On', true]] },
+      { key: 'cash', label: 'Starting cash', def: 1500, choices: [['$1,500', 1500], ['$2,500', 2500]] },
+    ] },
+  setup(p, opts = {}) {
+    const rules = { auction: opts.auction !== false, freepark: !!opts.freepark, godouble: !!opts.godouble };
+    return { p, rules, pot: 0, auc: null, cash: p.map(() => opts.cash || 1500), pos: p.map(() => 0), jail: p.map(() => 0), free: p.map(() => 0), broke: p.map(() => false),
       own: Array(40).fill(null), houses: Array(40).fill(0), mort: Array(40).fill(false), turn: 0, phase: 'roll', dice: [1, 1], dbl: 0,
       chDeck: [], ccDeck: [], card: null, debt: null, trade: null, log: [], done: null, rollId: 0 };
   },
   view(st) { const v = { ...st }; delete v.chDeck; delete v.ccDeck; return v; },
-  turn(st) { if (st.done) return []; if (st.trade) return [st.trade.to]; return [st.turn]; },
+  turn(st) { if (st.done) return []; if (st.trade) return [st.trade.to]; if (st.auc) return [st.auc.turn]; return [st.turn]; },
   act(st, seat, a) {
     if (st.done) fail('Game over');
     if (a.type === 'endgame') {
       const w = alive(st).map(i => [i, netWorth(st, i)]).sort((x, y) => y[1] - x[1]);
       st.done = { w: [w[0][0]], early: true }; say(st, `Game ended. ${st.p[w[0][0]].name} is richest with $${w[0][1]}.`); return;
+    }
+    if (st.auc) {
+      const A = st.auc;
+      if (seat !== A.turn) fail('Waiting for the auction');
+      if (a.type === 'bid') {
+        const amt = a.amt | 0;
+        if (amt <= A.bid) fail(`Bid more than $${A.bid}`);
+        if (amt > st.cash[seat]) fail('You don\'t have that much');
+        A.bid = amt; A.high = seat; say(st, `${st.p[seat].name} bids $${amt}`);
+      } else if (a.type === 'pass') { A.in = A.in.filter(s => s !== seat); say(st, `${st.p[seat].name} drops out`); }
+      else fail('Bid or pass');
+      if (A.in.length === 0 || (A.in.length === 1 && A.high === A.in[0])) {
+        const i = A.i;
+        if (A.high != null) { st.cash[A.high] -= A.bid; st.own[i] = A.high; say(st, `${st.p[A.high].name} wins ${BOARD[i].name} for $${A.bid}`); }
+        else say(st, `Nobody wanted ${BOARD[i].name}`);
+        st.auc = null; st.phase = 'x'; afterLand(st); return;
+      }
+      const o = A.order, k = o.indexOf(seat);
+      for (let j = 1; j <= o.length; j++) { const t = o[(k + j) % o.length]; if (A.in.includes(t)) { A.turn = t; break; } }
+      return;
     }
     // trade responses
     if (st.trade) {
@@ -165,7 +200,7 @@ export default {
         land(st, me, sum);
         return;
       }
-      case 'payjail': if (!st.jail[me] || st.phase !== 'roll') fail('Not in jail'); if (st.cash[me] < 50) fail('Not enough cash'); st.cash[me] -= 50; st.jail[me] = 0; say(st, `${st.p[me].name} pays $50 to get out`); return;
+      case 'payjail': if (!st.jail[me] || st.phase !== 'roll') fail('Not in jail'); if (st.cash[me] < 50) fail('Not enough cash'); st.cash[me] -= 50; toPot(st, 50); st.jail[me] = 0; say(st, `${st.p[me].name} pays $50 to get out`); return;
       case 'usecard': if (!st.jail[me] || !st.free[me] || st.phase !== 'roll') fail('No card to use'); st.free[me]--; st.jail[me] = 0; say(st, `${st.p[me].name} uses a Get Out of Jail Free card`); return;
       case 'buy': {
         if (st.phase !== 'buy') fail('Nothing to buy');
@@ -174,7 +209,16 @@ export default {
         st.cash[me] -= BOARD[i].price; st.own[i] = me; say(st, `${st.p[me].name} buys ${BOARD[i].name} for $${BOARD[i].price}`);
         st.phase = 'x'; afterLand(st); return;
       }
-      case 'skip': if (st.phase !== 'buy') fail('Nothing to skip'); st.phase = 'x'; afterLand(st); return;
+      case 'skip': {
+        if (st.phase !== 'buy') fail('Nothing to skip');
+        const bidders = alive(st);
+        if (st.rules.auction && bidders.length > 1) {
+          const order = bidders.map((_, k) => bidders[(bidders.indexOf(me) + 1 + k) % bidders.length]);
+          st.auc = { i: st.pos[me], bid: 0, high: null, in: order, order, turn: order[0] }; st.phase = 'auction';
+          say(st, `${BOARD[st.pos[me]].name} goes to auction`); return;
+        }
+        st.phase = 'x'; afterLand(st); return;
+      }
       case 'end': if (st.phase !== 'end') fail(st.phase === 'roll' ? 'Roll first' : 'Finish your move'); nextPlayer(st); return;
       case 'build': if (!canBuild(st, me, a.i)) fail('Can\'t build there'); st.cash[me] -= BOARD[a.i].house; st.houses[a.i]++; say(st, `${st.p[me].name} builds on ${BOARD[a.i].name}`); return;
       case 'sell': if (!canSell(st, me, a.i)) fail('Sell evenly, starting with the most built'); st.houses[a.i]--; st.cash[me] += BOARD[a.i].house / 2; return;
@@ -183,7 +227,7 @@ export default {
       case 'pay': {
         if (st.phase !== 'debt') fail('No debt');
         const d = st.debt; if (st.cash[me] < d.amt) fail(`You need $${d.amt}`);
-        st.cash[me] -= d.amt; if (d.to >= 0) st.cash[d.to] += d.amt;
+        st.cash[me] -= d.amt; if (d.to >= 0) st.cash[d.to] += d.amt; else if (!d.split) toPot(st, d.amt);
         (d.split || []).forEach(o => st.cash[o] += d.amt / d.split.length);
         say(st, `${st.p[me].name} pays $${d.amt}`);
         st.debt = null; st.phase = 'x';
@@ -208,6 +252,16 @@ export default {
     fail('Unknown action');
   },
   bot(st, seat) {
+    if (st.auc) {
+      const A = st.auc, i = A.i, b = BOARD[i];
+      const grp = b.g ? GROUP(b.g) : [];
+      const completes = b.g && grp.every(k => k === i || st.own[k] === seat);
+      const blocks = b.g && st.p.some((_, o) => o !== seat && grp.every(k => k === i || st.own[k] === o));
+      const worth = Math.round(b.price * (completes ? 1.7 : blocks ? 1.4 : 0.95 + Math.random() * 0.2));
+      const next = A.bid + (A.bid < 100 ? 10 : 20);
+      if (A.high === seat || next > worth || next > st.cash[seat] - 60) return { type: 'pass' };
+      return { type: 'bid', amt: next };
+    }
     if (st.trade) {
       const t = st.trade;
       const gain = tradeValue(st, t.mine, t.give), loss = tradeValue(st, t.theirs, t.get);
@@ -247,81 +301,167 @@ export default {
     return { type: 'end' };
   },
   render(el, st, ctx) {
-    const me = ctx.seat, myTurn = !st.done && !st.trade && st.turn === me;
+    const me = ctx.seat, S = ctx.store;
+    const myTurn = !st.done && !st.trade && !st.auc && st.turn === me;
+    if (S.big == null) S.big = typeof innerWidth === 'number' && innerWidth < 700;
     // money strip
-    el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score' + (st.turn === i && !st.done ? ' active' : ''), style: { borderColor: COLORS[i] } },
-      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' · jail' : '') + (st.free[i] ? ' · free card' : '')), h('div', { class: 'sval', 'data-k': `cash-${i}`, 'data-num': st.broke[i] ? null : st.cash[i], 'data-prefix': '$' }, st.broke[i] ? 'out' : `$${st.cash[i]}`)))));
-    // board
-    const board = h('div', { class: 'mono' });
+    el.append(h('div', { class: 'scores' + (st.p.length > 4 ? ' many' : '') }, st.p.map((p, i) => h('div', { class: 'score' + (st.turn === i && !st.done ? ' active' : ''), style: { borderColor: COLORS[i] }, 'data-anchor': `seat-${i}` },
+      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (st.jail[i] ? ' · jail' : '') + (st.free[i] ? ' · free card' : '')),
+      h('div', { class: 'sval', 'data-k': `cash-${i}`, 'data-num': st.broke[i] ? null : st.cash[i], 'data-prefix': '$' }, st.broke[i] ? 'out' : `$${st.cash[i]}`)))));
+
+    // ---- board ----
+    const board = h('div', { class: 'll' });
     const coord = i => i <= 10 ? [10 - i, 10] : i <= 20 ? [0, 20 - i] : i <= 30 ? [i - 20, 0] : [10, i - 30];
+    const ICON = { rr: 'rr', ch: 'chance', cc: 'chest', tax: 'tax', go: 'go', jail: 'jail', free: 'park', gojail: 'gojail' };
+    const short = { go: 'GO', jail: 'Jail', free: 'Free Parking', gojail: 'Go to Jail', ch: 'Chance', cc: 'Community' };
     BOARD.forEach((b, i) => {
-      const [x, y] = coord(i);
-      const tokens = st.p.map((_, s) => !st.broke[s] && st.pos[s] === i ? h('i', { class: 'tkn', style: { background: COLORS[s] }, 'data-k': `tok-${s}` }) : null);
-      const side = i < 10 ? 'b' : i < 20 ? 'l' : i < 30 ? 't' : 'r';
-      board.append(h('div', {
-        class: `msq ${side}` + (i % 10 === 0 ? ' corner' : '') + (st.mort[i] ? ' mort' : '') + (ctx.store.sel === i ? ' on' : ''),
-        style: { gridColumn: x + 1, gridRow: y + 1 }, onclick: () => { ctx.store.sel = i; ctx.rerender(); }
+      const [x, y] = coord(i), side = i % 10 === 0 ? 'c' : i < 10 ? 'b' : i < 20 ? 'l' : i < 30 ? 't' : 'r';
+      const o = st.own[i];
+      const icon = b.t === 'ut' ? (b.name.startsWith('Power') ? 'power' : 'water') : ICON[b.t];
+      const sq = h('div', {
+        class: `lsq s-${side} t-${b.t}` + (st.mort[i] ? ' mort' : '') + (S.sel === i ? ' on' : '') + (st.auc?.i === i ? ' auc' : ''),
+        style: { gridColumn: x + 1, gridRow: y + 1 }, 'data-sq': i, onclick: () => { S.sel = S.sel === i ? null : i; ctx.rerender(); }
       },
         b.g ? h('div', { class: 'band', style: { background: G[b.g] } }, st.houses[i] === 5 ? h('i', { class: 'hotel' }) : Array.from({ length: st.houses[i] }, () => h('i', { class: 'house' }))) : null,
-        h('div', { class: 'mname' }, { go: 'GO', jail: 'JAIL', free: 'FREE PARKING', gojail: 'GO TO JAIL', ch: 'CHANCE', cc: 'COMMUNITY', tax: b.name.toUpperCase(), rr: b.name, ut: b.name }[b.t] || b.name),
-        st.own[i] != null ? h('div', { class: 'owner', style: { background: COLORS[st.own[i]] } }) : null,
-        h('div', { class: 'tkns' }, tokens)));
+        h('div', { class: 'lbody' },
+          icon ? h('div', { class: 'lic' }, uiIcon(icon)) : null,
+          h('div', { class: 'lname' }, short[b.t] || b.name),
+          b.price ? h('div', { class: 'lprice' }, `$${b.price}`) : b.t === 'tax' ? h('div', { class: 'lprice' }, `Pay $${b.amt}`) : b.t === 'go' ? h('div', { class: 'lprice' }, `Collect $${st.rules?.godouble ? '200 / 400' : 200}`) : null,
+          b.t === 'free' && st.rules?.freepark ? h('div', { class: 'lprice pot', 'data-k': 'pot', 'data-num': st.pot || 0, 'data-prefix': '$' }, `$${st.pot || 0}`) : null),
+        o != null ? h('div', { class: 'lown', style: { background: COLORS[o] } }) : null,
+        h('div', { class: 'tkns' }, st.p.map((p, s) => !st.broke[s] && st.pos[s] === i ? h('i', { class: 'tkn', style: { background: COLORS[s] }, 'data-tok': s }, p.name.split(' ').pop()[0]) : null)));
+      board.append(sq);
     });
-    // center panel
-    const center = h('div', { class: 'mcenter' });
-    const fresh = ctx.store.rid !== st.rollId; ctx.store.rid = st.rollId;
-    center.append(h('div', { class: 'dice-row' }, st.dice.map(v => dieEl(v, { roll: fresh }))));
+    // centre: logo, card decks, dice, last card
+    const fresh = S.rid !== st.rollId; S.rid = st.rollId;
+    board.append(h('div', { class: 'lcenter' },
+      h('div', { class: 'llogo' }, 'LANDLORD'),
+      h('div', { class: 'ldeck ch' }, uiIcon('chance'), h('span', null, 'Chance')),
+      h('div', { class: 'ldeck cc' }, uiIcon('chest'), h('span', null, 'Community')),
+      h('div', { class: 'dice-row' }, st.dice.map((v, k) => dieEl(v, { roll: fresh, k: 'die' + k }))),
+      st.card ? h('div', { class: 'lcard ' + st.card.kind, 'data-k': 'card' + st.log.length, 'data-from': st.card.kind === 'ch' ? 'deck-ch' : 'deck-cc' }, h('b', null, st.card.kind === 'ch' ? 'Chance' : 'Community'), h('p', null, st.card.text)) : null));
+    board.querySelector('.ldeck.ch').dataset.anchor = 'deck-ch'; board.querySelector('.ldeck.cc').dataset.anchor = 'deck-cc';
+    const wrap = h('div', { class: 'll-wrap' + (S.big ? ' big' : '') }, board);
+    el.append(wrap);
+    el.append(h('div', { class: 'row center ll-tools' }, btn(S.big ? 'Fit board to screen' : 'Bigger board', () => { S.big = !S.big; S.scrolled = null; ctx.rerender(); }, 'ghost small')));
+    requestAnimationFrame(() => afterMount(wrap, st, S));
+
+    // ---- controls under the board ----
     let status;
     if (st.done) status = `${st.p[st.done.w[0]].name} wins!`;
-    else if (st.trade) status = st.trade.to === me ? 'Trade offer for you!' : `${st.p[st.trade.to].name} is considering a trade…`;
-    else if (st.phase === 'debt') status = st.turn === me ? `You owe $${st.debt.amt}. Raise cash!` : `${st.p[st.turn].name} is raising cash…`;
-    else status = myTurn ? { roll: st.jail[me] ? 'You\'re in jail' : 'Your roll', buy: `Buy ${BOARD[st.pos[me]].name}?`, end: 'Build, trade, or end your turn' }[st.phase] : `${st.p[st.turn].name}'s turn`;
-    center.append(h('div', { class: 'mstatus' }, status));
-    if (st.card) center.append(h('div', { class: 'mcard ' + st.card.kind }, h('b', null, st.card.kind === 'ch' ? 'Chance: ' : 'Community: '), st.card.text));
+    else if (st.auc) status = st.auc.turn === me ? `Auction: your bid on ${BOARD[st.auc.i].name}` : `Auction: ${st.p[st.auc.turn].name} is bidding`;
+    else if (st.trade) status = st.trade.to === me ? 'Trade offer for you!' : `${st.p[st.trade.to].name} is considering a trade`;
+    else if (st.phase === 'debt') status = st.turn === me ? `You owe $${st.debt.amt}. Raise cash!` : `${st.p[st.turn].name} is raising cash`;
+    else status = myTurn ? { roll: st.jail[me] ? 'You\'re in jail' : 'Your roll', buy: `Buy ${BOARD[st.pos[me]].name}?`, end: 'Build, trade, or end your turn' }[st.phase] || 'Your turn' : `${st.p[st.turn].name}'s turn`;
+    el.append(h('div', { class: 'status' }, status));
     const acts = h('div', { class: 'row center' });
     if (myTurn) {
       if (st.phase === 'roll') {
         acts.append(btn(st.jail[me] ? 'Roll for doubles' : st.dbl ? 'Roll again (doubles!)' : 'Roll', () => ctx.send({ type: 'roll' }), 'primary'));
         if (st.jail[me]) { acts.append(btn('Pay $50', () => ctx.send({ type: 'payjail' }), 'small', st.cash[me] < 50)); if (st.free[me]) acts.append(btn('Use card', () => ctx.send({ type: 'usecard' }), 'small')); }
       }
-      if (st.phase === 'buy') { const b = BOARD[st.pos[me]]; acts.append(btn(`Buy $${b.price}`, () => ctx.send({ type: 'buy' }), 'primary', st.cash[me] < b.price), btn('Skip', () => ctx.send({ type: 'skip' }), 'ghost')); }
+      if (st.phase === 'buy') { const b = BOARD[st.pos[me]]; acts.append(btn(`Buy $${b.price}`, () => ctx.send({ type: 'buy' }), 'primary', st.cash[me] < b.price), btn(st.rules?.auction && alive(st).length > 1 ? 'Auction it' : 'Skip', () => ctx.send({ type: 'skip' }), 'ghost')); }
       if (st.phase === 'end') acts.append(btn('End turn', () => ctx.send({ type: 'end' }), 'primary'));
       if (st.phase === 'debt') acts.append(btn(`Pay $${st.debt.amt}`, () => ctx.send({ type: 'pay' }), 'primary', st.cash[me] < st.debt.amt), btn('Go bankrupt', () => ctx.confirm('Declare bankruptcy? You\'re out.', () => ctx.send({ type: 'bankrupt' })), 'danger small'));
       if (st.phase !== 'debt' && alive(st).length > 1) acts.append(btn('Trade', () => tradeDialog(st, ctx), 'small'));
     }
+    if (st.auc) {
+      const A = st.auc;
+      el.append(h('div', { class: 'lauc' }, h('div', { class: 'abid' }, h('span', null, 'High bid'), h('b', { 'data-k': 'abid', 'data-num': A.bid, 'data-prefix': '$' }, `$${A.bid}`), h('span', null, A.high != null ? (A.high === me ? 'you' : st.p[A.high].name) : 'no bids yet')),
+        h('div', { class: 'ain' }, A.order.map(s => h('span', { class: 'chip-f' + (A.in.includes(s) ? '' : ' out') + (A.turn === s ? ' on' : '') }, s === me ? 'You' : st.p[s].name)))));
+      if (A.turn === me) {
+        const steps = [10, 50, 100].map(d => A.bid + d).filter(v => v <= st.cash[me]);
+        steps.forEach(v => acts.append(btn(`Bid $${v}`, () => ctx.send({ type: 'bid', amt: v }), v === steps[0] ? 'primary' : '')));
+        acts.append(btn(A.high === me ? 'Hold' : 'Drop out', () => ctx.send({ type: 'pass' }), 'ghost'));
+      }
+    }
     if (st.trade && st.trade.to === me) {
       const t = st.trade, names = l => l.map(i => BOARD[i].name).join(', ') || 'nothing';
-      center.append(h('div', { class: 'mcard' }, h('b', null, `${st.p[t.from].name} offers:`), h('div', null, `${names(t.mine)}${t.give ? ` + $${t.give}` : ''}`), h('b', null, 'for your:'), h('div', null, `${names(t.theirs)}${t.get ? ` + $${t.get}` : ''}`)));
+      el.append(h('div', { class: 'lcard offer' }, h('b', null, `${st.p[t.from].name} offers`), h('p', null, `${names(t.mine)}${t.give ? ` + $${t.give}` : ''}`), h('b', null, 'for your'), h('p', null, `${names(t.theirs)}${t.get ? ` + $${t.get}` : ''}`)));
       acts.append(btn('Accept', () => ctx.send({ type: 'accept' }), 'primary'), btn('Decline', () => ctx.send({ type: 'decline' }), 'ghost'));
     }
-    center.append(acts);
-    board.append(center);
-    el.append(h('div', { class: 'mono-wrap' }, board));
-    // selected square details
-    const i = ctx.store.sel;
-    if (i != null) {
-      const b = BOARD[i], o = st.own[i];
-      const info = h('div', { class: 'pick-info static' }, h('h3', { style: { color: b.g ? G[b.g] : '' } }, b.name), b.price ? h('div', null,
-        `Price $${b.price} · `, o != null ? `Owner: ${o === me ? 'you' : st.p[o].name}` : 'Unowned', st.mort[i] ? ' (mortgaged)' : '',
-        b.t === 'prop' ? h('div', { class: 'small muted' }, `Rent ${b.rent[0]} · set ${b.rent[0] * 2} · houses ${b.rent.slice(1, 5).join('/')} · hotel ${b.rent[5]} · house cost $${b.house}`) :
-          b.t === 'rr' ? h('div', { class: 'small muted' }, 'Rent 25/50/100/200 by stations owned') : h('div', { class: 'small muted' }, 'Rent 4× dice, 10× with both utilities')) : null);
-      if (o === me && st.turn === me && !st.trade && !st.done) {
-        const r = h('div', { class: 'row' });
-        if (canBuild(st, me, i)) r.append(btn(`Build $${b.house}`, () => ctx.send({ type: 'build', i }), 'small primary'));
-        if (canSell(st, me, i)) r.append(btn(`Sell house +$${b.house / 2}`, () => ctx.send({ type: 'sell', i }), 'small'));
-        if (canMortgage(st, me, i)) r.append(btn(`Mortgage +$${b.price / 2}`, () => ctx.send({ type: 'mortgage', i }), 'small'));
-        if (st.mort[i]) r.append(btn(`Unmortgage $${Math.ceil(b.price * 0.55)}`, () => ctx.send({ type: 'unmortgage', i }), 'small'));
-        info.append(r);
+    if (acts.childNodes.length) el.append(acts);
+
+    // deed for the selected square, the one being bought, or the one at auction
+    const di = S.sel ?? st.auc?.i ?? (myTurn && st.phase === 'buy' ? st.pos[me] : null);
+    if (di != null) {
+      const deed = deedEl(st, di, me);
+      if (S.sel === di && st.own[di] === me && st.turn === me && !st.trade && !st.auc && !st.done) {
+        const r = h('div', { class: 'row center' }), b = BOARD[di];
+        if (canBuild(st, me, di)) r.append(btn(st.houses[di] === 4 ? `Build hotel $${b.house}` : `Build house $${b.house}`, () => ctx.send({ type: 'build', i: di }), 'small primary'));
+        if (canSell(st, me, di)) r.append(btn(`Sell +$${b.house / 2}`, () => ctx.send({ type: 'sell', i: di }), 'small'));
+        if (canMortgage(st, me, di)) r.append(btn(`Mortgage +$${b.price / 2}`, () => ctx.send({ type: 'mortgage', i: di }), 'small'));
+        if (st.mort[di]) r.append(btn(`Unmortgage $${Math.ceil(b.price * 0.55)}`, () => ctx.send({ type: 'unmortgage', i: di }), 'small'));
+        if (r.childNodes.length) deed.append(r);
       }
-      el.append(info);
+      el.append(deed);
     }
-    // portfolio
-    el.append(h('details', { class: 'portfolio' }, h('summary', null, 'Who owns what'), st.p.map((p, s) => h('div', { class: 'small' }, h('b', { style: { color: COLORS[s] } }, p.name + ': '),
-      owns(st, s).map(k => h('span', { class: 'ptag', style: { borderColor: G[BOARD[k].g] || '#888' } }, BOARD[k].name + (st.houses[k] ? ` ${st.houses[k] === 5 ? 'hotel' : st.houses[k] + 'h'}` : '') + (st.mort[k] ? ' (m)' : ''))), ` · worth $${netWorth(st, s)}`))));
+    // holdings as mini deeds
+    el.append(h('details', { class: 'portfolio', open: S.folio || null, ontoggle: e => { S.folio = e.currentTarget.open; } }, h('summary', null, 'Who owns what'), st.p.map((p, s) => h('div', { class: 'folio' },
+      h('div', { class: 'fh' }, h('b', { style: { color: COLORS[s] } }, s === me ? 'You' : p.name), h('span', { class: 'muted small' }, `worth $${netWorth(st, s)}`)),
+      h('div', { class: 'fd' }, owns(st, s).map(k => h('button', { class: 'mdeed' + (st.mort[k] ? ' mort' : ''), style: { borderLeftColor: G[BOARD[k].g] || '#64748b' }, onclick: () => { S.sel = k; ctx.rerender(); } },
+        BOARD[k].name, st.houses[k] ? h('i', null, st.houses[k] === 5 ? 'H' : st.houses[k]) : null)))))));
     if (ctx.mode !== 'client' && !st.done) el.append(h('div', { class: 'row center' }, btn('End game & count net worth', () => ctx.confirm('End now? Highest net worth wins.', () => ctx.sendAs(st.turn, { type: 'endgame' })), 'ghost small')));
     el.append(logEl(st.log));
   }
 };
+
+function deedEl(st, i, me) {
+  const b = BOARD[i], o = st.own[i];
+  const own = o == null ? 'For sale' : `Owned by ${o === me ? 'you' : st.p[o].name}${st.mort[i] ? ' · mortgaged' : ''}`;
+  const rows = [];
+  if (b.t === 'prop') {
+    rows.push(['Rent', b.rent[0]], ['With the full colour set', b.rent[0] * 2]);
+    for (let k = 1; k <= 4; k++) rows.push([`With ${k} house${k > 1 ? 's' : ''}`, b.rent[k]]);
+    rows.push(['With a hotel', b.rent[5]]);
+  } else if (b.t === 'rr') rows.push(['1 station', 25], ['2 stations', 50], ['3 stations', 100], ['All 4', 200]);
+  else if (b.t === 'ut') rows.push(['1 utility', '4× dice'], ['Both', '10× dice']);
+  else if (b.t === 'tax') rows.push(['Pay the bank', b.amt]);
+  const lvl = b.t === 'prop' && o != null && !st.mort[i] ? (st.houses[i] ? st.houses[i] + 1 : fullGroup(st, b.g, o) ? 1 : 0) : -1;
+  return h('div', { class: 'deed' + (b.g ? '' : ' plain') },
+    h('div', { class: 'dhead', style: b.g ? { background: G[b.g] } : null }, h('small', null, b.price ? 'Title deed' : 'Space'), h('b', null, b.name)),
+    rows.length ? h('table', null, rows.map(([l, v], k) => h('tr', { class: k === lvl ? 'cur' : null }, h('td', null, l), h('td', null, typeof v === 'number' ? `$${v}` : v)))) : h('p', { class: 'muted small' }, {
+      go: `Collect $200 each time you pass.${st.rules?.godouble ? ' Land exactly here for $400.' : ''}`, jail: 'Just visiting, unless you were sent here.', gojail: 'Go straight to jail. Do not pass GO.',
+      free: st.rules?.freepark ? `Jackpot: $${st.pot || 0}. Land here to take it.` : 'Take a breather. Nothing happens here.', ch: 'Draw a Chance card.', cc: 'Draw a Community card.' }[b.t] || ''),
+    b.t === 'prop' ? h('div', { class: 'dfoot' }, h('span', null, `Houses $${b.house} each`), h('span', null, `Mortgage $${b.price / 2}`)) : b.price ? h('div', { class: 'dfoot' }, h('span', null, `Price $${b.price}`), h('span', null, `Mortgage $${b.price / 2}`)) : null,
+    b.price ? h('div', { class: 'downer' }, o != null ? h('i', { style: { background: COLORS[o] } }) : null, own) : null);
+}
+
+// After the board is on screen: walk the token square by square, keep the action in view
+function afterMount(wrap, st, S) {
+  if (!wrap.isConnected) return;
+  const w = st.walk, sqEl = i => wrap.querySelector(`[data-sq="${i}"]`);
+  const focus = i => {
+    if (!wrap.classList.contains('big')) return;
+    const r = sqEl(i)?.getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+    if (r) wrap.scrollTo({ left: wrap.scrollLeft + r.left - wr.left - wr.width / 2 + r.width / 2, top: wrap.scrollTop + r.top - wr.top - wr.height / 2 + r.height / 2, behavior: 'smooth' });
+  };
+  if (!w) { if (S.scrolled == null) { S.scrolled = 'x'; focus(st.pos[st.turn]); } return; }
+  if (S.walkId == null) { S.walkId = w.id; S.walkStart = -1e9; focus(w.to); return; } // first screen: no replay
+  const now = performance.now();
+  if (S.walkId !== w.id) { S.walkId = w.id; S.walkStart = now; S.walkSteps = null; focus(w.to); }
+  const tok = wrap.querySelector(`.lsq[data-sq="${w.to}"] [data-tok="${w.seat}"]`);
+  if (!tok || !tok.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  // path of squares
+  let path = [];
+  if (w.jump || w.from === w.to) path = [w.from, w.to];
+  else if (w.back) { for (let k = w.from; k !== w.to; k = (k + 39) % 40) path.push(k); path.push(w.to); }
+  else { for (let k = w.from; k !== w.to; k = (k + 1) % 40) path.push(k); path.push(w.to); }
+  const per = w.jump ? 420 : 115, dur = per * (path.length - 1);
+  const elapsed = now - S.walkStart;
+  if (elapsed >= dur) return;
+  const end = tok.getBoundingClientRect(), ec = [end.left + end.width / 2, end.top + end.height / 2];
+  const frames = path.map(k => {
+    const r = sqEl(k).getBoundingClientRect();
+    return { translate: `${r.left + r.width / 2 - ec[0]}px ${r.top + r.height / 2 - ec[1]}px` };
+  });
+  frames.forEach((f, k) => { f.offset = k / (frames.length - 1); });
+  frames[frames.length - 1].translate = '0px 0px';
+  const a = tok.animate(frames, { duration: dur, easing: 'linear', fill: 'backwards' });
+  a.currentTime = elapsed;
+  tok.classList.add('walking'); a.onfinish = () => tok.classList.remove('walking');
+  if (!S.walkSteps) { S.walkSteps = true; if (!w.jump) for (let k = 1; k < path.length; k++) setTimeout(() => sfx('tick'), per * k - elapsed); }
+}
 
 function tradeDialog(st, ctx) {
   const me = ctx.seat;
