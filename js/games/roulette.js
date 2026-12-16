@@ -139,7 +139,7 @@ function renderRoulette(el, st, ctx) {
     if (fresh && st.phase === 'result') {
       rotEl.animate([{ transform: `rotate(${ang - 1080}deg)` }, { transform: `rotate(${ang}deg)` }], { duration: 3800, easing: 'cubic-bezier(.12,.6,.15,1)' });
       ball.animate([{ transform: 'rotate(0deg) translateY(-22px)' }, { transform: 'rotate(1440deg) translateY(-22px)', offset: .55 }, { transform: 'rotate(1800deg) translateY(0)' }], { duration: 3800, easing: 'cubic-bezier(.2,.5,.3,1)' });
-      const w = st.won?.[me]; sfx('dice'); setTimeout(() => sfx(w && w.back > w.stake ? 'payout' : 'chip'), 3700);
+      const w = st.won?.[me]; sfx('spin'); setTimeout(() => sfx(w && w.back > w.stake ? 'payout' : 'chip'), 3700);
     }
   }
   const resEl = st.result != null ? h('div', { class: 'rl-res c-' + colorOf(st.result) + (fresh ? ' late' : '') }, String(st.result)) : null;

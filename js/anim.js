@@ -21,7 +21,7 @@ const center = r => [r.left + r.width / 2, r.top + r.height / 2];
 export function play(root, before) {
   const stats = { cards: 0, deals: 0, pieces: 0, left: 0, dealAt: [] };
   if (!before || !before.size || typeof Element === 'undefined' || !Element.prototype.animate) return stats;
-  const kind = el => el.classList.contains('card') || el.classList.contains('cc') || el.classList.contains('face') ? 'card' : el.matches('.pc, .ck, .tok, .tkn, .tile') ? 'piece' : null;
+  const kind = el => el.classList.contains('card') || el.classList.contains('cc') || el.classList.contains('face') ? 'card' : el.matches('.pc, .ck, .tok, .tkn, .tile, .dm') ? 'piece' : null;
   const still = reduced();
   const after = new Map();
   root.querySelectorAll('[data-k]').forEach(el => after.set(el.dataset.k, el));

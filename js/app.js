@@ -5,6 +5,7 @@ import { GAMES, GAME_LIST, CATEGORIES } from './games/index.js';
 import { iconEl, uiIcon } from './icons.js';
 import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 import { sfx, buzz, isMuted, setMuted } from './sfx.js';
+import { RTSession } from './rt.js';
 
 // ---------- identity ----------
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('gn.' + k, JSON.stringify(v)); } catch { } } };
@@ -12,7 +13,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const APP_VERSION = 6; // bump when the rules or messages change, so mixed versions can't share a room
+export const APP_VERSION = 7; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -28,7 +29,7 @@ const S = {
   status: '',
 };
 const root = document.getElementById('app');
-const screen = (...kids) => { root.classList.remove('wide'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
+const screen = (...kids) => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } root.classList.remove('wide', 'rtmode'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home ----------
 function home() {
@@ -99,6 +100,7 @@ async function startHost(resume) {
         if (seat < 0) return;
         if (msg.t === 'act' && S.session) { const err = S.session.act(seat, msg.a); if (err) S.net.send(cid, { t: 'err', msg: err }); }
         if (msg.t === 'ink' && S.session) S.session.ink?.(seat, msg.d);
+        if (msg.t === 'rtin' && S.session?.rt) S.session.input(seat, msg.i);
         if (msg.t === 'react') broadcastReact(seat, msg.e);
       },
       onLeave(cid) { const p = S.players.find(p => p.cid === cid); if (!p) return; if (S.session) { p.online = false; toast(`${p.name} disconnected`); } else { S.players = S.players.filter(x => x !== p); toast(`${p.name} left`); } refresh(); },
@@ -116,7 +118,7 @@ function uniqueName(n) { let name = n, k = 2; while (S.players.some(p => p.name 
 function lobbyMsg() { return { t: 'lobby', code: S.code, players: S.players.map(p => ({ name: p.name, bot: !!p.bot, online: p.online !== false, cid: p.cid })), gameId: S.gameId, opts: S.opts || {} }; }
 function refresh() {
   if (S.mode === 'host') {
-    if (S.session) pushViews(); else S.net.broadcast(lobbyMsg());
+    if (S.session?.rt) { /* real-time games stream their own frames */ } else if (S.session) pushViews(); else S.net.broadcast(lobbyMsg());
   }
   if (!S.live) lobby(); else drawGame();
 }
@@ -132,6 +134,7 @@ async function startJoin(code) {
       cid: me.cid, name: me.name, v: APP_VERSION,
       onMessage(msg) {
         if (msg.t === 'lobby') { S.players = msg.players; S.gameId = msg.gameId; S.opts = msg.opts || {}; if (S.live) { S.live = null; S.store = {}; } lobby(); }
+        else if (msg.t === 'rt') { if (!S.live || !S.live.realtime || S.live.gameId !== msg.g || S.live.round !== msg.r) { S.live = { gameId: msg.g, realtime: true, seat: msg.seat, round: msg.r, players: msg.pl }; drawGame(); } S.rtView?.update(msg.s); }
         else if (msg.t === 'game') { if (!S.live || S.live.gameId !== msg.gameId) S.store = {}; S.live = msg; drawGame(); }
         else if (msg.t === 'err') toast(msg.msg);
         else if (msg.t === 'ink') inkListeners.forEach(f => f(msg.d));
@@ -222,6 +225,7 @@ function confirmLeave() {
 // ---------- game ----------
 async function startGame() {
   const game = GAMES[S.gameId];
+  if (game.meta.realtime) return startRealtime(game);
   if (game.meta.preload) {
     screen(h('div', { class: 'center pad' }, h('div', { class: 'spinner' }), h('p', null, `Loading ${game.meta.name}…`)));
     try { await game.meta.preload(); } catch (e) { modal('Couldn\'t load the game', e.message); lobby(); return; }
@@ -239,6 +243,26 @@ async function startGame() {
   pushViews();
   S.session.scheduleBots();
 }
+// real-time games: the host's device runs the world and streams snapshots
+function startRealtime(game) {
+  S.session?.stop();
+  S.store = {};
+  const key = S.gameId + '|' + S.players.map(p => p.name).join(',');
+  if (S.series?.key !== key) S.series = { key, wins: {} };
+  const mySeat = S.mode === 'local' ? S.players.findIndex(p => !p.bot) : S.players.findIndex(p => p.cid === me.cid);
+  // one device = one pair of hands: other people on a shared screen get steered by the computer
+  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat) })), { options: { ...gameOpts(game), local: S.mode === 'local' } });
+  rs.rt = true; rs.round = (S.rtRound = (S.rtRound || 0) + 1);
+  rs.onDone = d => { for (const w of [].concat(d.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; } };
+  S.session = rs;
+  const pl = S.players.map(p => ({ name: p.name, bot: !!p.bot }));
+  if (S.mode === 'host') S.players.forEach((p, seat) => { if (!p.bot && p.cid !== me.cid) rs.sink(seat, snap => S.net.send(p.cid, { t: 'rt', g: S.gameId, seat, r: rs.round, pl, s: snap })); });
+  S.live = { gameId: S.gameId, realtime: true, seat: mySeat, round: rs.round, players: pl };
+  drawGame();
+  rs.sink(mySeat, snap => S.rtView?.update(snap));
+  rs.start();
+}
+
 // host/local: publish views to everyone
 function pushViews() {
   const ss = S.session, gid = S.gameId, pl = S.players.map(p => ({ name: p.name, bot: !!p.bot, online: p.online !== false }));
@@ -310,6 +334,22 @@ const inkListeners = new Set();
 function drawGame() {
   const L = S.live; if (!L) return;
   const game = GAMES[L.gameId];
+  if (L.realtime) {
+    const key = L.gameId + ':' + L.round;
+    if (S.rtView && S.rtKey === key && root.contains(S.rtArea)) return; // already running; frames update it directly
+    const area = h('div', { class: 'game rt g-' + L.gameId });
+    screen(topBar(game), area);
+    root.classList.add('wide', 'rtmode');
+    const host = S.mode !== 'client';
+    S.rtArea = area; S.rtKey = key;
+    S.rtView = game.mount(area, {
+      seat: L.seat, host, mode: S.mode, players: L.players,
+      input(i) { if (S.mode === 'client') S.net.send({ t: 'rtin', i }); else S.session?.input(L.seat, i); },
+      again() { if (host) startGame(); },
+      lobby() { if (host) { S.session.stop(); S.session = null; S.live = null; refresh(); } },
+    });
+    return;
+  }
   // shared-screen handoff for games with secret info
   if (S.mode === 'local' && game.meta.hidden && S.players.filter(p => !p.bot).length > 1 && S.revealed !== L.seat) {
     screen(topBar(game), h('div', { class: 'handoff' }, h('div', { class: 'ico' }, iconEl(game.meta.id)), h('h2', null, `Pass to ${S.players[L.seat].name}`),
@@ -353,7 +393,7 @@ function drawGame() {
     const st = play(area, before), nums = tweenNumbers(area, before);
     const rolling = area.querySelectorAll('.die.rolling').length && !prev.querySelector('.die.rolling');
     if (st.deals > 1) st.dealAt.slice(0, 26).forEach(d => setTimeout(() => sfx('card'), d + 60)); else if (st.deals || st.cards || st.left) sfx('card');
-    if (st.pieces) sfx('move');
+    if (st.pieces) sfx(L.gameId === 'dominoes' ? 'domino' : 'move');
     if (rolling) sfx('dice');
     if (nums && area.querySelector('.chipamt, .pot, .pchip')) sfx('chip');
     const txt = newStatus?.textContent || '';

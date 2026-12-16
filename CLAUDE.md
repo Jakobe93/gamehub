@@ -1,6 +1,6 @@
 # gamehub
 
-Game Night: a static web app (installable PWA) with 22 party, board, card and casino games for up to 6 players.
+Game Night: a static web app (installable PWA) with 31 party, board, card and casino games (one real-time arena, Snake Pit, on `js/rt.js`) for up to 6 players.
 Not a FiveM resource: nxt-md lists it under `tools/repos-other.json` (ignore), so the resource
 checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 

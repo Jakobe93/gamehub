@@ -1,4 +1,4 @@
-// Sound effects made on the fly with Web Audio (no sound files), plus a buzz on phones.
+// Sound effects: recorded samples (made with ElevenLabs) with Web Audio fallbacks made on the fly, plus a buzz on phones.
 let ctx = null, muted = false;
 try { muted = localStorage.getItem('gn.muted') === '1'; } catch { }
 export const isMuted = () => muted;
@@ -39,6 +39,8 @@ const SOUNDS = {
   flip: c => swish(c, c.currentTime, 0.12, 0.06, 3500),
   tick: c => tone(c, 1500, c.currentTime, 0.03, 'square', 0.04),
   payout: c => { const t = c.currentTime; [0, .06, .12].forEach(k => { tone(c, 2100, t + k, 0.06, 'triangle', 0.1); tone(c, 2650, t + k + 0.03, 0.08, 'triangle', 0.08); }); },
+  spin: c => { for (let k = 0; k < 24; k++) tone(c, 1900, c.currentTime + k * (0.05 + k * 0.004), 0.02, 'square', 0.025); },
+  domino: c => { const t = c.currentTime; tone(c, 1200, t, 0.05, 'triangle', 0.2); swish(c, t, 0.1, 0.04, 1800); },
   shuffle: (c) => { for (let k = 0; k < 10; k++) swish(c, c.currentTime + k * 0.05, 0.1, 0.05, 3000); },
   // naval: incoming shell whistle, explosion, water splash, sonar ping, torpedo run
   whistle: c => { const t = c.currentTime, o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.32); env(c, o, t, 0.05, 0.02, 0.32); o.start(t); o.stop(t + 0.4); },
@@ -58,7 +60,9 @@ const SOUNDS = {
 };
 // Recorded sounds (made with ElevenLabs) take over from the synthesized ones once loaded
 import { asset } from './assets.js';
-const SAMPLES = { card: 'card', chip: 'chip', payout: 'payout', shuffle: 'shuffle', ping: 'sonar', win: 'win' };
+const SAMPLES = { card: 'card', chip: 'chip', payout: 'payout', shuffle: 'shuffle', ping: 'sonar', win: 'win',
+  dice: 'dice', spin: 'roulette', move: 'piece', domino: 'domino', turn: 'turn', bad: 'lose',
+  whistle: 'cannon', boom: 'explosion', splash: 'splash', torpedo: 'torpedo', sink: 'sink' };
 const buffers = {}; let loading = false;
 function loadSamples(c) {
   if (loading) return; loading = true;
@@ -71,13 +75,18 @@ function playSample(c, f, { rate = 1, vol = 1, at = 0 } = {}) {
   src.buffer = buffers[f]; src.playbackRate.value = rate; g.gain.value = vol;
   src.connect(g); g.connect(c.destination); src.start(c.currentTime + at);
 }
-const VOL = { card: 0.55, chip: 0.6, payout: 0.6, shuffle: 0.55, sonar: 0.5, win: 0.55 };
+const VOL = { card: 0.55, chip: 0.6, payout: 0.6, shuffle: 0.55, sonar: 0.5, win: 0.55, dice: 0.6, roulette: 0.5, piece: 0.45, domino: 0.5, turn: 0.35, lose: 0.4,
+  cannon: 0.5, explosion: 0.55, splash: 0.5, torpedo: 0.5, sink: 0.5 };
+const STEADY = new Set(['win', 'sonar', 'turn', 'lose', 'roulette']); // keep these at their recorded pitch
 export function sfx(name, arg) {
   const c = ac(); if (!c) return;
   loadSamples(c);
   const f = SAMPLES[name];
   if (name === 'deal' && buffers.card) { for (let k = 0; k < Math.min(arg || 3, 8); k++) playSample(c, 'card', { rate: 0.94 + Math.random() * 0.12, vol: VOL.card, at: k * 0.07 }); return; }
-  if (f && buffers[f]) { try { playSample(c, f, { rate: f === 'win' || f === 'sonar' ? 1 : 0.94 + Math.random() * 0.12, vol: VOL[f] }); } catch { } return; }
+  if (f && buffers[f]) {
+    try { playSample(c, f, { rate: STEADY.has(f) ? 1 : 0.94 + Math.random() * 0.12, vol: VOL[f] }); if (name === 'boom' && arg && buffers.sink) playSample(c, 'sink', { vol: VOL.sink, at: 0.7 }); } catch { }
+    return;
+  }
   if (SOUNDS[name]) try { SOUNDS[name](c, arg); } catch { }
 }
 export function buzz(pattern = 40) { if (!muted && navigator.vibrate) try { navigator.vibrate(pattern); } catch { } }

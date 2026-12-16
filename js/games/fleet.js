@@ -282,7 +282,8 @@ function renderFleet(el, st, ctx) {
   if (fresh) {
     sfx(fresh.weapon === 'torpedo' ? 'torpedo' : fresh.weapon === 'sonar' ? 'ping' : 'whistle');
     const worst = fresh.ev.some(e => e.r === 's') ? 's' : fresh.ev.some(e => e.r === 'h') ? 'h' : fresh.ev.length ? 'm' : null;
-    if (worst === 's' || worst === 'h') sfx('boom', worst === 's'); else if (worst === 'm') sfx('splash');
+    const lag = fresh.weapon === 'torpedo' ? 900 : fresh.weapon === 'sonar' ? 0 : 750; // let the shot fly before it lands
+    setTimeout(() => { if (worst === 's' || worst === 'h') sfx('boom', worst === 's'); else if (worst === 'm') sfx('splash'); }, lag);
     if (fresh.target === me && worst && worst !== 'm') buzz(worst === 's' ? [120, 60, 200] : [80]);
   }
   // status line
