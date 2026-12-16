@@ -523,3 +523,64 @@ select.inp { appearance: auto; }
 .uttt .ubig { position: absolute; inset: 0; display: grid; place-items: center; font-size: 72px; pointer-events: none; }
 .uttt, .uttt .ub { grid-template-columns: repeat(3, minmax(0, 1fr)); } .uttt .ub, .uttt .uc { min-width: 0; }
 .uttt .ubig { font-size: 64px; line-height: 1; }
+/* ---------- Fleet ---------- */
+.g-fleet { --sea1: #0a2a43; --sea2: #0e3a5c; }
+.fl-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.fl-adm { border: 1px solid var(--line); border-left-width: 4px; border-radius: var(--radius); padding: 5px 8px; background: var(--bg2); }
+.fl-adm.on { box-shadow: 0 0 0 1px var(--nx-cyan, #22d3ee); background: #0f2a3a; } .fl-adm.out { opacity: .4; }
+.fl-adm .sname { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.fl-pips { display: flex; gap: 3px; margin-top: 4px; } .fl-pips i { height: 6px; border-radius: 3px; background: #8fb3cc; } .fl-pips i.gone { background: #f5556d; opacity: .5; }
+.fl-board { width: min(420px, 100%); margin: 8px auto; position: relative; }
+.fl-board.own { width: min(300px, 74%); }
+.fl-label { font: 700 11px Rajdhani; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); text-align: center; margin-bottom: 3px; }
+.fl-frame { display: grid; grid-template-columns: 16px 1fr; grid-template-rows: 14px auto; }
+.fl-cols { display: grid; grid-template-columns: repeat(10, 1fr); font: 600 10px Rajdhani; color: #7fa6c2; text-align: center; }
+.fl-rows { display: grid; grid-template-rows: repeat(10, 1fr); font: 600 10px Rajdhani; color: #7fa6c2; align-items: center; text-align: right; padding-right: 3px; }
+.fl-sea { position: relative; display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr); aspect-ratio: 1; border-radius: 6px; overflow: hidden;
+  background: radial-gradient(120% 80% at 30% 20%, #134a72 0%, transparent 60%), linear-gradient(160deg, var(--sea2), var(--sea1));
+  box-shadow: inset 0 0 0 1px #2f6e98, 0 6px 18px #0008; }
+.fl-sea::before { content: ''; position: absolute; inset: -50%; background: repeating-radial-gradient(circle at 30% 40%, #ffffff06 0 6px, transparent 6px 22px); animation: swell 14s linear infinite; pointer-events: none; }
+@keyframes swell { to { transform: translate(8%, 6%) rotate(3deg); } }
+.fl-cell { position: relative; z-index: 2; border-right: 1px solid #ffffff10; border-bottom: 1px solid #ffffff10; display: grid; place-items: center; }
+.fl-cell.can { cursor: crosshair; } .fl-cell.can:hover { background: #22d3ee26; box-shadow: inset 0 0 0 2px #22d3ee88; }
+.fl-cell.pv { background: #f59e0b40; box-shadow: inset 0 0 0 1px #f59e0baa; }
+.fl-cell .dot { width: 26%; height: 26%; border-radius: 50%; background: #dbeefc; box-shadow: 0 0 0 3px #dbeefc33; }
+.fl-cell .fire { width: 62%; height: 62%; border-radius: 50%; background: radial-gradient(circle at 50% 60%, #fff3b0 0 12%, #ffb347 28%, #ff5e3a 50%, #b3261e 68%, transparent 72%); filter: drop-shadow(0 0 4px #ff6b35); animation: flicker .9s ease-in-out infinite alternate; }
+@keyframes flicker { 0% { transform: scale(.9) rotate(-6deg); opacity: .85; } 100% { transform: scale(1.08) rotate(6deg); opacity: 1; } }
+.fl-cell.fresh::before { content: ''; position: absolute; left: 35%; top: 35%; width: 30%; height: 30%; border-radius: 50%; background: #0b0f14; box-shadow: 0 0 0 2px #ffffff55, 0 6px 10px #0009; animation: shelldrop .34s ease-in both; z-index: 3; }
+@keyframes shelldrop { 0% { transform: translateY(-320%) scale(2.2); opacity: .3; } 92% { opacity: 1; } 100% { transform: none; opacity: 0; } }
+.fl-cell.fresh::after { content: ''; position: absolute; z-index: 4; pointer-events: none; border-radius: 50%; }
+.fl-cell.fresh.f-m::after { inset: -30%; border: 3px solid #d6ecff; animation: splash .8s .32s ease-out both; }
+.fl-cell.fresh.f-h::after, .fl-cell.fresh.f-s::after { inset: -70%; background: radial-gradient(circle, #fff 0 8%, #ffe08a 20%, #ff9a3c 38%, #e2482d 55%, #7a1d12aa 64%, transparent 70%); animation: blast .75s .32s ease-out both; }
+.fl-cell.fresh.f-s::after { inset: -130%; }
+.fl-cell.fresh .fire, .fl-cell.fresh .dot { animation: appear .2s .45s both, flicker .9s 1s ease-in-out infinite alternate; }
+@keyframes splash { 0% { transform: scale(.1); opacity: 1; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes blast { 0% { transform: scale(.15); opacity: 1; } 60% { opacity: .95; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes appear { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+.fl-board.shake .fl-sea { animation: quake .45s .34s; }
+@keyframes quake { 20% { translate: -4px 2px; } 40% { translate: 4px -2px; } 60% { translate: -3px -1px; } 80% { translate: 2px 2px; } }
+.fl-ship { position: absolute; z-index: 1; padding: 1px; box-sizing: border-box; pointer-events: none; filter: drop-shadow(0 3px 3px #0008); }
+.fl-ship svg { width: 100%; height: 100%; display: block; }
+.fl-ship.sunk { filter: grayscale(.6) brightness(.55) drop-shadow(0 0 6px #ff5e3a88); animation: wreck 1.1s .4s both; }
+@keyframes wreck { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: rotate(-2deg); } }
+.fl-board.own .fl-ship.sunk { animation: none; }
+.fl-ship.sel { filter: drop-shadow(0 0 0 #22d3ee) drop-shadow(0 0 6px #22d3ee); animation: bob 1s ease-in-out infinite alternate; }
+@keyframes bob { to { transform: translateY(-3px); } }
+.fl-ping { position: absolute; z-index: 3; border: 2px dashed #5eead4; border-radius: 8px; background: #2dd4bf1f; display: grid; place-items: center; pointer-events: none; animation: pingin .9s ease-out; }
+.fl-ping b { font: 700 22px Rajdhani; color: #5eead4; text-shadow: 0 0 8px #000; }
+@keyframes pingin { 0% { box-shadow: 0 0 0 0 #5eead4aa; opacity: 0; } 30% { opacity: 1; } 100% { box-shadow: 0 0 0 26px #5eead400; } }
+.fl-torp { position: absolute; left: 0; height: 10%; z-index: 3; pointer-events: none; transform-origin: left center; background: linear-gradient(90deg, #ffffff00, #bfe6ff66 70%, #fff); border-radius: 0 50% 50% 0; animation: torp .55s ease-in both, fade .5s .7s both; }
+@keyframes torp { from { transform: scaleX(0); } to { transform: none; } } @keyframes fade { to { opacity: 0; } }
+.fl-banner { width: fit-content; margin: 4px auto 0; padding: 4px 14px; border-radius: 999px; font: 700 15px Rajdhani; letter-spacing: .12em; text-transform: uppercase; animation: banner .5s .35s both; }
+.fl-banner.miss { background: #0e3a5c; color: #bfe6ff; } .fl-banner.hit { background: #7a1d12; color: #ffd7c2; } .fl-banner.sunk { background: linear-gradient(90deg, #b3261e, #ff8a3c); color: #fff; box-shadow: 0 0 18px #ff6b3588; }
+@keyframes banner { from { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.08); } to { opacity: 1; transform: none; } }
+.fl-foes { justify-content: center; margin: 4px auto; } .fl-foes button.out { opacity: .45; }
+.fl-kit { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; width: min(420px, 100%); margin: 6px auto; }
+.fl-w { display: grid; justify-items: center; gap: 2px; padding: 6px 2px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); color: var(--text); font: 700 12px Rajdhani; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; position: relative; }
+.fl-w .wi { width: 24px; height: 24px; display: flex; } .fl-w b { position: absolute; top: 3px; right: 6px; font-size: 11px; color: var(--nx-lime, #a3e635); }
+.fl-w.on { border-color: var(--nx-cyan, #22d3ee); background: #0f2a3a; box-shadow: 0 0 0 1px var(--nx-cyan, #22d3ee); } .fl-w:disabled { opacity: .35; cursor: default; }
+.fl-tray { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 6px 0; }
+.fl-tship { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg2); color: var(--text); font: 600 12px Rajdhani; cursor: pointer; }
+.fl-tship.on { border-color: var(--nx-cyan, #22d3ee); } .fl-tship .mini { width: 42px; height: 12px; display: flex; } .fl-tship .mini svg { width: 100%; height: 100%; }
+.fl-stats { max-width: 320px; margin: 10px auto; display: grid; gap: 3px; font-size: 14px; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .fl-sea::before { animation: none; } }

@@ -38,6 +38,21 @@ const SOUNDS = {
   bad: c => { const t = c.currentTime; tone(c, 160, t, 0.25, 'sawtooth', 0.07); tone(c, 120, t + 0.12, 0.3, 'sawtooth', 0.06); },
   flip: c => swish(c, c.currentTime, 0.12, 0.06, 3500),
   tick: c => tone(c, 1500, c.currentTime, 0.03, 'square', 0.04),
+  // naval: incoming shell whistle, explosion, water splash, sonar ping, torpedo run
+  whistle: c => { const t = c.currentTime, o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(500, t + 0.32); env(c, o, t, 0.05, 0.02, 0.32); o.start(t); o.stop(t + 0.4); },
+  boom: (c, big) => {
+    const t = c.currentTime + 0.3, d = big ? 1.4 : 0.8;
+    const n = noise(c, d + 0.1), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(big ? 1400 : 1800, t); f.frequency.exponentialRampToValueAtTime(80, t + d);
+    n.connect(f); env(c, f, t, big ? 0.9 : 0.6, 0.005, d); n.start(t); n.stop(t + d + 0.1);
+    const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(35, t + 0.5); env(c, o, t, big ? 0.7 : 0.5, 0.005, 0.5); o.start(t); o.stop(t + 0.6);
+    if (big) [0.25, 0.5].forEach(k => { const m = noise(c, 0.5), g = c.createBiquadFilter(); g.type = 'lowpass'; g.frequency.value = 700; m.connect(g); env(c, g, t + k, 0.35, 0.005, 0.45); m.start(t + k); m.stop(t + k + 0.5); });
+  },
+  splash: c => {
+    const t = c.currentTime + 0.3, n = noise(c, 0.7), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(3500, t + 0.25); f.Q.value = 0.6;
+    n.connect(f); env(c, f, t, 0.4, 0.01, 0.6); n.start(t); n.stop(t + 0.7);
+  },
+  ping: c => { const t = c.currentTime; [0, 0.45].forEach((k, j) => tone(c, 1320, t + k, 0.9, 'sine', j ? 0.05 : 0.12)); },
+  torpedo: c => { const t = c.currentTime, n = noise(c, 0.9), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400, t); f.frequency.linearRampToValueAtTime(1600, t + 0.8); n.connect(f); env(c, f, t, 0.25, 0.2, 0.7); n.start(t); n.stop(t + 0.95); },
 };
 export function sfx(name, arg) { const c = ac(); if (c && SOUNDS[name]) try { SOUNDS[name](c, arg); } catch { } }
 export function buzz(pattern = 40) { if (!muted && navigator.vibrate) try { navigator.vibrate(pattern); } catch { } }
