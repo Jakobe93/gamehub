@@ -44,9 +44,10 @@ function search(b, depth, turn, me, a, bb) {
 }
 
 export default {
-  meta: { id: 'connect4', name: 'Connect Four', icon: '🔴', min: 2, max: 2, blurb: 'Drop discs, line up four.',
-    rules: 'Tap a column to drop your disc. First to line up four in a row (across, down or diagonal) wins the round.' },
-  setup(p) { return { p, b: Array(W * H).fill(null), turn: 0, first: 0, wins: [0, 0], done: null, last: null, log: [] }; },
+  meta: { id: 'connect4', name: 'Connect Four', min: 2, max: 2, blurb: 'Drop discs, line up four.',
+    rules: 'Tap a column to drop your disc. First to line up four in a row (across, down or diagonal) wins the round.',
+    options: [{ key: 'level', label: 'Bot level', def: 'normal', choices: [['Easy', 'easy'], ['Normal', 'normal'], ['Hard', 'hard']] }] },
+  setup(p, o = {}) { return { p, level: o.level || 'normal', b: Array(W * H).fill(null), turn: 0, first: 0, wins: [0, 0], done: null, last: null, log: [] }; },
   turn: st => st.done ? humanSeats(st) : [st.turn],
   act(st, seat, a) {
     if (a.type === 'next') { if (!st.done) fail('Round still going'); st.first = 1 - st.first; st.turn = st.first; st.b = Array(W * H).fill(null); st.done = null; st.last = null; return; }
@@ -61,11 +62,12 @@ export default {
   },
   bot(st, seat) {
     if (st.done) return { type: 'next' };
+    const depth = { easy: 1, normal: 4, hard: 6 }[st.level] ?? 4, noise = st.level === 'easy' ? 400 : 3;
     let best = -1e9, pick = 3;
     for (const c of [3, 2, 4, 1, 5, 0, 6]) {
       const r = drop(st.b, c); if (r < 0) continue;
       st.b[r * W + c] = seat;
-      const v = lineAt(st.b, r, c) ? 1e7 : search(st.b, 4, 1 - seat, seat, -1e9, 1e9) + Math.random() * 3;
+      const v = lineAt(st.b, r, c) ? 1e7 : search(st.b, depth, 1 - seat, seat, -1e9, 1e9) + Math.random() * noise;
       st.b[r * W + c] = null;
       if (v > best) { best = v; pick = c; }
     }

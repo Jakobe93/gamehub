@@ -12,7 +12,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const APP_VERSION = 3; // bump when the rules or messages change, so mixed versions can't share a room
+export const APP_VERSION = 4; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -204,7 +204,9 @@ function gameOpts(game) {
 function optionsEl(game, host) {
   if (!game.meta.options?.length) return null;
   const vals = gameOpts(game);
-  return h('div', null, game.meta.options.map(o => h('div', { class: 'opt' }, h('span', null, o.label),
+  return h('div', null, game.meta.options.map(o => o.text ?
+    h('div', { class: 'opt text' }, h('span', null, o.label), h('textarea', { class: 'inp', rows: 2, maxlength: 2000, placeholder: o.placeholder || '', disabled: !host, value: vals[o.key] || '', onchange: host ? e => { vals[o.key] = e.target.value; refresh(); } : null })) :
+    h('div', { class: 'opt' }, h('span', null, o.label),
     h('div', { class: 'seg' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, label))))));
 }
 function shareCode() {

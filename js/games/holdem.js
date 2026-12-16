@@ -14,6 +14,7 @@ function newHand(st) {
     st.done = { w: seated }; say(st, `${st.p[seated[0]].name} wins the table!`); return;
   }
   st.handNo++;
+  if (st.rise && st.handNo > 1 && (st.handNo - 1) % st.rise === 0) { st.bigBlind *= 2; st.smallBlind = st.bigBlind / 2; say(st, `Blinds go up to ${fmt(st.smallBlind)}/${fmt(st.bigBlind)}`); }
   st.button = nextSeat(st, st.button, s => st.stacks[s] > 0);
   st.deck = freshDeck();
   st.inHand = st.p.map((_, i) => st.stacks[i] > 0);
@@ -48,7 +49,8 @@ function showdown(st) {
   const ranks = {};
   for (const i of players) ranks[i] = best([...st.hole[i], ...st.board]);
   const pots = payout(st, i => ranks[i].rank);
-  st.result = { shown, names: Object.fromEntries(players.map(i => [i, players.length > 1 ? HAND_NAMES[ranks[i].rank[0]] : ''])), pots };
+  const top = pots[0]?.win[0];
+  st.result = { five: shown.length && top != null ? ranks[top].cards : null, shown, names: Object.fromEntries(players.map(i => [i, players.length > 1 ? HAND_NAMES[ranks[i].rank[0]] : ''])), pots };
   for (const pt of pots) say(st, `${pt.win.map(i => st.p[i].name).join(' & ')} win${pt.win.length > 1 ? '' : 's'} ${fmt(pt.amount)}${pt.side ? ' (side pot)' : ''}${players.length > 1 ? ' with ' + HAND_NAMES[ranks[pt.win[0]].rank[0]].toLowerCase() : ''}`);
   st.street = 'result'; st.turn = -1;
   const alive = st.p.map((_, i) => i).filter(i => st.stacks[i] > 0);
@@ -56,14 +58,15 @@ function showdown(st) {
 }
 
 export default {
-  meta: { id: 'holdem', name: "Texas Hold'em", icon: '♣️', min: 2, max: 6, hidden: true, blurb: 'No-limit poker with blinds and side pots. Play chips only.',
+  meta: { id: 'holdem', name: "Texas Hold'em", min: 2, max: 6, hidden: true, blurb: 'No-limit poker with blinds and side pots. Play chips only.',
     options: [{ key: 'chips', label: 'Starting chips', def: 1000, choices: [['1,000', 1000], ['5,000', 5000], ['10,000', 10000]] },
       { key: 'blinds', label: 'Blinds', def: 10, choices: [['5/10', 10], ['10/20', 20], ['25/50', 50]] },
-      { key: 'rebuys', label: 'Rebuys', def: true, choices: [['On', true], ['Off', false]] }],
-    rules: 'Everyone gets two private cards. Five shared cards come out in stages: the <b>flop</b> (3), the <b>turn</b> and the <b>river</b>. A betting round happens before each stage and after the river. Make the best five-card hand from your two cards and the five on the table.<br><br>The two players after the dealer button post the <b>blinds</b>. On your turn: <b>fold</b>, <b>check</b> (if nothing to call), <b>call</b>, or <b>raise</b> (no limit). Go all in and you can only win what you matched from each player; the rest becomes a <b>side pot</b>.<br><br>Hands, best first: straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, pair, high card. Play chips only, no real money.' },
+      { key: 'rebuys', label: 'Rebuys', def: true, choices: [['On', true], ['Off', false]] },
+      { key: 'rise', label: 'Rising blinds', def: 0, choices: [['Off', 0], ['Every 10 hands', 10], ['Every 5 hands', 5]] }],
+    rules: 'Everyone gets two private cards. Five shared cards come out in stages: the <b>flop</b> (3), the <b>turn</b> and the <b>river</b>. A betting round happens before each stage and after the river. Make the best five-card hand from your two cards and the five on the table.<br><br>The two players after the dealer button post the <b>blinds</b>. On your turn: <b>fold</b>, <b>check</b> (if nothing to call), <b>call</b>, or <b>raise</b> (no limit). Go all in and you can only win what you matched from each player; the rest becomes a <b>side pot</b>.<br><br>Hands, best first: straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, pair, high card. <b>Rising blinds</b> (option) double every 5 or 10 hands, like a tournament. Play chips only, no real money.' },
   setup(p, opts) {
     const chips = opts.chips || 1000, big = opts.blinds || 10;
-    const st = { p, stacks: p.map(() => chips), start: chips, bigBlind: big, smallBlind: big / 2, button: p.length - 1, handNo: 0, rebuys: opts.rebuys !== false, log: [], done: null };
+    const st = { p, rise: opts.rise || 0, stacks: p.map(() => chips), start: chips, bigBlind: big, smallBlind: big / 2, button: p.length - 1, handNo: 0, rebuys: opts.rebuys !== false, log: [], done: null };
     newHand(st);
     return st;
   },
@@ -99,25 +102,27 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, myTurn = !st.done && st.turn === me && st.street !== 'result';
     const pot = st.put.reduce((a, b) => a + b, 0);
+    const five = st.street === 'result' ? st.result?.five : null;
+    const mark = (el2, c) => { if (five && c) el2.classList.add(five.some(x => x.r === c.r && x.s === c.s) ? 'win5' : 'not5'); return el2; };
     const seatEl = i => {
       const out = !st.inHand[i], folded = st.folded[i];
       const hole = st.hole[i] || [];
       const win = st.result?.pots.some(p => p.win.includes(i));
       return h('div', { class: 'pseat' + (st.turn === i ? ' on' : '') + (folded || out ? ' out' : '') + (win ? ' win' : '') },
-        h('div', { class: 'pcards' }, i === me ? null : hole.map((c, k) => cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true }))),
+        h('div', { class: 'pcards' }, i === me ? null : hole.map((c, k) => mark(cardEl(c, { small: true, back: !c, k: `h-${st.handNo}-${i}-${k}`, from: 'deck', to: '', v: c ? 'up' : 'down', flip: true }), c))),
         h('div', { class: 'pname' + (st.turn === i ? ' turn' : ''), style: { borderBottom: `2px solid ${COLORS[i]}` } }, (i === me ? 'You' : st.p[i].name) + (i === st.button ? ' · D' : '')),
         h('div', { class: 'pstack', 'data-anchor': `seat-${i}` }, st.stacks[i] > 0 || st.inHand[i] ? h('span', { 'data-k': `stack-${i}`, 'data-num': st.stacks[i] }, fmt(st.stacks[i])) : 'BUST', st.allin[i] ? h('span', { class: 'tag warn' }, 'All in') : null),
         st.bet[i] ? h('span', { 'data-k': `bet-${i}`, 'data-to': 'pot', 'data-from': `seat-${i}` }, chipTag(st.bet[i])) : null,
         st.result?.names[i] && st.result.shown.includes(i) ? h('div', { class: 'small good' }, st.result.names[i]) : folded && st.inHand[i] ? h('div', { class: 'small muted' }, 'Folded') : null);
     };
-    const center = h('div', null, h('div', { class: 'board5' }, Array.from({ length: 5 }, (_, k) => st.board[k] ? cardEl(st.board[k], { small: true, k: `b-${st.handNo}-${k}`, from: 'deck', to: '' }) : h('div', { class: 'card small ghostc' }))),
+    const center = h('div', null, h('div', { class: 'board5' }, Array.from({ length: 5 }, (_, k) => st.board[k] ? mark(cardEl(st.board[k], { small: true, k: `b-${st.handNo}-${k}`, from: 'deck', to: '' }), st.board[k]) : h('div', { class: 'card small ghostc' }))),
       h('div', { class: 'pot', 'data-anchor': 'deck pot', 'data-sink': 'pot' }, 'Pot ', h('b', { 'data-k': 'pot', 'data-num': pot }, fmt(pot))));
     el.append(ring(st.p.length, me, seatEl, center));
     const mine = Array.isArray(st.hole[me]) && st.hole[me][0] ? st.hole[me] : null;
     let handName = '';
     if (mine && st.board.length >= 3) handName = HAND_NAMES[best([...mine, ...st.board]).rank[0]];
     el.append(h('div', { class: 'status' }, st.done ? `${st.p[st.done.w[0]].name} wins the table!` : st.street === 'result' ? (st.log.at(-1) || 'Hand over') : myTurn ? 'Your turn' : `${st.p[st.turn]?.name || ''} is thinking…`));
-    if (mine) el.append(h('div', { class: 'row center' }, mine.map((c, k) => cardEl(c, { k: `m-${st.handNo}-${k}`, from: 'deck', to: '' })), handName ? h('span', { class: 'tag cy' }, handName) : null));
+    if (mine) el.append(h('div', { class: 'row center' }, mine.map((c, k) => mark(cardEl(c, { k: `m-${st.handNo}-${k}`, from: 'deck', to: '' }), c)), handName ? h('span', { class: 'tag cy' }, handName) : null));
     if (myTurn) {
       const toCall = st.cur - st.bet[me], stack = st.stacks[me], maxTo = st.bet[me] + stack;
       const minTo = Math.min(maxTo, st.cur + st.minRaise);
@@ -141,7 +146,7 @@ export default {
       if (st.rebuys && st.stacks[me] === 0) row.append(btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn'));
       el.append(row);
     }
-    el.append(h('div', { class: 'muted center small' }, `Hand ${st.handNo} · Blinds ${fmt(st.smallBlind)}/${fmt(st.bigBlind)}`));
+    el.append(h('div', { class: 'muted center small' }, `Hand ${st.handNo} · Blinds ${fmt(st.smallBlind)}/${fmt(st.bigBlind)}` + (st.rise ? ` · up in ${st.rise - ((st.handNo - 1) % st.rise)}` : '')));
     el.append(logEl(st.log));
   }
 };

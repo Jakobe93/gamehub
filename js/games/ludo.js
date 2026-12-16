@@ -1,5 +1,6 @@
 import { h, dieEl, scoreStrip } from '../ui.js';
 import { fail, say, rnd } from '../engine.js';
+import { sfx } from '../sfx.js';
 
 // 52-square loop on a 15x15 grid, starting at red's start square, going clockwise.
 const PATH = [];
@@ -26,6 +27,12 @@ const CNAME = ['Red', 'Green', 'Yellow', 'Blue'];
 const CCOL = ['#ef4444', '#22c55e', '#eab308', '#3b82f6'];
 const FIN = 56; // progress: -1 yard, 0..50 loop, 51..55 home column, 56 finished
 
+function posXY(c, q, t) {
+  if (q === -1) { const [bx, by] = BASE[c]; return [bx + 1.5 + (t % 2) * 2, by + 1.5 + Math.floor(t / 2) * 2]; }
+  if (q === FIN) return [7 + (c === 1 || c === 2 ? 0.25 : -0.25), 7 + (c >= 2 ? 0.25 : -0.25)];
+  if (q <= 50) return PATH[abs(c, q)];
+  return HOME_COL[c][q - 51];
+}
 const colorsFor = n => n === 2 ? [0, 2] : n === 3 ? [0, 1, 2] : [0, 1, 2, 3];
 const abs = (color, prog) => (START[color] + prog) % 52;
 
@@ -40,17 +47,20 @@ function moves(st, seat) {
 }
 
 export default {
-  meta: { id: 'ludo', name: 'Ludo', icon: '🏠', min: 2, max: 4, blurb: 'Race all four tokens home. Knock rivals back to their yard.',
-    rules: 'Roll a <b>6</b> to bring a token out. Move one token by the number rolled. Land on an opponent (not on a ★ safe square) to send it back to its yard. A 6, a capture or getting a token home earns another roll. You need an exact roll to get home. First to bring all four tokens home wins.' },
-  setup(p) { return { p, col: colorsFor(p.length), tok: p.map(() => [-1, -1, -1, -1]), turn: 0, die: 0, phase: 'roll', done: null, log: [], rollId: 0, last: null }; },
+  meta: { id: 'ludo', name: 'Ludo', min: 2, max: 4, blurb: 'Race all four tokens home. Knock rivals back to their yard.',
+    rules: 'Roll a <b>6</b> to bring a token out. Move one token by the number rolled. Land on an opponent (not on a ★ safe square) to send it back to its yard. A 6, a capture or getting a token home earns another roll. You need an exact roll to get home. First to bring all four tokens home wins.<br><br><b>Three 6s</b> (option, on): roll three 6s in a row and your turn ends.',
+    options: [{ key: 'three6', label: 'Three 6s ends your turn', def: true, choices: [['On', true], ['Off', false]] }] },
+  setup(p, o = {}) { return { p, three6: o.three6 !== false, sixes: 0, mv: 0, col: colorsFor(p.length), tok: p.map(() => [-1, -1, -1, -1]), turn: 0, die: 0, phase: 'roll', done: null, log: [], rollId: 0, last: null }; },
   turn: st => st.done ? [] : [st.turn],
   act(st, seat, a) {
     if (st.done) fail('Game over');
     if (seat !== st.turn) fail('Not your turn');
-    const next = () => { st.phase = 'roll'; st.turn = (st.turn + 1) % st.p.length; };
+    const next = () => { st.phase = 'roll'; st.sixes = 0; st.turn = (st.turn + 1) % st.p.length; };
     if (a.type === 'roll') {
       if (st.phase !== 'roll') fail('Move a token');
       st.die = rnd(6) + 1; st.rollId++;
+      st.sixes = st.die === 6 ? (st.sixes || 0) + 1 : 0;
+      if (st.three6 && st.sixes >= 3) { say(st, `${st.p[seat].name} rolls a third 6 in a row: turn over`); next(); return; }
       if (!moves(st, seat).length) { say(st, `${st.p[seat].name} rolls ${st.die}: no moves.`); if (st.die !== 6) next(); }
       else st.phase = 'move';
       return;
@@ -59,10 +69,11 @@ export default {
       if (st.phase !== 'move') fail('Roll first');
       if (!moves(st, seat).includes(a.t)) fail('That token can\'t move');
       const color = st.col[seat];
-      let p = st.tok[seat][a.t];
-      p = p === -1 ? 0 : p + st.die;
+      const from = st.tok[seat][a.t];
+      const p = from === -1 ? 0 : from + st.die;
       st.tok[seat][a.t] = p;
-      st.last = { seat, t: a.t };
+      st.mv = (st.mv || 0) + 1;
+      st.last = { seat, t: a.t, from, to: p, id: st.mv };
       let bonus = st.die === 6;
       if (p === FIN) { bonus = true; say(st, `${st.p[seat].name} gets a token home!`); }
       if (p <= 50) {
@@ -103,7 +114,7 @@ export default {
     const home = st.tok.map(t => t.filter(q => q === FIN).length);
     el.append(scoreStrip(st.p.map((p, i) => ({ ...p, name: `${p.name}` })), home, st.done ? st.done.w : [st.turn], (v, i) => h('span', null, h('b', { style: { color: CCOL[st.col[i]] } }, '● ' + CNAME[st.col[i]]), ` ${v}/4 home`)));
     const ms = mine && st.phase === 'move' ? moves(st, ctx.seat) : [];
-    el.append(h('div', { class: 'status' }, st.done ? `${st.p[st.done.w[0]].name} wins!` : mine ? (st.phase === 'roll' ? 'Roll the die' : 'Tap a glowing token to move') : `${st.p[st.turn].name}'s turn`));
+    el.append(h('div', { class: 'status' }, st.done ? `${st.p[st.done.w[0]].name} wins!` : mine ? (st.phase === 'roll' ? (st.sixes ? `Rolled a 6: roll again${st.three6 && st.sixes === 2 ? ' (a third 6 ends your turn)' : ''}` : 'Roll the die') : 'Tap a glowing token to move') : `${st.p[st.turn].name}'s turn`));
     const g = h('div', { class: 'ludo' });
     const cell = (x, y, cls, style, kids) => g.append(h('div', { class: 'lc ' + (cls || ''), style: { gridColumn: x + 1, gridRow: y + 1, ...(style || {}) } }, kids));
     // yards
@@ -119,11 +130,7 @@ export default {
     const spots = new Map();
     st.tok.forEach((toks, s) => toks.forEach((q, t) => {
       const c = st.col[s];
-      let xy;
-      if (q === -1) { const [bx, by] = BASE[c]; xy = [bx + 1.5 + (t % 2) * 2, by + 1.5 + Math.floor(t / 2) * 2]; }
-      else if (q === FIN) xy = [7 + (c === 1 || c === 2 ? 0.25 : -0.25), 7 + (c >= 2 ? 0.25 : -0.25)];
-      else if (q <= 50) xy = PATH[abs(c, q)];
-      else xy = HOME_COL[c][q - 51];
+      const xy = posXY(c, q, t);
       const k = xy.join(',');
       if (!spots.has(k)) spots.set(k, []);
       spots.get(k).push({ s, t, c, xy });
@@ -139,6 +146,20 @@ export default {
       }));
     });
     el.append(h('div', { class: 'ludo-wrap' }, g));
+    // walk the moved token square by square
+    const L = st.last, S = ctx.store;
+    if (L && S.walkId !== L.id) {
+      const first = S.walkId == null; S.walkId = L.id;
+      if (!first && L.from >= 0 && L.to - L.from > 1) requestAnimationFrame(() => {
+        const tok = g.querySelector(`[data-k="tok-${L.seat}-${L.t}"]`); if (!tok?.animate || !tok.isConnected) return;
+        tok.getAnimations().forEach(a => a.cancel());
+        const u = g.clientWidth / 15, c = st.col[L.seat], end = posXY(c, L.to, L.t);
+        const frames = []; for (let q = L.from; q <= L.to; q++) { const xy = posXY(c, q, L.t); frames.push({ translate: `${(xy[0] - end[0]) * u}px ${(xy[1] - end[1]) * u}px` }); }
+        frames[frames.length - 1].translate = '0px 0px';
+        tok.animate(frames, { duration: 130 * (frames.length - 1), easing: 'linear' });
+        for (let k = 1; k < frames.length; k++) setTimeout(() => sfx('tick'), 130 * k);
+      });
+    }
     const fresh = ctx.store.r !== st.rollId; ctx.store.r = st.rollId;
     const row = h('div', { class: 'row center' }, dieEl(st.die || 0, { roll: fresh && st.die }));
     if (mine && st.phase === 'roll') row.append(h('button', { class: 'btn primary big', onclick: () => ctx.send({ type: 'roll' }) }, 'Roll'));

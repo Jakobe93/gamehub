@@ -42,7 +42,7 @@ function showdown(st) {
 const maxDraw = hand => hand.some(c => c.r === 14) ? 4 : 3;
 
 export default {
-  meta: { id: 'drawpoker', name: 'Five Card Draw', icon: '🂡', min: 2, max: 6, hidden: true, blurb: 'Classic poker: bet, swap cards once, bet again. Play chips only.',
+  meta: { id: 'drawpoker', name: 'Five Card Draw', min: 2, max: 6, hidden: true, blurb: 'Classic poker: bet, swap cards once, bet again. Play chips only.',
     options: [{ key: 'chips', label: 'Starting chips', def: 1000, choices: [['1,000', 1000], ['5,000', 5000]] },
       { key: 'ante', label: 'Ante', def: 10, choices: [['5', 5], ['10', 10], ['25', 25]] },
       { key: 'rebuys', label: 'Rebuys', def: true, choices: [['On', true], ['Off', false]] }],

@@ -32,11 +32,20 @@ function pull(st, seat) {
   if (left.length === 1) { st.done = { w: left }; say(st, `${st.p[left[0]].name} is the last one standing!`); }
 }
 
+// Bot personalities: how readily they call Liar, how often they bluff, how many cards they dump at once
+const PERS = {
+  cold: { name: 'cold reader', call: 0, bluff: 0.1, max: 3 },
+  hothead: { name: 'hothead', call: 0.22, bluff: 0.15, max: 3 },
+  bluffer: { name: 'bluffer', call: -0.08, bluff: 0.4, max: 3 },
+  cautious: { name: 'careful', call: 0.08, bluff: 0.03, max: 1 },
+};
+
 export default {
-  meta: { id: 'liars', name: "Liar's Table", icon: '🤥', min: 2, max: 4, hidden: true, blurb: 'Bluff your cards. Get caught and spin the revolver.',
-    rules: 'The deck is 6 Kings, 6 Queens, 6 Aces and 2 Jokers (wild). Each round a <b>table card</b> is chosen and everyone gets 5 cards.<br><br>On your turn, play 1–3 cards face down and claim they\'re all the table card. The next player either plays their own cards or calls <b>"Liar!"</b> to flip the last play.<br><br>If any flipped card isn\'t the table card or a Joker, the liar pulls the trigger. If they were honest, the caller does. Every revolver has 1 bullet in 6 chambers and the odds get worse each pull. A new round starts after every call. Last player alive wins.' },
+  meta: { id: 'liars', name: "Liar's Table", min: 2, max: 4, hidden: true, blurb: 'Bluff your cards. Get caught and spin the revolver.',
+    rules: 'The deck is 6 Kings, 6 Queens, 6 Aces and 2 Jokers (wild). Each round a <b>table card</b> is chosen and everyone gets 5 cards.<br><br>On your turn, play 1–3 cards face down and claim they\'re all the table card. The next player either plays their own cards or calls <b>"Liar!"</b> to flip the last play.<br><br>If any flipped card isn\'t the table card or a Joker, the liar pulls the trigger. If they were honest, the caller does. Every revolver has 1 bullet in 6 chambers and the odds get worse each pull. A new round starts after every call. Last player alive wins.<br><br>Bots each get a personality, shown by their name: the <b>hothead</b> calls Liar a lot, the <b>bluffer</b> lies freely, the <b>careful</b> one plays one card at a time, and the <b>cold reader</b> plays the odds.' },
   setup(p) {
-    const st = { p, alive: p.map(() => true), shots: p.map(() => 0), bullet: p.map(() => rnd(6) + 1), round: 0, log: [], done: null };
+    const kinds = shuffle(Object.keys(PERS));
+    const st = { p, pers: p.map((pl, i) => pl.bot ? kinds[i % kinds.length] : null), alive: p.map(() => true), shots: p.map(() => 0), bullet: p.map(() => rnd(6) + 1), round: 0, log: [], done: null };
     newRound(st, rnd(p.length));
     return st;
   },
@@ -85,11 +94,18 @@ export default {
       for (let k = 0; k < claimed; k++) p *= Math.max(0, unseenGood - k) / Math.max(1, unseen - k);
       if (!hand.length) return { type: 'liar' };
       const risk = st.shots[seat] / 6;
-      if (p < 0.25 + risk * 0.2 + Math.random() * 0.15) return { type: 'liar' };
+      const P = PERS[st.pers?.[seat]] || PERS.cold;
+      if (p < 0.25 + P.call + risk * 0.2 + Math.random() * 0.15) return { type: 'liar' };
     }
     const good = hand.map((c, i) => ok(c, T) ? i : -1).filter(i => i >= 0);
+    const bad = hand.map((c, i) => ok(c, T) ? -1 : i).filter(i => i >= 0);
+    const P = PERS[st.pers?.[seat]] || PERS.cold;
+    if (bad.length && Math.random() < P.bluff) { // slip a lie in, sometimes alongside the truth
+      const idx = [bad[0]]; if (good.length && Math.random() < 0.5) idx.push(good[0]);
+      return { type: 'play', idx: idx.slice(0, 3) };
+    }
     if (good.length) {
-      const n = Math.min(good.length, 1 + rnd(Math.min(3, good.length)));
+      const n = Math.min(good.length, P.max, 1 + rnd(Math.min(3, good.length)));
       return { type: 'play', idx: good.slice(0, n) };
     }
     return { type: 'play', idx: [rnd(hand.length)] }; // forced bluff
@@ -97,7 +113,7 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, hand = Array.isArray(st.hands[me]) ? st.hands[me] : [];
     el.append(h('div', { class: 'liar-seats' }, st.p.map((p, i) => h('div', { class: 'lseat' + (st.turn === i && !st.reveal && !st.done ? ' on' : '') + (st.alive[i] ? '' : ' dead'), style: { borderColor: COLORS[i] } },
-      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (p.bot ? ' · bot' : '')),
+      h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (p.bot ? ` · ${PERS[st.pers?.[i]]?.name || 'bot'}` : '')),
       h('div', { class: 'cyl', 'data-k': `cyl-${i}`, 'data-v': st.shots[i] }, Array.from({ length: 6 }, (_, k) => h('i', { class: k < st.shots[i] ? 'spent' : '' }))),
       h('div', { class: 'small' }, st.alive[i] ? `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards` : 'Out')))));
     el.append(h('div', { class: 'table liar-table', 'data-anchor': 'deck' },

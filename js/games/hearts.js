@@ -39,9 +39,14 @@ export function legalPlays(st, seat) {
 }
 
 export default {
-  meta: { id: 'hearts', name: 'Hearts', icon: '♥️', min: 3, max: 6, hidden: true, blurb: 'Dodge the hearts and the Queen of Spades.',
-    rules: 'Pass 3 cards (left, right, across, then hold). The lowest club (the 2♣ with 4 players) leads the first trick. Follow suit if you can. Hearts can\'t be led until one has been played. Each heart is 1 point and the Q♠ is 13. <b>Low score wins.</b> Take all of them to <b>shoot the moon</b>: everyone else gets 26. The game ends when someone reaches 100. With 3, 5 or 6 players a few low cards are removed so everyone gets the same number, and the lowest club leads. Only 4-player games pass across.' },
-  setup(p) { const st = { p, scores: p.map(() => 0), hand: 0, log: [], done: null }; deal(st); return st; },
+  meta: { id: 'hearts', name: 'Hearts', min: 3, max: 6, hidden: true, blurb: 'Dodge the hearts and the Queen of Spades.',
+    rules: 'Pass 3 cards (left, right, across, then hold). The lowest club (the 2♣ with 4 players) leads the first trick. Follow suit if you can. Hearts can\'t be led until one has been played. Each heart is 1 point and the Q♠ is 13. <b>Low score wins.</b> Take all of them to <b>shoot the moon</b>: everyone else gets 26. The game ends when someone reaches 100. With 3, 5 or 6 players a few low cards are removed so everyone gets the same number, and the lowest club leads. Only 4-player games pass across.<br><br><b>Options:</b> the <b>Jack of Diamonds</b> takes 10 off whoever wins it. <b>Moon</b>: everyone else +26, or the shooter −26. Play to 100 or 50.',
+    options: [
+      { key: 'jd', label: 'Jack of Diamonds −10', def: false, choices: [['Off', false], ['On', true]] },
+      { key: 'moon', label: 'Shooting the moon', def: 'others', choices: [['Others +26', 'others'], ['Shooter −26', 'self']] },
+      { key: 'target', label: 'Play to', def: 100, choices: [['100', 100], ['50', 50]] },
+    ] },
+  setup(p, o = {}) { const st = { p, jd: !!o.jd, moonSelf: o.moon === 'self', target: o.target || 100, scores: p.map(() => 0), hand: 0, log: [], done: null }; deal(st); return st; },
   view: (st, seat) => hideHands(st, seat),
   turn(st) {
     if (st.done) return [];
@@ -84,11 +89,15 @@ export default {
     if (!st.hands.some(hd => hd.length)) {
       const got = st.taken.map(t => t.reduce((s, c) => s + pts(c), 0));
       const moon = got.indexOf(26);
-      if (moon >= 0) { st.p.forEach((_, i) => { if (i !== moon) st.scores[i] += 26; }); say(st, `${st.p[moon].name} SHOT THE MOON!`); }
-      else got.forEach((g, i) => st.scores[i] += g);
-      st.handPts = got;
+      const jack = st.jd ? st.taken.findIndex(t => t.some(c => c.s === 'D' && c.r === 11)) : -1;
+      const add = got.map(() => 0);
+      if (moon >= 0) { if (st.moonSelf) add[moon] = -26; else st.p.forEach((_, i) => { if (i !== moon) add[i] = 26; }); say(st, `${st.p[moon].name} SHOT THE MOON!`); }
+      else got.forEach((g, i) => add[i] = g);
+      if (jack >= 0) { add[jack] -= 10; say(st, `${st.p[jack].name} took the Jack of Diamonds: −10`); }
+      add.forEach((g, i) => st.scores[i] += g);
+      st.handPts = add;
       st.phase = 'scored';
-      if (Math.max(...st.scores) >= 100) {
+      if (Math.max(...st.scores) >= (st.target || 100)) {
         const low = Math.min(...st.scores);
         st.done = { w: st.scores.map((s, i) => s === low ? i : -1).filter(i => i >= 0) };
         say(st, `${st.done.w.map(i => st.p[i].name).join(' & ')} wins with ${low}!`);
@@ -133,7 +142,7 @@ export default {
     el.append(h('div', { class: 'status' }, status));
     const showTrick = st.trick.length ? st.trick : (st.phase === 'play' && st.lastTrick && st.turn !== me ? st.lastTrick : []);
     let center = null;
-    if (st.phase === 'scored') center = h('div', null, h('b', null, 'This hand'), st.p.map((p, i) => h('div', null, `${p.name}: +${st.handPts[i]}`)));
+    if (st.phase === 'scored') center = h('div', null, h('b', null, 'This hand'), st.p.map((p, i) => h('div', null, `${p.name}: ${st.handPts[i] >= 0 ? "+" : ""}${st.handPts[i]}`)));
     else if (!st.broken && st.phase === 'play') center = h('div', { class: 'muted small' }, 'Hearts not broken');
     el.append(trickTable({ players: st.p, viewer: me, trick: showTrick, turn: turnSeats, tag: i => `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards`, center, sink: st.trick[0]?.seat ?? st.turn }));
     if (st.received && st.phase === 'play' && st.received[me]) el.append(h('div', { class: 'center small muted' }, 'You received: ', st.received[me].map(c => cardEl(c, { small: true, k: null }))));

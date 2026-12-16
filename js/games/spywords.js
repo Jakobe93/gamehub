@@ -20,21 +20,29 @@ function endTurn(st) {
     if (!left(st, 1)) { win(st, 1, 'the rival found all their agents first'); return; }
     st.team = 0;
   } else st.team = 1 - st.team;
-  st.phase = 'clue'; st.clue = null; st.guesses = 0;
+  st.phase = 'clue'; st.clue = null; st.guesses = 0; clock(st);
 }
+const clock = st => { st.endsAt = st.timer ? Date.now() + st.timer * 1000 * (st.phase === 'clue' ? 1.5 : 1) : 0; };
 
 export default {
-  meta: { id: 'spywords', name: 'Spy Words', icon: '🕵️', min: 2, max: 6, bots: false, hidden: true, blurb: 'One-word clues, secret agents, don\'t touch the assassin.',
-    rules: 'Twenty-five words, and only the <b>spymasters</b> see which belong to which team. The spymaster gives a <b>one-word clue and a number</b> (e.g. "ocean 3"). Teammates then tap words they think match, getting up to number + 1 guesses. Hit a neutral or enemy word and your turn ends; hit the <b>assassin ☠</b> and you lose instantly. First team to find all its agents wins.<br><br><b>4–6 players:</b> two teams, seated alternately; the first player on each team is its spymaster. <b>2–3 players:</b> co-op against a rival that uncovers one of its own words after every turn. Beat them to it!' },
-  setup(p) {
+  meta: { id: 'spywords', name: 'Spy Words', min: 2, max: 6, bots: false, hidden: true, blurb: 'One-word clues, secret agents, don\'t touch the assassin.',
+    rules: 'Twenty-five words, and only the <b>spymasters</b> see which belong to which team. The spymaster gives a <b>one-word clue and a number</b> (e.g. "ocean 3"). Teammates then tap words they think match, getting up to number + 1 guesses. Hit a neutral or enemy word and your turn ends; hit the <b>assassin ☠</b> and you lose instantly. First team to find all its agents wins.<br><br><b>4–6 players:</b> two teams, seated alternately; the first player on each team is its spymaster. <b>2–3 players:</b> co-op against a rival that uncovers one of its own words after every turn. Beat them to it!<br><br><b>Turn timer</b> (option): guessers get 60 or 120 seconds (spymasters get half as long again to think of a clue). When time runs out the turn passes.',
+    options: [{ key: 'timer', label: 'Turn timer', def: 0, choices: [['Off', 0], ['60 s', 60], ['120 s', 120]] }] },
+  setup(p, o = {}) {
     const coop = p.length < 4;
     const words = shuffle(WORDS.slice()).slice(0, 25);
     const key = shuffle([...Array(9).fill(0), ...Array(8).fill(1), ...Array(7).fill(2), 3]); // 0 red, 1 blue, 2 neutral, 3 assassin
-    return { p, coop, words, key, shown: Array(25).fill(false), team: 0, phase: 'clue', clue: null, guesses: 0, log: [], done: null };
+    const st = { p, timer: o.timer || 0, endsAt: 0, coop, words, key, shown: Array(25).fill(false), team: 0, phase: 'clue', clue: null, guesses: 0, log: [], done: null };
+    clock(st); return st;
+  },
+  tick(st, now) {
+    if (st.done || !st.timer || !st.endsAt || now < st.endsAt) return false;
+    say(st, `Time's up for ${TEAM[st.team]}`);
+    endTurn(st); return true;
   },
   view(st, seat) {
-    if (st.done || isMaster(st, seat)) return st;
-    return { ...st, key: st.key.map((k, i) => st.shown[i] ? k : null) };
+    if (st.done || isMaster(st, seat)) return { ...st, now: Date.now() };
+    return { ...st, now: Date.now(), key: st.key.map((k, i) => st.shown[i] ? k : null) };
   },
   turn(st) {
     if (st.done) return [];
@@ -49,7 +57,7 @@ export default {
       if (!/^[A-Z'-]{2,20}$/.test(word)) fail('Clue must be a single word');
       if (st.words.some((w, i) => !st.shown[i] && (w === word || (word.length >= 3 && (w.includes(word) || word.includes(w)))))) fail('Clue can\'t match or contain a word on the board');
       const n = Math.max(0, Math.min(9, a.n | 0));
-      st.clue = { word, n }; st.phase = 'guess'; st.guesses = 0;
+      st.clue = { word, n }; st.phase = 'guess'; st.guesses = 0; clock(st);
       say(st, `${TEAM[st.team]} clue: ${word} ${n}`);
       return;
     }
@@ -78,6 +86,14 @@ export default {
     else if (st.phase === 'clue') status = master && mine ? 'Give your team a clue' : `${TEAM[st.team]} spymaster is thinking…`;
     else status = h('span', null, 'Clue: ', h('b', { class: 'clue' }, `${st.clue.word} ${st.clue.n}`), mine && !master ? ` · guess ${st.guesses + 1} of ${st.clue.n ? st.clue.n + 1 : '∞'}` : '');
     el.append(h('div', { class: 'status' }, status));
+    if (ctx.store.iv) { clearInterval(ctx.store.iv); ctx.store.iv = null; }
+    if (st.timer && st.endsAt && !st.done) {
+      const deadline = Date.now() + (st.endsAt - (st.now || Date.now()));
+      const t = h('div', { class: 'sw-timer' });
+      const upd = () => { const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000)); t.textContent = `${sec}s`; t.classList.toggle('low', sec <= 10); if (!t.isConnected && ctx.store.iv) { clearInterval(ctx.store.iv); ctx.store.iv = null; } };
+      upd(); ctx.store.iv = setInterval(upd, 500);
+      el.append(t);
+    }
     if (master && !st.done) el.append(h('div', { class: 'muted center small' }, 'You are the spymaster: only you can see the colors'));
     const canGuess = mine && !master && st.phase === 'guess';
     el.append(h('div', { class: 'sw-grid' }, st.words.map((w, i) => {

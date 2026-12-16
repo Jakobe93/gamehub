@@ -497,3 +497,29 @@ select.inp { appearance: auto; }
 .mdeed { font: 600 12px Rajdhani; padding: 3px 7px 3px 9px; border-radius: 3px; background: #fffdf5; color: #1b1b1b; border: none; border-left: 6px solid #64748b; cursor: pointer; display: inline-flex; gap: 5px; align-items: center; }
 .mdeed.mort { opacity: .5; } .mdeed i { font-style: normal; background: #16a34a; color: #fff; border-radius: 2px; padding: 0 4px; font-size: 11px; }
 .credits { max-width: 520px; margin: 14px auto 0; font-size: 12px; color: var(--muted); text-align: center; } .credits summary { cursor: pointer; letter-spacing: .12em; text-transform: uppercase; }
+.card-tbl td.best { box-shadow: inset 0 0 0 2px var(--nx-lime, #a3e635); }
+.card.win5 { box-shadow: 0 0 0 3px var(--nx-lime, #a3e635), 0 4px 10px #0009; translate: 0 -4px; }
+.card.not5 { filter: brightness(.5); }
+.crib-board { background: none; border: none; padding: 0; }
+.cboard { width: 100%; height: auto; display: block; }
+.cboard .wood { fill: #6b4423; stroke: #8a5a2f; stroke-width: 2; }
+.cboard .hole { fill: #2a1709; } .cboard .hole.fin { fill: #1a0e05; stroke: #c9a227; stroke-width: 1.5; }
+.cboard .cpeg { stroke: #fff; stroke-width: 1.5; } .cboard .cpeg.back { opacity: .5; }
+.cboard .mark { font: 600 8px Rajdhani, sans-serif; fill: #e8d3b0; }
+.cnames { display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; font-size: 13px; margin-top: 4px; }
+.cnames span { display: inline-flex; align-items: center; gap: 5px; } .cnames i { width: 9px; height: 9px; border-radius: 50%; } .cnames b { color: var(--nx-lime, #a3e635); }
+.claim { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; margin-top: 6px; } .claim .btn { min-width: 38px; }
+.wchk { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; font: 700 14px Rajdhani; letter-spacing: .06em; margin: 4px 0; }
+.wchk .ok { color: var(--nx-lime, #a3e635); } .wchk .no { color: #f5556d; }
+.wlook .inp { width: 150px; text-transform: uppercase; }
+.opt.text { display: grid; gap: 4px; } .opt.text textarea { width: 100%; resize: vertical; font: inherit; }
+.sw-timer { text-align: center; font: 700 22px Rajdhani; color: var(--nx-cyan, #22d3ee); } .sw-timer.low { color: #f5556d; }
+.uttt { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(400px, 94vw); margin: 10px auto; }
+.uttt .ub { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 4px; border-radius: 6px; background: var(--bg2); border: 2px solid transparent; }
+.uttt .ub.live { border-color: var(--nx-cyan, #22d3ee); box-shadow: 0 0 12px #22d3ee44; }
+.uttt .ub.won .uc { opacity: .25; } .uttt .ub.win { background: #3f3a1a; }
+.uttt .uc { aspect-ratio: 1; background: var(--bg3); border-radius: 3px; display: grid; place-items: center; font-size: 18px; font-weight: 700; }
+.uttt .uc.clickable { cursor: pointer; } .uttt .uc.clickable:hover { background: #2a3350; } .uttt .uc.last { box-shadow: inset 0 0 0 2px var(--nx-amber, #f59e0b); }
+.uttt .ubig { position: absolute; inset: 0; display: grid; place-items: center; font-size: 72px; pointer-events: none; }
+.uttt, .uttt .ub { grid-template-columns: repeat(3, minmax(0, 1fr)); } .uttt .ub, .uttt .uc { min-width: 0; }
+.uttt .ubig { font-size: 64px; line-height: 1; }

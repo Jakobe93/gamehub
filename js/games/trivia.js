@@ -1,8 +1,12 @@
 import { h, btn, scoreStrip, COLORS } from '../ui.js';
 import { fail, say, shuffle, rnd, humanSeats } from '../engine.js';
-import { QUESTIONS } from './trivia-data.js';
+import { QUESTIONS as BASE } from './trivia-data.js';
+import { MORE } from './trivia-more.js';
+const seen = new Set(BASE.map(q => q[1] + q[2]));
+const QUESTIONS = [...BASE, ...MORE.filter(q => !seen.has(q[1] + q[2]))];
+const CATS = { all: null, geo: ['Geography'], hist: ['History'], sci: ['Science', 'Nature', 'Tech', 'Math'], pop: ['Pop Culture'], sport: ['Sports'], food: ['Food', 'Words'] };
 
-const ROUNDS = 12, ANSWER_MS = 20000, REVEAL_MS = 4500;
+const ANSWER_MS = 20000, REVEAL_MS = 4500;
 
 function ask(st, now) {
   const [cat, q, right, ...wrong] = QUESTIONS[st.order[st.qn]];
@@ -22,7 +26,7 @@ function reveal(st, now) {
 }
 function advance(st, now) {
   st.qn++;
-  if (st.qn >= ROUNDS) {
+  if (st.qn >= st.rounds) {
     const best = Math.max(...st.scores);
     st.done = { w: st.scores.map((s, i) => s === best ? i : -1).filter(i => i >= 0) };
     say(st, `${st.done.w.map(i => st.p[i].name).join(' & ')} wins!`);
@@ -32,10 +36,14 @@ function advance(st, now) {
 }
 
 export default {
-  meta: { id: 'trivia', name: 'Trivia', icon: '🧠', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
-    rules: 'Everyone answers the same multiple-choice question at once. A correct answer is worth 100, plus up to 100 more for speed when playing online. Bots know about 60% of the answers. On one device, players answer in turn without peeking. 12 questions per game.' },
+  meta: { id: 'trivia', name: 'Trivia', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
+    rules: 'Everyone answers the same multiple-choice question at once. A correct answer is worth 100, plus up to 100 more for speed when playing online. Bots know about 60% of the answers. On one device, players answer in turn without peeking. Pick a category and 12 or 20 questions in the options.',
+    options: [{ key: 'cat', label: 'Category', def: 'all', choices: [['Everything', 'all'], ['Geography', 'geo'], ['History', 'hist'], ['Science & tech', 'sci'], ['Pop culture', 'pop'], ['Sports', 'sport'], ['Food & words', 'food']] },
+      { key: 'n', label: 'Questions', def: 12, choices: [['12', 12], ['20', 20]] }] },
   setup(p, opts) {
-    const st = { p, scores: p.map(() => 0), qn: 0, order: shuffle(QUESTIONS.map((_, i) => i)).slice(0, ROUNDS), log: [], done: null, timed: !opts.local };
+    const want = CATS[opts.cat] || null, rounds = opts.n || 12;
+    const pool = QUESTIONS.map((q, i) => !want || want.includes(q[0]) ? i : -1).filter(i => i >= 0);
+    const st = { p, rounds: Math.min(rounds, pool.length), scores: p.map(() => 0), qn: 0, order: shuffle(pool).slice(0, rounds), log: [], done: null, timed: !opts.local };
     ask(st, Date.now());
     return st;
   },
@@ -80,7 +88,7 @@ export default {
       const upd = () => { const f = Math.max(0, (st.endsAt + skew - Date.now()) / total); bar.firstChild.style.width = (f * 100) + '%'; };
       upd(); ctx.store.iv = setInterval(upd, 100);
     }
-    el.append(h('div', { class: 'muted center small' }, `Question ${st.q.n}/${ROUNDS} · ${st.q.cat}`), bar);
+    el.append(h('div', { class: 'muted center small' }, `Question ${st.q.n}/${st.rounds} · ${st.q.cat}`), bar);
     el.append(h('div', { class: 'tq' }, st.q.q));
     const mine = st.answers[me];
     el.append(h('div', { class: 'topts' }, st.q.opts.map((o, i) => {

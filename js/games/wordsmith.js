@@ -123,7 +123,7 @@ function findMoves(st, seat, limit = 400) {
 }
 
 export default {
-  meta: { id: 'wordsmith', name: 'Wordsmith', icon: '🔤', min: 2, max: 4, blurb: 'Crossword tile game with a 270,000-word dictionary.',
+  meta: { id: 'wordsmith', name: 'Wordsmith', min: 2, max: 4, blurb: 'Crossword tile game with a 270,000-word dictionary.',
     rules: 'Build words crossword-style from your 7 tiles. Tap a tile in your rack, then tap a square to place it. Tap a placed tile to take it back. The first word must cover the ★ center. Every word your tiles form has to be valid.<br><br><b>DL/TL</b> double or triple a letter, and <b>DW/TW</b> double or triple the whole word. Using all 7 tiles in one turn is a <b>+50 bingo</b>. The two blank tiles can be any letter but are worth 0.<br><br>You can also exchange tiles or pass. The game ends when the bag is empty and someone plays out, or after 6 scoreless turns in a row. Leftover tiles count against you.',
     async preload() { if (!WORDS) setWords(globalThis.__GN?.words || await (await fetch('words.txt')).text()); } },
   setup(p) {
@@ -220,7 +220,14 @@ export default {
         row.append(btn('Pass', () => ctx.confirm('Pass your turn?', () => ctx.send({ type: 'pass' })), 'ghost small'));
       }
       el.append(row);
+      if (ev && !ev.err && WORDS) el.append(h('div', { class: 'wchk' }, ev.words.map(w => h('span', { class: WORDS.has(w.toLowerCase()) ? 'ok' : 'no' }, (WORDS.has(w.toLowerCase()) ? '✓ ' : '✗ ') + w))));
     }
+    // look a word up in the dictionary
+    const out = h('span', { class: 'muted small' }, S.chk || '');
+    const inp = h('input', { class: 'inp small', placeholder: 'Check a word', maxlength: 15, value: S.chkw || '', oninput: e => { S.chkw = e.target.value; } });
+    const check = () => { const w = (inp.value || '').trim().toLowerCase(); if (!w || !WORDS) return; S.chk = `${w.toUpperCase()} ${WORDS.has(w) ? 'is a word' : 'is not in the dictionary'}`; out.textContent = S.chk; out.className = 'small ' + (WORDS.has(w) ? 'good' : 'bad'); };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    el.append(h('div', { class: 'row center wlook' }, inp, btn('Check', check, 'small'), out));
     el.append(logEl(st.log));
   }
 };

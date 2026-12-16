@@ -14,8 +14,17 @@ function fresh() {
 function stepsFor(pc) { const f = pc.o === 0 ? -1 : 1; return pc.k ? [[1,1],[1,-1],[-1,1],[-1,-1]] : [[f,1],[f,-1]]; }
 const inb = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
 
-function captures(b, i) {
+function captures(b, i, fly) {
   const pc = b[i], r = i >> 3, c = i & 7, out = [];
+  if (fly && pc.k) { // flying king: jump one enemy piece from any distance, land on any empty square beyond
+    for (const [dr, dc] of stepsFor(pc)) {
+      let k = 1; while (inb(r + dr * k, c + dc * k) && !b[(r + dr * k) * 8 + c + dc * k]) k++;
+      const mr = r + dr * k, mc = c + dc * k;
+      if (!inb(mr, mc) || b[mr * 8 + mc].o === pc.o) continue;
+      for (let j = k + 1; inb(r + dr * j, c + dc * j) && !b[(r + dr * j) * 8 + c + dc * j]; j++) out.push({ from: i, to: (r + dr * j) * 8 + c + dc * j, cap: mr * 8 + mc });
+    }
+    return out;
+  }
   for (const [dr, dc] of stepsFor(pc)) {
     const mr = r + dr, mc = c + dc, tr = r + 2 * dr, tc = c + 2 * dc;
     if (inb(tr, tc) && b[mr * 8 + mc] && b[mr * 8 + mc].o !== pc.o && !b[tr * 8 + tc]) out.push({ from: i, to: tr * 8 + tc, cap: mr * 8 + mc });
@@ -24,12 +33,15 @@ function captures(b, i) {
 }
 export function legal(st) {
   const b = st.b, me = st.turn;
-  if (st.chain != null) return captures(b, st.chain);
+  if (st.chain != null) return captures(b, st.chain, st.fly);
   let caps = [], moves = [];
   for (let i = 0; i < 64; i++) if (b[i]?.o === me) {
-    caps.push(...captures(b, i));
+    caps.push(...captures(b, i, st.fly));
     const r = i >> 3, c = i & 7;
-    for (const [dr, dc] of stepsFor(b[i])) if (inb(r + dr, c + dc) && !b[(r + dr) * 8 + c + dc]) moves.push({ from: i, to: (r + dr) * 8 + c + dc });
+    for (const [dr, dc] of stepsFor(b[i])) for (let k = 1; inb(r + dr * k, c + dc * k) && !b[(r + dr * k) * 8 + c + dc * k]; k++) {
+      moves.push({ from: i, to: (r + dr * k) * 8 + c + dc * k });
+      if (!(st.fly && b[i].k)) break;
+    }
   }
   return caps.length ? caps : moves;
 }
@@ -41,7 +53,7 @@ function apply(st, m) {
   const row = m.to >> 3;
   if (!pc.k && ((pc.o === 0 && row === 0) || (pc.o === 1 && row === 7))) { pc.k = true; crowned = true; }
   st.last = [m.from, m.to];
-  if (m.cap != null && !crowned && captures(st.b, m.to).length) { st.chain = m.to; return; }
+  if (m.cap != null && !crowned && captures(st.b, m.to, st.fly).length) { st.chain = m.to; return; }
   st.chain = null; st.turn = 1 - st.turn;
   if (!legal(st).length) st.done = { w: 1 - st.turn };
   else if (st.quiet >= 80) st.done = { w: null };
@@ -61,7 +73,7 @@ function search(st, depth, me, a, bb) {
   const max = st.turn === me;
   let best = max ? -1e9 : 1e9;
   for (const m of legal(st)) {
-    const n = { b: st.b.map(x => x && { ...x }), turn: st.turn, chain: st.chain, quiet: st.quiet };
+    const n = { b: st.b.map(x => x && { ...x }), turn: st.turn, chain: st.chain, quiet: st.quiet, fly: st.fly };
     apply(n, m);
     const v = search(n, depth - 1, me, a, bb);
     if (max) { best = Math.max(best, v); a = Math.max(a, v); } else { best = Math.min(best, v); bb = Math.min(bb, v); }
@@ -71,9 +83,11 @@ function search(st, depth, me, a, bb) {
 }
 
 export default {
-  meta: { id: 'checkers', name: 'Checkers', icon: '⛀', min: 2, max: 2, blurb: 'Jump, chain, get kinged.',
-    rules: 'Pieces move diagonally forward one square. Jump over an enemy piece to capture it. <b>Captures are mandatory</b> and multi-jumps must be finished. Reach the far row to become a king, which moves both directions. Take every piece or leave your opponent with no moves to win.' },
-  setup(p) { return { p, b: fresh(), turn: 0, first: 0, chain: null, quiet: 0, wins: [0, 0], done: null, last: null, log: [] }; },
+  meta: { id: 'checkers', name: 'Checkers', min: 2, max: 2, blurb: 'Jump, chain, get kinged.',
+    rules: 'Pieces move diagonally forward one square. Jump over an enemy piece to capture it. <b>Captures are mandatory</b> and multi-jumps must be finished. Reach the far row to become a king, which moves both directions. Take every piece or leave your opponent with no moves to win.<br><br><b>Flying kings</b> (option): kings slide any distance and capture from afar, as in international draughts.',
+    options: [{ key: 'level', label: 'Bot level', def: 'normal', choices: [['Easy', 'easy'], ['Normal', 'normal'], ['Hard', 'hard']] },
+      { key: 'fly', label: 'Flying kings', def: false, choices: [['Off', false], ['On', true]] }] },
+  setup(p, o = {}) { return { p, level: o.level || 'normal', fly: !!o.fly, b: fresh(), turn: 0, first: 0, chain: null, quiet: 0, wins: [0, 0], done: null, last: null, log: [] }; },
   turn: st => st.done ? humanSeats(st) : [st.turn],
   act(st, seat, a) {
     if (a.type === 'next') { if (!st.done) fail('Game still going'); Object.assign(st, { b: fresh(), first: 1 - st.first, chain: null, quiet: 0, done: null, last: null }); st.turn = st.first; return; }
@@ -91,7 +105,7 @@ export default {
     let best = -1e9, pick = ms[0];
     for (const m of ms) {
       const n = clone(st); apply(n, m);
-      const v = search(n, 4, seat, -1e9, 1e9) + Math.random();
+      const v = search(n, { easy: 1, normal: 4, hard: 6 }[st.level] ?? 4, seat, -1e9, 1e9) + Math.random() * (st.level === 'easy' ? 25 : 1);
       if (v > best) { best = v; pick = m; }
     }
     return { from: pick.from, to: pick.to };

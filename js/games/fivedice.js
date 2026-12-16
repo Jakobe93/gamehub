@@ -31,10 +31,22 @@ export function totals(card) {
   return { up, bonus, total: up + bonus + low + (card.extra || 0) };
 }
 
+// The box that scores best against what it usually scores (used by bots and the hint)
+function bestBox(card, d) {
+  let best = -1e9, cat = null;
+  for (const [c] of CATS) {
+    if (card[c] != null) continue;
+    let v = scoreFor(c, d, card) - EXPECT[c];
+    const ui = UPPER.indexOf(c);
+    if (ui >= 0 && counts(d)[ui + 1] >= 3) v += 6;
+    if (v > best) { best = v; cat = c; }
+  }
+  return cat;
+}
 const EXPECT = { ones: 2, twos: 5, threes: 8, fours: 11, fives: 14, sixes: 17, k3: 21, k4: 13, fh: 22, sm: 26, lg: 30, five: 16, ch: 22 };
 
 export default {
-  meta: { id: 'fivedice', name: 'Five Dice', icon: '🎲', min: 1, max: 6, blurb: 'Roll, hold, and fill your score card.',
+  meta: { id: 'fivedice', name: 'Five Dice', min: 1, max: 6, blurb: 'Roll, hold, and fill your score card.',
     rules: 'Each turn you get up to 3 rolls. Tap dice to hold them between rolls, then pick a box on your card to score. Every box gets used once, so sometimes you have to scratch a 0. Upper section 63+ earns a 35 bonus. FIVE DICE (five of a kind) is 50, and each extra one earns +100 and works as a joker.' },
   setup(p) { return { p, cards: p.map(() => ({})), turn: 0, dice: [1, 2, 3, 4, 5], held: [0, 0, 0, 0, 0], rolls: 0, round: 1, done: null, log: [], rollId: 0 }; },
   turn: st => st.done ? [] : [st.turn],
@@ -75,16 +87,7 @@ export default {
     const card = st.cards[seat], d = st.dice;
     if (!st.rolls) return { type: 'roll' };
     const open = CATS.map(c => c[0]).filter(c => card[c] == null);
-    const pickScore = () => {
-      let best = -1e9, cat = open[0];
-      for (const c of open) {
-        let v = scoreFor(c, d, card) - EXPECT[c];
-        const ui = UPPER.indexOf(c);
-        if (ui >= 0 && counts(d)[ui + 1] >= 3) v += 6; // helps the upper bonus
-        if (v > best) { best = v; cat = c; }
-      }
-      return { type: 'score', cat };
-    };
+    const pickScore = () => ({ type: 'score', cat: bestBox(card, d) || open[0] });
     if (st.rolls >= 3) return pickScore();
     const n = counts(d), mx = Math.max(...n);
     if (mx === 5 && (card.five == null || card.five === 50)) return pickScore();
@@ -120,11 +123,13 @@ export default {
     const tbl = h('table', { class: 'card-tbl' + (st.p.length > 4 ? ' many' : '') });
     tbl.append(h('tr', null, h('th', null, ''), st.p.map((p, i) => h('th', { class: i === st.turn ? 'on' : '' }, p.name.slice(0, st.p.length > 4 ? 5 : 8)))));
     const row = (label, fn, cls = '') => h('tr', { class: cls }, h('td', null, label), st.p.map((_, i) => fn(i)));
+    const hint = mine && st.rolls ? bestBox(st.cards[ctx.seat], st.dice) : null;
+    if (hint) el.append(h('div', { class: 'muted center small' }, `Best box right now: ${CATS.find(x => x[0] === hint)[1]} (${scoreFor(hint, st.dice, st.cards[ctx.seat])})`));
     CATS.forEach(([c, label], ci) => {
       tbl.append(row(label, i => {
         const v = st.cards[i][c];
         const can = mine && i === st.turn && st.rolls && v == null;
-        return h('td', { 'data-k': `fd-${i}-${c}`, 'data-v': v ?? '', class: (can ? 'pick clickable' : '') + (v != null ? ' used' : ''), onclick: can ? () => ctx.send({ type: 'score', cat: c }) : null },
+        return h('td', { 'data-k': `fd-${i}-${c}`, 'data-v': v ?? '', class: (can ? 'pick clickable' : '') + (can && c === hint ? ' best' : '') + (v != null ? ' used' : ''), onclick: can ? () => ctx.send({ type: 'score', cat: c }) : null },
           v != null ? v : can ? h('span', { class: 'preview' }, scoreFor(c, st.dice, st.cards[i])) : '');
       }));
       if (ci === 5) tbl.append(row('Bonus (63+)', i => { const t = totals(st.cards[i]); return h('td', { class: 'sub' }, t.bonus ? 35 : `${t.up}/63`); }, 'subrow'));

@@ -20,7 +20,8 @@ const norm = s => String(s).toLowerCase().replace(/[^a-z]/g, '');
 function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
 
 function startTurn(st, now) {
-  st.phase = 'choose'; st.choices = shuffle(WORDS.filter(w => !st.used.includes(w))).slice(0, 3);
+  st.phase = 'choose'; let pool = (st.pool || WORDS).filter(w => !st.used.includes(w)); if (pool.length < 3) { st.used = []; pool = st.pool || WORDS; }
+  st.choices = shuffle(pool.slice()).slice(0, 3);
   st.word = null; st.ink = []; st.correct = []; st.hints = 0; st.endsAt = st.timed ? now + CHOOSE_MS : 0; st.chat = st.chat.slice(-30);
 }
 function endTurn(st, now) {
@@ -40,11 +41,37 @@ function advance(st, now) {
 }
 const hintWord = st => st.word.split('').map((ch, i) => ch === ' ' || ch === '-' ? ch : st.revealIdx.slice(0, st.hints).includes(i) ? ch : '_').join(' ');
 
+// Flood fill from (x, y) with colour c, matching pixels close to the start colour (strokes are antialiased)
+function flood(g, W, H, x, y, c) {
+  const img = g.getImageData(0, 0, W, H), d = img.data;
+  const hex = c.replace('#', ''), R = parseInt(hex.slice(0, 2), 16), G = parseInt(hex.slice(2, 4), 16), B = parseInt(hex.slice(4, 6), 16);
+  const at = (x + y * W) * 4, r0 = d[at], g0 = d[at + 1], b0 = d[at + 2];
+  if (Math.abs(r0 - R) + Math.abs(g0 - G) + Math.abs(b0 - B) < 12) return;
+  const near = i => Math.abs(d[i] - r0) + Math.abs(d[i + 1] - g0) + Math.abs(d[i + 2] - b0) < 90;
+  const seen = new Uint8Array(W * H), stack = [x + y * W];
+  while (stack.length) {
+    const p = stack.pop(); if (seen[p]) continue;
+    const py = (p / W) | 0; let lx = p - py * W, rx = lx;
+    while (lx > 0 && !seen[lx - 1 + py * W] && near((lx - 1 + py * W) * 4)) lx--;
+    while (rx < W - 1 && !seen[rx + 1 + py * W] && near((rx + 1 + py * W) * 4)) rx++;
+    for (let k = lx; k <= rx; k++) {
+      const q = k + py * W; seen[q] = 1; const i = q * 4; d[i] = R; d[i + 1] = G; d[i + 2] = B; d[i + 3] = 255;
+      if (py > 0 && !seen[q - W] && near((q - W) * 4)) stack.push(q - W);
+      if (py < H - 1 && !seen[q + W] && near((q + W) * 4)) stack.push(q + W);
+    }
+  }
+  g.putImageData(img, 0, 0);
+}
+
 export default {
-  meta: { id: 'sketchy', name: 'Sketchy', icon: '🎨', min: 2, max: 6, bots: false, hidden: true, blurb: 'Draw it, guess it. Fastest guess scores most.',
-    rules: 'Players take turns drawing. The drawer picks one of three words and has 80 seconds to draw it, and everyone else types guesses. Faster correct guesses score more, and the drawer scores for each player who gets it. Letter hints appear as time runs down.<br><br><b>On one device:</b> the drawer peeks at the word, draws, and everyone shouts guesses. The drawer taps whoever got it first.' },
+  meta: { id: 'sketchy', name: 'Sketchy', min: 2, max: 6, bots: false, hidden: true, blurb: 'Draw it, guess it. Fastest guess scores most.',
+    rules: 'Players take turns drawing. The drawer picks one of three words and has 80 seconds to draw it, and everyone else types guesses. Faster correct guesses score more, and the drawer scores for each player who gets it. Letter hints appear as time runs down.<br><br><b>On one device:</b> the drawer peeks at the word, draws, and everyone shouts guesses. The drawer taps whoever got it first.<br><br>Add your own words in the options (inside jokes welcome), mixed in with ours or on their own.',
+    options: [{ key: 'list', label: 'Words', def: 'builtin', choices: [['Ours', 'builtin'], ['Ours + yours', 'mix'], ['Only yours', 'only']] },
+      { key: 'custom', label: 'Your words, separated by commas', text: true, def: '', placeholder: 'the boss, karaoke, grandma\'s couch' }] },
   setup(p, opts) {
-    const st = { p, scores: p.map(() => 0), rounds: p.length >= 4 ? 2 : 3, turnNo: 0, drawer: 0, used: [], chat: [], log: [], done: null, timed: !opts.local, local: !!opts.local };
+    const mine = [...new Set(String(opts.custom || '').split(/[,\n]/).map(w => w.trim().toLowerCase().replace(/[^a-z' -]/g, '').slice(0, 24)).filter(w => w.length >= 2))].slice(0, 300);
+    const pool = opts.list === 'only' && mine.length >= 3 ? mine : opts.list === 'mix' || opts.list === 'only' ? [...new Set([...WORDS, ...mine])] : null;
+    const st = { p, pool, scores: p.map(() => 0), rounds: p.length >= 4 ? 2 : 3, turnNo: 0, drawer: 0, used: [], chat: [], log: [], done: null, timed: !opts.local, local: !!opts.local };
     startTurn(st, Date.now());
     return st;
   },
@@ -63,7 +90,10 @@ export default {
   },
   ink(st, seat, d) {
     if (seat !== st.drawer || st.phase !== 'draw' || !d) return false;
-    if (d.clear) st.ink = []; else if (Array.isArray(d.pts) && d.pts.length < 400) st.ink.push({ c: String(d.c).slice(0, 9), w: Math.min(40, +d.w || 4), pts: d.pts.map(p => [+p[0] || 0, +p[1] || 0]) });
+    if (d.clear) st.ink = [];
+    else if (d.undo) { const id = st.ink.at(-1)?.id; if (id == null) st.ink.pop(); else while (st.ink.length && st.ink.at(-1).id === id) st.ink.pop(); }
+    else if (Array.isArray(d.fill)) st.ink.push({ id: +d.id || 0, c: String(d.c).slice(0, 9), fill: [+d.fill[0] || 0, +d.fill[1] || 0] });
+    else if (Array.isArray(d.pts) && d.pts.length < 400) st.ink.push({ id: +d.id || 0, c: String(d.c).slice(0, 9), w: Math.min(40, +d.w || 4), pts: d.pts.map(p => [+p[0] || 0, +p[1] || 0]) });
     else return false;
     return true;
   },
@@ -129,8 +159,13 @@ export default {
       const g = cv.getContext('2d'); g.lineCap = 'round'; g.lineJoin = 'round';
       let cur = null, lastSend = 0;
       const pos = e => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))]; };
-      const flush = final => { if (!cur) return; S.send({ c: cur.c, w: cur.w, pts: cur.pts }); cur = final ? null : { ...cur, pts: [cur.pts[cur.pts.length - 1]] }; };
-      cv.addEventListener('pointerdown', e => { if (!S.canDraw) return; cv.setPointerCapture(e.pointerId); cur = { c: tool.c, w: tool.w, pts: [pos(e)] }; e.preventDefault(); });
+      const flush = final => { if (!cur) return; S.send({ id: cur.id, c: cur.c, w: cur.w, pts: cur.pts }); cur = final ? null : { ...cur, pts: [cur.pts[cur.pts.length - 1]] }; };
+      cv.addEventListener('pointerdown', e => {
+        if (!S.canDraw) return; e.preventDefault();
+        const id = Date.now() % 1e9 + Math.random();
+        if (tool.fill) { S.send({ id, c: tool.c, fill: pos(e) }); return; }
+        cv.setPointerCapture(e.pointerId); cur = { id, c: tool.c, w: tool.w, pts: [pos(e)] };
+      });
       cv.addEventListener('pointermove', e => {
         if (!cur || !S.canDraw) return;
         const p = pos(e); cur.pts.push(p); const k = cur.pts.length;
@@ -138,17 +173,19 @@ export default {
         if (Date.now() - lastSend > 60) { lastSend = Date.now(); flush(false); }
       });
       cv.addEventListener('pointerup', () => flush(true)); cv.addEventListener('pointercancel', () => flush(true));
-      S.paint = ink => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); ink.forEach(s => { g.strokeStyle = s.c; g.lineWidth = s.w * (W / 400); g.beginPath(); s.pts.forEach(([x, y], k) => k ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)); if (s.pts.length === 1) g.lineTo(s.pts[0][0] * W + 0.1, s.pts[0][1] * H); g.stroke(); }); };
+      S.paint = ink => { g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); ink.forEach(s => { if (s.fill) { flood(g, W, H, Math.floor(s.fill[0] * (W - 1)), Math.floor(s.fill[1] * (H - 1)), s.c); return; } g.strokeStyle = s.c; g.lineWidth = s.w * (W / 400); g.beginPath(); s.pts.forEach(([x, y], k) => k ? g.lineTo(x * W, y * H) : g.moveTo(x * W, y * H)); if (s.pts.length === 1) g.lineTo(s.pts[0][0] * W + 0.1, s.pts[0][1] * H); g.stroke(); }); };
     }
     S.send = d => ctx.ink(d);
     S.ink = st.ink.slice(); S.paint(S.ink);
-    ctx.onInk(d => { if (d.clear) S.ink = []; else S.ink.push(d); S.paint(S.ink); });
+    ctx.onInk(d => { if (d.clear) S.ink = []; else if (d.undo) { const id = S.ink.at(-1)?.id; if (id == null) S.ink.pop(); else while (S.ink.length && S.ink.at(-1).id === id) S.ink.pop(); } else S.ink.push(d); S.paint(S.ink); });
     S.cv.classList.toggle('live', S.canDraw);
     el.append(S.cv);
     if (S.canDraw) {
       const pal = ['#111111', '#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#8b5a2b', '#9ca3af', '#ffffff'];
       el.append(h('div', { class: 'sk-tools' }, pal.map(c => h('button', { class: 'sw' + (tool.c === c ? ' on' : ''), style: { background: c }, onclick: () => { tool.c = c; ctx.rerender(); } })),
-        [3, 8, 18].map(w => h('button', { class: 'sz' + (tool.w === w ? ' on' : ''), onclick: () => { tool.w = w; ctx.rerender(); } }, h('i', { style: { width: w + 'px', height: w + 'px' } }))),
+        [3, 8, 18].map(w => h('button', { class: 'sz' + (!tool.fill && tool.w === w ? ' on' : ''), onclick: () => { tool.w = w; tool.fill = false; ctx.rerender(); } }, h('i', { style: { width: w + 'px', height: w + 'px' } }))),
+        btn('Fill', () => { tool.fill = !tool.fill; ctx.rerender(); }, 'small' + (tool.fill ? ' on' : '')),
+        btn('Undo', () => ctx.ink({ undo: true }), 'small'),
         btn('Clear', () => ctx.ink({ clear: true }), 'small')));
       const row = h('div', { class: 'row center' });
       if (ctx.local) { row.append(h('span', { class: 'muted small' }, 'Who guessed it?')); st.p.forEach((p, i) => { if (i !== me && !st.correct.includes(i)) row.append(btn(`${p.name} got it`, () => ctx.send({ type: 'award', seat: i }), 'small primary')); }); }

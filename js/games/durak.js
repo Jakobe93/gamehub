@@ -33,6 +33,11 @@ function beginBout(st, attacker) {
 function attackersFrom(st) { const q = [st.attacker]; for (let s = nextIn(st, st.attacker); s !== st.attacker; s = nextIn(st, s)) if (s !== st.defender) q.push(s); return q; }
 const ranksOnTable = st => new Set(st.table.flatMap(p => p.d ? [p.a.r, p.d.r] : [p.a.r]));
 export function canAttackWith(st, c) { return !st.table.length || ranksOnTable(st).has(c.r); }
+export function canTransfer(st, c) {
+  if (!st.transfer || st.phase !== 'defend' || !st.table.length || st.table.some(p => p.d) || st.table.some(p => p.a.r !== c.r)) return false;
+  const nd = nextIn(st, st.defender);
+  return nd !== st.attacker && nd !== st.defender && st.hands[nd].length >= st.table.length + 1;
+}
 const roomLeft = st => st.table.length < st.limit && st.table.filter(p => !p.d).length < st.hands[st.defender].length;
 
 function endBout(st, took) {
@@ -47,11 +52,12 @@ function endBout(st, took) {
 }
 
 export default {
-  meta: { id: 'durak', name: 'Durak', icon: '🎴', min: 2, max: 6, hidden: true, blurb: 'Russian classic. Don\'t be the last one holding cards.',
-    rules: 'Uses a 36-card deck (6 to Ace). The bottom card sets <b>trump</b>. Everyone holds 6 cards and refills after each bout while the deck lasts.<br><br><b>Attack:</b> play any card at the next player. The defender must <b>beat</b> it with a higher card of the same suit, or any trump (unless it\'s also trump). Attackers can then <b>throw in</b> more cards matching any rank already on the table, up to 6.<br><br>If the defender beats everything, the cards are discarded and the defender attacks next. If they can\'t (or won\'t), they <b>take</b> the whole pile and lose their turn to attack.<br><br>Once the deck is empty, players who run out of cards are safe. The last one left holding cards is the <b>durak</b>: the fool.' },
-  setup(p) {
+  meta: { id: 'durak', name: 'Durak', min: 2, max: 6, hidden: true, blurb: 'Russian classic. Don\'t be the last one holding cards.',
+    rules: 'Uses a 36-card deck (6 to Ace). The bottom card sets <b>trump</b>. Everyone holds 6 cards and refills after each bout while the deck lasts.<br><br><b>Attack:</b> play any card at the next player. The defender must <b>beat</b> it with a higher card of the same suit, or any trump (unless it\'s also trump). Attackers can then <b>throw in</b> more cards matching any rank already on the table, up to 6.<br><br>If the defender beats everything, the cards are discarded and the defender attacks next. If they can\'t (or won\'t), they <b>take</b> the whole pile and lose their turn to attack.<br><br>Once the deck is empty, players who run out of cards are safe. The last one left holding cards is the <b>durak</b>: the fool.<br><br><b>Transfer</b> (option, 3+ players): before beating anything, the defender can add a card of the same rank to pass the whole attack on to the next player.',
+    options: [{ key: 'transfer', label: 'Transfer (perevodnoy)', def: false, choices: [['Off', false], ['On', true]] }] },
+  setup(p, opts = {}) {
     const d = deck(range(6, 14));
-    const st = { p, stock: d, trump: d[0].s, trumpCard: d[0], hands: p.map(() => []), out: p.map(() => false), finish: [], log: [], done: null, fools: p.map(() => 0) };
+    const st = { p, transfer: !!opts?.transfer, stock: d, trump: d[0].s, trumpCard: d[0], hands: p.map(() => []), out: p.map(() => false), finish: [], log: [], done: null, fools: p.map(() => 0) };
     p.forEach((_, i) => { st.hands[i] = d.splice(d.length - 6, 6); });
     st.stock = d; // trump card stays at index 0, drawn last
     st.hands.forEach(sortT(st.trump));
@@ -86,6 +92,18 @@ export default {
     }
     // defend
     if (a.type === 'take') { endBout(st, true); return; }
+    if (a.type === 'transfer') {
+      const c = st.hands[seat].find(x => same(x, a.card));
+      if (!c) fail('You don\'t have that card');
+      if (!canTransfer(st, c)) fail('Transfer with a card of the same rank, before beating anything');
+      removeCard(st.hands[seat], c);
+      st.table.push({ a: c, d: null, by: seat });
+      const nd = nextIn(st, seat);
+      say(st, `${st.p[seat].name} transfers to ${st.p[nd].name}`);
+      st.attacker = seat; st.defender = nd; st.limit = Math.min(6, st.hands[nd].length + st.table.length);
+      st.turn = nd; st.phase = 'defend';
+      return;
+    }
     if (a.type !== 'beat') fail('Beat a card or take');
     const pair = st.table[a.i];
     if (!pair || pair.d) fail('Pick an unbeaten card');
@@ -103,6 +121,8 @@ export default {
     const hand = st.hands[seat], T = st.trump;
     const cost = c => c.r + (c.s === T ? 20 : 0);
     if (st.phase === 'defend') {
+      const tr = hand.filter(c => canTransfer(st, c) && c.s !== T).sort((x, y) => cost(x) - cost(y))[0];
+      if (tr) return { type: 'transfer', card: tr };
       const i = st.table.findIndex(p => !p.d);
       const opts = hand.filter(c => beats(c, st.table[i].a, T)).sort((x, y) => cost(x) - cost(y));
       if (!opts.length) return { type: 'take' };
@@ -143,6 +163,7 @@ export default {
     if (myTurn) {
       const row = h('div', { class: 'row center' });
       if (st.phase === 'defend') row.append(btn('Take the cards', () => ctx.send({ type: 'take' }), 'danger'));
+      if (st.phase === 'defend') hand.filter(c => canTransfer({ ...st, hands: st.hands.map((x, i) => i === me ? hand : Array(typeof x === 'number' ? x : x.length)) }, c)).forEach(c => row.append(btn(`Transfer with ${c.r > 10 ? 'JQKA'[c.r - 11] : c.r}${suitSym(c.s)}`, () => ctx.send({ type: 'transfer', card: c }), 'warn')));
       else if (st.table.length) row.append(btn('Pass (Bito)', () => ctx.send({ type: 'pass' })));
       el.append(row);
     }

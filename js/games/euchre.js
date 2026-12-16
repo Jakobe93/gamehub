@@ -47,9 +47,10 @@ function startPlay(st) {
 }
 
 export default {
-  meta: { id: 'euchre', name: 'Euchre', icon: '🃏', min: 4, max: 4, hidden: true, blurb: 'Call trump, partner up, take 3 of 5 tricks.',
-    rules: 'Teams: you and the player across. A card is turned up. Going around, anyone can <b>order it up</b> to make that suit trump (the dealer picks it up and discards). If everyone passes, name any other suit, and the dealer must pick one if it comes back around. The Jack of trump (<b>right bower</b>) is highest, then the other Jack of the same color (<b>left bower</b>). The team that called trump needs 3 tricks: 1 point, all 5 is 2 (4 if alone). Fall short and you\'re <b>euchred</b>, giving the other team 2. First to 10.' },
-  setup(p) { const st = { p, scores: [0, 0], dealer: 0, log: [], done: null }; deal(st); return st; },
+  meta: { id: 'euchre', name: 'Euchre', min: 4, max: 4, hidden: true, blurb: 'Call trump, partner up, take 3 of 5 tricks.',
+    rules: 'Teams: you and the player across. A card is turned up. Going around, anyone can <b>order it up</b> to make that suit trump (the dealer picks it up and discards). If everyone passes, name any other suit, and the dealer must pick one if it comes back around. The Jack of trump (<b>right bower</b>) is highest, then the other Jack of the same color (<b>left bower</b>). The team that called trump needs 3 tricks: 1 point, all 5 is 2 (4 if alone). Fall short and you\'re <b>euchred</b>, giving the other team 2. First to 10.<br><br><b>Stick the dealer</b> (option, on by default): turn it off and a hand where everyone passes twice is thrown in and redealt.',
+    options: [{ key: 'stick', label: 'Stick the dealer', def: true, choices: [['On', true], ['Off', false]] }] },
+  setup(p, o = {}) { const st = { p, stick: o.stick !== false, scores: [0, 0], dealer: 0, log: [], done: null }; deal(st); return st; },
   view(st, seat) { const v = { ...st }; v.hands = st.hands.map((hd, i) => i === seat ? hd : hd.length); return v; },
   turn: st => st.done ? [] : st.phase === 'scored' ? humanSeats(st) : [st.turn],
   act(st, seat, a) {
@@ -71,7 +72,9 @@ export default {
       st.phase = 'discard'; st.turn = st.dealer; return;
     }
     if (st.phase === 'call2') {
-      if (a.type === 'pass') { if (seat === st.dealer) fail('Stick the dealer: you have to pick a suit'); say(st, `${st.p[seat].name} passes`); st.turn = (seat + 1) % 4; return; }
+      if (a.type === 'pass') {
+        if (seat === st.dealer && st.stick !== false) fail('Stick the dealer: you have to pick a suit');
+        if (seat === st.dealer) { say(st, 'Everyone passed. Throw it in and redeal.'); st.dealer = (st.dealer + 1) % 4; deal(st); return; } say(st, `${st.p[seat].name} passes`); st.turn = (seat + 1) % 4; return; }
       if (a.type !== 'name' || !'SHDC'.includes(a.suit) || a.suit === st.up.s) fail('Name a different suit');
       st.trump = a.suit; st.maker = seat; st.alone = !!a.alone; if (st.alone) st.out = (seat + 2) % 4;
       say(st, `${st.p[seat].name} calls ${suitSym(st.trump)}${st.alone ? ' and goes ALONE' : ''}`);
@@ -110,7 +113,7 @@ export default {
     if (st.phase === 'call2') {
       let best = null, bs = -1;
       for (const t of 'SHDC') if (t !== st.up.s) { const s = strength(hand, t); if (s > bs) { bs = s; best = t; } }
-      if (bs >= 5 || seat === st.dealer) return { type: 'name', suit: best, alone: bs >= 9 };
+      if (bs >= 5 || (seat === st.dealer && st.stick !== false)) return { type: 'name', suit: best, alone: bs >= 9 };
       return { type: 'pass' };
     }
     if (st.phase === 'discard') {
@@ -157,7 +160,7 @@ export default {
     if (myTurn && st.phase === 'call2') {
       const alone = ctx.store.alone;
       el.append(h('div', { class: 'row center' }, 'SHDC'.split('').filter(s => s !== st.up.s).map(s => btn(suitSym(s), () => ctx.send({ type: 'name', suit: s, alone }), 'big')),
-        me !== st.dealer ? btn('Pass', () => ctx.send({ type: 'pass' }), 'ghost') : null));
+        me !== st.dealer || st.stick === false ? btn(me === st.dealer ? 'Pass (redeal)' : 'Pass', () => ctx.send({ type: 'pass' }), 'ghost') : null));
       el.append(h('label', { class: 'center small', style: { display: 'block' } }, h('input', { type: 'checkbox', checked: alone, onchange: e => { ctx.store.alone = e.target.checked; } }), ' Go alone'));
     }
     const legal = myTurn && st.phase === 'play' ? legalPlays(st, me) : myTurn && st.phase === 'discard' ? hand : [];

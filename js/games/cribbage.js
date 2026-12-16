@@ -77,32 +77,75 @@ function nextPeg(st) {
 function startShow(st) {
   const n = st.p.length, order = range(1, n).map(k => (st.dealer + k) % n);
   st.show = [];
-  for (const s of order) {
-    const r = handScore(st.hands[s], st.starter);
-    st.show.push({ seat: s, label: s === st.dealer ? 'Hand (dealer)' : 'Hand', cards: st.hands[s], ...r });
-    add(st, s, r.total, 'hand');
+  for (const s of order) st.show.push({ seat: s, label: s === st.dealer ? 'Hand (dealer)' : 'Hand', cards: st.hands[s], ...handScore(st.hands[s], st.starter) });
+  st.show.push({ seat: st.dealer, label: 'Crib', cards: st.crib, crib: true, ...handScore(st.crib, st.starter, true) });
+  st.phase = 'show'; st.showAt = 0;
+  runShow(st);
+}
+// Count the show in order. With muggins on, a human counts their own hand; points they miss go to the next opponent.
+function runShow(st) {
+  while (st.showAt < st.show.length && !st.done) {
+    const it = st.show[st.showAt];
+    if (st.muggins && !st.p[it.seat].bot && it.claim == null) return;
+    add(st, it.seat, it.claim != null ? Math.min(it.claim, it.total) : it.total, it.crib ? 'crib' : 'hand');
+    if (it.claim != null && it.claim < it.total) {
+      const n = st.p.length; let opp = (it.seat + 1) % n; if (n === 4) opp = (it.seat + 1) % 4;
+      it.mug = { by: opp, pts: it.total - it.claim };
+      add(st, opp, it.total - it.claim, `Muggins! (${st.p[it.seat].name} missed ${it.total - it.claim})`);
+    }
+    st.showAt++;
   }
-  const cr = handScore(st.crib, st.starter, true);
-  st.show.push({ seat: st.dealer, label: 'Crib', cards: st.crib, ...cr });
-  add(st, st.dealer, cr.total, 'crib');
-  st.phase = 'show';
+  st.showAt = st.show.length;
 }
 function combos(arr, k) { if (k === 0) return [[]]; if (arr.length < k) return []; const [x, ...rest] = arr; return [...combos(rest, k - 1).map(c => [x, ...c]), ...combos(rest, k)]; }
 
+// A real 121-hole board: each lane runs out along one row and back along the next, in groups of five
+const HX = j => 46 + j * 8.6 + Math.floor(j / 5) * 6.5;
+function holeXY(lane, hole, n) {
+  const y0 = 22 + lane * 40;
+  if (hole <= 0) return [18, y0 + 6];
+  if (hole >= 121) return [618, 14 + n * 20];
+  const k = hole - 1;
+  return k < 60 ? [HX(k), y0] : [HX(119 - k), y0 + 13];
+}
+function boardEl(lanes, st, me) {
+  const n = lanes.length, H = 26 + n * 40;
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 640 ${H}`); svg.setAttribute('class', 'cboard');
+  const add = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) if (at[k] != null) e.setAttribute(k, at[k]); svg.append(e); return e; };
+  add('rect', { x: 2, y: 2, width: 636, height: H - 4, rx: 14, class: 'wood' });
+  add('circle', { cx: 618, cy: 14 + n * 20, r: 7, class: 'hole fin' });
+  lanes.forEach((seats, l) => {
+    const col = COLORS[seats[0]], y0 = 22 + l * 40;
+    add('rect', { x: 38, y: y0 - 8, width: 562, height: 29, rx: 6, fill: col, opacity: 0.16 });
+    for (let k = 0; k < 120; k++) { const [x, y] = holeXY(l, k + 1, n); add('circle', { cx: x, cy: y, r: 2.2, class: 'hole' }); }
+    for (const v of [st.prev[l], st.score[l]]) {
+      const [x, y] = holeXY(l, v, n);
+      add('circle', { cx: x, cy: y, r: 5, fill: col, class: 'cpeg' + (v === st.prev[l] && v !== st.score[l] ? ' back' : ''), 'data-k': v === st.score[l] ? `peg-${l}` : `pegb-${l}` });
+    }
+  });
+  for (const m of [30, 60, 90]) { const [x] = holeXY(0, m <= 60 ? m : 121 - m, n); add('text', { x: x - 3, y: H - 6, class: 'mark' }).textContent = m; }
+  const names = h('div', { class: 'cnames' }, lanes.map((seats, k) => h('span', null, h('i', { style: { background: COLORS[seats[0]] } }), seats.map(s => s === me ? 'You' : st.p[s].name).join(' & '), h('b', { 'data-k': `cs-${k}`, 'data-num': st.score[k] }, String(st.score[k])))));
+  return h('div', { class: 'crib-board' }, svg, names);
+}
+
 export default {
-  meta: { id: 'cribbage', name: 'Cribbage', icon: '📌', min: 2, max: 4, hidden: true, blurb: 'Fifteen-two, fifteen-four… race to 121.',
-    rules: 'Each player discards to the dealer\'s <b>crib</b> (2 cards with 2 players, 1 with 3–4). A starter card is cut; a Jack gives the dealer 2 (his heels).<br><br><b>Pegging:</b> take turns playing cards, keeping the running count to 31 or less. Score for hitting 15 or 31 (2), pairs (2, 6, 12), runs and the last card (1). If you can\'t play, it\'s a <b>Go</b> and play continues automatically.<br><br><b>The show:</b> hands are counted with the starter for fifteens, pairs, runs, flush and nobs (the Jack of the starter suit), then the dealer counts the crib. First to 121 wins. With 4 players, partners across the table share a score.' },
-  setup(p) { const st = { p, score: p.length === 4 ? [0, 0] : p.map(() => 0), prev: p.length === 4 ? [0, 0] : p.map(() => 0), dealer: 0, log: [], done: null }; deal(st); return st; },
+  meta: { id: 'cribbage', name: 'Cribbage', min: 2, max: 4, hidden: true, blurb: 'Fifteen-two, fifteen-four… race to 121.',
+    options: [{ key: 'muggins', label: 'Count your own hand (muggins)', def: false, choices: [['Off', false], ['On', true]] }],
+    rules: 'Each player discards to the dealer\'s <b>crib</b> (2 cards with 2 players, 1 with 3–4). A starter card is cut; a Jack gives the dealer 2 (his heels).<br><br><b>Pegging:</b> take turns playing cards, keeping the running count to 31 or less. Score for hitting 15 or 31 (2), pairs (2, 6, 12), runs and the last card (1). If you can\'t play, it\'s a <b>Go</b> and play continues automatically.<br><br><b>The show:</b> hands are counted with the starter for fifteens, pairs, runs, flush and nobs (the Jack of the starter suit), then the dealer counts the crib. First to 121 wins. With 4 players, partners across the table share a score.<br><br><b>Muggins</b> (option): count your own hand and crib. Miss points and your opponent takes them.' },
+  setup(p, o = {}) { const st = { p, muggins: !!o.muggins, score: p.length === 4 ? [0, 0] : p.map(() => 0), prev: p.length === 4 ? [0, 0] : p.map(() => 0), dealer: 0, log: [], done: null }; deal(st); return st; },
   view(st, seat) {
     const v = { ...st };
     v.hands = st.phase === 'show' ? st.hands : st.hands.map((hd, i) => i === seat ? hd : hd.length);
     if (st.play) v.play = st.play.map((hd, i) => i === seat ? hd : hd.length);
     v.crib = st.phase === 'show' ? st.crib : st.crib.length;
     v.stock = st.stock.length;
+    if (st.phase === 'show') v.show = st.show.map((it, k) => k < st.showAt ? it : { ...it, total: null, parts: null });
     return v;
   },
   turn(st) {
     if (st.done) return [];
+    if (st.phase === 'show' && st.showAt < st.show.length) return [st.show[st.showAt].seat];
     if (st.phase === 'discard') return st.p.map((_, i) => i).filter(i => !st.discarded[i]);
     if (st.phase === 'show') return humanSeats(st);
     return [st.turn];
@@ -126,7 +169,14 @@ export default {
       }
       return;
     }
-    if (st.phase === 'show') { if (a.type !== 'next') fail('Waiting'); st.dealer = (st.dealer + 1) % st.p.length; deal(st); return; }
+    if (st.phase === 'show' && a.type === 'claim') {
+      const it = st.show[st.showAt];
+      if (!it || it.seat !== seat || it.claim != null) fail('Not your count');
+      const n = Math.max(0, Math.min(29, a.n | 0));
+      it.claim = n; if (n > it.total) say(st, `${st.p[seat].name} claims ${n} but it's ${it.total}`);
+      runShow(st); return;
+    }
+    if (st.phase === 'show') { if (a.type !== 'next') fail('Waiting'); if (st.showAt < st.show.length) fail('Still counting'); st.dealer = (st.dealer + 1) % st.p.length; deal(st); return; }
     if (seat !== st.turn) fail('Not your turn');
     const c = st.play[seat].find(x => same(x, a.card));
     if (!c) fail('You don\'t have that card');
@@ -140,7 +190,7 @@ export default {
     nextPeg(st);
   },
   bot(st, seat) {
-    if (st.phase === 'show') return { type: 'next' };
+    if (st.phase === 'show') return st.showAt < st.show.length ? { type: 'claim', n: st.show[st.showAt].total } : { type: 'next' };
     if (st.phase === 'discard') {
       const need = st.p.length === 2 ? 2 : 1, hand = st.hands[seat];
       const mine = st.dealer === seat || (st.p.length === 4 && st.dealer % 2 === seat % 2);
@@ -170,9 +220,7 @@ export default {
     const me = ctx.seat, n = st.p.length;
     // score pegs
     const lanes = n === 4 ? [[0, 2], [1, 3]] : st.p.map((_, i) => [i]);
-    el.append(h('div', { class: 'crib-board' }, lanes.map((seats, k) => h('div', { class: 'lane' },
-      h('div', { class: 'lane-name' }, seats.map(s => s === me ? 'You' : st.p[s].name).join(' & '), h('b', { 'data-k': `cs-${k}`, 'data-num': st.score[k], 'data-fmt': 'plain' }, ` ${st.score[k]}`)),
-      h('div', { class: 'track' }, h('div', { class: 'peg back', style: { left: `${(st.prev[k] / WIN) * 100}%`, background: COLORS[seats[0]] } }), h('div', { class: 'peg', style: { left: `${(st.score[k] / WIN) * 100}%`, background: COLORS[seats[0]] }, 'data-k': `peg-${k}` }))))));
+    el.append(boardEl(lanes, st, me));
     const myTurn = !st.done && st.turn === me && st.phase === 'peg';
     let status;
     if (st.done) status = `${st.done.w.map(i => st.p[i].name).join(' & ')} win${st.done.w.length > 1 ? '' : 's'}!`;
@@ -190,11 +238,21 @@ export default {
     }
     if (st.phase === 'show') {
       el.append(h('div', { class: 'row center' }, cardEl(st.starter), h('span', { class: 'muted' }, ' starter')));
-      st.show.forEach(sh => el.append(h('div', { class: 'show-row' },
-        h('div', null, h('b', null, (sh.seat === me ? 'You' : st.p[sh.seat].name) + ' · ' + sh.label), h('span', { class: 'good' }, ` +${sh.total}`)),
-        h('div', { class: 'hand mini' }, sh.cards.map(c => cardEl(c, { small: true, k: `show-${sh.seat}-${sh.label}-${c.r}${c.s}` }))),
-        h('div', { class: 'small muted' }, sh.parts.length ? sh.parts.map(p => `${p[0]} ${p[1]}`).join(' · ') : 'Nineteen (nothing!)'))));
-      if (!st.done) el.append(h('div', { class: 'row center' }, btn('Next deal', () => ctx.send({ type: 'next' }), 'primary')));
+      st.show.forEach((sh, k) => {
+        if (k > st.showAt) return;
+        const who = sh.seat === me ? 'You' : st.p[sh.seat].name;
+        if (k === st.showAt) {
+          el.append(h('div', { class: 'show-row' }, h('div', null, h('b', null, `${who} · ${sh.label}`), h('span', { class: 'muted' }, sh.seat === me ? ' · count it yourself' : ' · counting…')),
+            h('div', { class: 'hand mini' }, sh.cards.map(c => cardEl(c, { small: true }))),
+            sh.seat === me ? h('div', { class: 'claim' }, range(0, 29).filter(x => x !== 19 && x !== 25 && x !== 26 && x !== 27).map(x => btn(String(x), () => ctx.send({ type: 'claim', n: x }), 'small'))) : null));
+          return;
+        }
+        el.append(h('div', { class: 'show-row' },
+          h('div', null, h('b', null, `${who} · ${sh.label}`), h('span', { class: 'good' }, ` +${sh.claim != null ? Math.min(sh.claim, sh.total) : sh.total}`), sh.mug ? h('span', { class: 'bad' }, ` · Muggins: ${st.p[sh.mug.by].name} +${sh.mug.pts}`) : null),
+          h('div', { class: 'hand mini' }, sh.cards.map(c => cardEl(c, { small: true, k: `show-${sh.seat}-${sh.label}-${c.r}${c.s}` }))),
+          h('div', { class: 'small muted' }, sh.parts.length ? sh.parts.map(p => `${p[0]} ${p[1]}`).join(' · ') : 'Nineteen (nothing!)')));
+      });
+      if (!st.done && st.showAt >= st.show.length) el.append(h('div', { class: 'row center' }, btn('Next deal', () => ctx.send({ type: 'next' }), 'primary')));
     } else {
       const sel = ctx.store.sel ||= [];
       if (st.phase === 'discard' && !st.discarded[me] && Array.isArray(st.hands[me])) {

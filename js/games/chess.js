@@ -160,7 +160,7 @@ function restore(st, sn) {
 const PIECE = p => asset(`assets/pieces/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.svg`);
 
 export default {
-  meta: { id: 'chess', name: 'Chess', icon: '♞', min: 2, max: 2, blurb: 'Full rules, clocks, and a bot from beginner to grandmaster.',
+  meta: { id: 'chess', name: 'Chess', min: 2, max: 2, blurb: 'Full rules, clocks, and a bot from beginner to grandmaster.',
     options: [
       { key: 'level', label: 'Bot strength', def: 'medium', choices: [['Easy', 'easy'], ['Medium', 'medium'], ['Hard', 'hard'], ['Max', 'max']] },
       { key: 'clock', label: 'Clock', def: 'none', choices: [['None', 'none'], ['3+2', '3+2'], ['5+0', '5+0'], ['10+5', '10+5']] },
