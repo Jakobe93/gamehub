@@ -1,3 +1,4 @@
+import { asset } from './assets.js';
 // Original icon set: one glyph per game, white on a category colour. viewBox 0 0 64 64.
 export const ICONS = {
   landlord: ['#0f766e', '<path d="M12 30 32 14l20 16v20H12z" fill="#fff"/><rect x="27" y="36" width="10" height="14" rx="1" fill="#0f766e"/><circle cx="46" cy="44" r="9" fill="#facc15" stroke="#0f766e" stroke-width="3"/><text x="46" y="48.5" font-size="12" font-weight="900" text-anchor="middle" fill="#0f766e" font-family="Arial">$</text>'],
@@ -30,6 +31,6 @@ export function iconEl(id, title) {
   const el = document.createElement('span');
   el.className = 'gi';
   if (title) el.title = title;
-  el.innerHTML = `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect width="64" height="64" fill="${bg}"/>${glyph === 'KNIGHT' ? '<image href="assets/pieces/wN.svg" x="8" y="8" width="48" height="48"/>' : glyph}</svg>`;
+  el.innerHTML = `<svg viewBox="0 0 64 64" width="100%" height="100%"><rect width="64" height="64" fill="${bg}"/>${glyph === 'KNIGHT' ? `<image href="${asset('assets/pieces/wN.svg')}" x="8" y="8" width="48" height="48"/>` : glyph}</svg>`;
   return el;
 }

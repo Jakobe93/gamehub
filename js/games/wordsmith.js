@@ -125,7 +125,7 @@ function findMoves(st, seat, limit = 400) {
 export default {
   meta: { id: 'wordsmith', name: 'Wordsmith', icon: '🔤', min: 2, max: 4, blurb: 'Crossword tile game with a 270,000-word dictionary.',
     rules: 'Build words crossword-style from your 7 tiles. Tap a tile in your rack, then tap a square to place it. Tap a placed tile to take it back. The first word must cover the ★ center. Every word your tiles form has to be valid.<br><br><b>DL/TL</b> double or triple a letter, and <b>DW/TW</b> double or triple the whole word. Using all 7 tiles in one turn is a <b>+50 bingo</b>. The two blank tiles can be any letter but are worth 0.<br><br>You can also exchange tiles or pass. The game ends when the bag is empty and someone plays out, or after 6 scoreless turns in a row. Leftover tiles count against you.',
-    async preload() { if (!WORDS) setWords(await (await fetch('words.txt')).text()); } },
+    async preload() { if (!WORDS) setWords(globalThis.__GN?.words || await (await fetch('words.txt')).text()); } },
   setup(p) {
     const st = { p, board: Array(225).fill(null), bag: bag(), racks: p.map(() => []), scores: p.map(() => 0), turn: 0, scoreless: 0, last: [], log: [], done: null };
     p.forEach((_, i) => refill(st, i));

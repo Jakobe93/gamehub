@@ -1,6 +1,7 @@
 import { h, btn, COLORS } from '../ui.js';
 import { fail, say, humanSeats, rnd } from '../engine.js';
 import * as SF from '../sf.js';
+import { asset } from '../assets.js';
 
 // Board: 64 chars, index r*8+c, r=0 is rank 8. Uppercase = white (seat 0), lowercase = black (seat 1).
 const START = 'rnbqkbnrpppppppp' + '.'.repeat(32) + 'PPPPPPPPRNBQKBNR';
@@ -155,7 +156,7 @@ function restore(st, sn) {
 }
 
 
-const PIECE = p => `assets/pieces/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.svg`;
+const PIECE = p => asset(`assets/pieces/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.svg`);
 
 export default {
   meta: { id: 'chess', name: 'Chess', icon: '♞', min: 2, max: 2, blurb: 'Full rules, clocks, and a bot from beginner to grandmaster.',

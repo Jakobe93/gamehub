@@ -6,7 +6,15 @@ function boot() {
   if (ready) return ready;
   ready = new Promise(resolve => {
     if (typeof Worker === 'undefined') return resolve(false);
-    try { worker = new Worker('vendor/stockfish/stockfish-19-lite-single.js'); } catch { return resolve(false); }
+    try {
+      const inline = globalThis.__GN?.stockfish; // single-file build: engine and its wasm travel inside the page
+      let url = 'vendor/stockfish/stockfish-19-lite-single.js';
+      if (inline) { // a page opened from a file can't hand the worker a URL, so the worker answers its own wasm fetch
+        const prelude = `const b=atob("${inline.wasm}"),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);self.fetch=async()=>new Response(u,{headers:{'Content-Type':'application/wasm'}});\n`;
+        url = URL.createObjectURL(new Blob([prelude, inline.js], { type: 'text/javascript' }));
+      }
+      worker = new Worker(url);
+    } catch { return resolve(false); }
     const t = setTimeout(() => resolve(false), 15000);
     worker.onmessage = e => { if (String(e.data).startsWith('uciok')) { clearTimeout(t); resolve(true); } };
     worker.onerror = () => { clearTimeout(t); resolve(false); };

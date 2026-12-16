@@ -202,7 +202,7 @@ function optionsEl(game, host) {
     h('div', { class: 'seg' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, label))))));
 }
 function shareCode() {
-  const text = `Join my Game Night room: ${S.code}\n${location.origin + location.pathname}?room=${S.code}`;
+  const text = location.protocol === 'file:' ? `Join my Game Night room: ${S.code}` : `Join my Game Night room: ${S.code}\n${location.origin + location.pathname}?room=${S.code}`;
   if (navigator.share) navigator.share({ title: 'Game Night', text }).catch(() => { });
   else navigator.clipboard?.writeText(text).then(() => toast('Copied invite'), () => toast(`Code: ${S.code}`));
 }
