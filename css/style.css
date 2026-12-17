@@ -803,3 +803,4 @@ select.inp { appearance: auto; }
   .sp-boost { bottom: 22px; right: 22px; }
   .sp-time { font-size: 16px; }
 }
+.build { margin-top: 10px; opacity: .6; letter-spacing: .08em; }

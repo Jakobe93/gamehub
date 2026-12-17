@@ -13,6 +13,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
+export const BUILD = '1.8.2'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 7; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -48,6 +49,7 @@ function home() {
     resumePanel(),
     h('div', { class: 'game-icons' }, GAME_LIST.map(g => iconEl(g.meta.id, g.meta.name))),
     installHint(),
+    h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
     h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
@@ -424,6 +426,13 @@ function showReact(seat, e) { toast(`${S.live?.players?.[seat]?.name || S.player
 
 // ---------- boot ----------
 window.addEventListener('beforeunload', e => { if (S.mode === 'host' && S.players.some(p => !p.bot && p.cid !== me.cid)) { e.preventDefault(); e.returnValue = ''; } });
+// self-check: if the server has a newer version than the code running here, drop every cached copy and reload once
+if (location.protocol.startsWith('http')) fetch('tools/version.json', { cache: 'no-store' }).then(r => r.json()).then(async ({ version }) => {
+  if (!version || version === BUILD || S.live) return;
+  try { if (sessionStorage.getItem('gn.updated') === version) return; sessionStorage.setItem('gn.updated', version); } catch { return; }
+  try { for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); } catch { }
+  location.reload();
+}).catch(() => { });
 if ('serviceWorker' in navigator && window.isSecureContext) {
   // when a new version takes over, reload once so every file comes from the same version
   const had = !!navigator.serviceWorker.controller;
