@@ -86,7 +86,6 @@ function settle(st) {
   }));
   (st.ins || []).forEach((amt, s) => { if (!amt) return; const won = dBJ ? amt * 2 : -amt; st.insRes = st.insRes || []; st.insRes[s] = won; if (dBJ) st.chips[s] += amt * 3; });
   st.p.forEach((p, s) => { const net = (st.hands[s] || []).reduce((a, hd) => a + hd.pay, 0) + (st.insRes?.[s] || 0); if (st.hands[s]?.length) say(st, `${p.name}: ${net > 0 ? '+' : ''}${fmt(net)}`); });
-  st.round++;
   if (st.p.every((p, i) => p.bot && st.chips[i] < MIN_BET)) st.done = { w: [] };
 }
 
@@ -121,7 +120,7 @@ export default {
       if (!st.insWait.some(Boolean)) peek(st);
       return;
     }
-    if (st.phase === 'settled') { if (a.type !== 'next') fail('Round over'); st.insRes = null; st.phase = 'bet'; st.bets = st.p.map(() => null); st.hands = st.p.map(() => []); st.dealer = []; return; }
+    if (st.phase === 'settled') { if (a.type !== 'next') fail('Round over'); st.insRes = null; st.phase = 'bet'; st.bets = st.p.map(() => null); st.hands = st.p.map(() => []); st.dealer = []; st.round++; return; }
     if (st.phase === 'bet') {
       if (st.bets[seat] != null) fail('Bet already placed');
       if (a.type === 'sit') st.bets[seat] = 0;
@@ -187,11 +186,14 @@ export default {
     const dealerShown = st.dealer.filter(Boolean);
     // dealing order: one card to each seat in turn, then the dealer, twice round
     const inPlay = st.p.map((_, i) => i).filter(i => (st.hands[i] || []).length), m = inPlay.length;
+    const fresh = st.phase === 'settled' && ctx.store.settled !== st.round; if (st.phase === 'settled') ctx.store.settled = st.round;
+    const draws = Math.max(0, st.dealer.length - 2), revealMs = fresh ? 450 + draws * 650 : 0;
+    const reveal = revealMs ? { animation: `appear .3s ease-out ${revealMs}ms backwards` } : null;
     const dealIdx = (i, hk, n) => hk === 0 && n < 2 ? n * (m + 1) + inPlay.indexOf(i) : null;
     const dt = dealerShown.length ? total(dealerShown) : null;
     const table = h('div', { class: 'table bj', 'data-anchor': 'shoe' },
-      h('div', { class: 'bj-dealer' }, h('span', { class: 'tag off' }, 'Dealer'), h('div', { class: 'bj-cards' }, st.dealer.map((c, k) => cardEl(c, { back: !c, k: `bjd-${st.round}-${k}`, from: 'shoe', to: '', v: c ? 'up' : 'down', flip: true, deal: k < 2 ? k * (m + 1) + m : k - 1 }))),
-        dt ? h('span', { class: 'bj-total' }, st.phase === 'play' ? `${dt.t}` : dt.t > 21 ? 'Bust' : `${dt.t}`) : h('span', { class: 'muted small' }, 'Place your bets')),
+      h('div', { class: 'bj-dealer' }, h('span', { class: 'tag off' }, 'Dealer'), h('div', { class: 'bj-cards' }, st.dealer.map((c, k) => cardEl(c, { back: !c, k: `bjd-${st.round}-${k}`, from: 'shoe', to: '', v: c ? 'up' : 'down', flip: true, deal: k < 2 ? k * (m + 1) + m : fresh ? (450 + (k - 2) * 650) / 240 + 0.01 : null }))),
+        dt ? h('span', { class: 'bj-total', style: reveal }, st.phase === 'play' ? `${dt.t}` : dt.t > 21 ? 'Bust' : `${dt.t}`) : h('span', { class: 'muted small' }, 'Place your bets')),
       h('div', { class: 'bj-seats' }, st.p.map((p, i) => {
         const hs = st.hands[i] || [];
         return h('div', { class: 'bj-seat' + (st.cur?.seat === i ? ' on' : '') },
@@ -202,7 +204,7 @@ export default {
             return h('div', { class: 'bj-hand' + (st.cur?.seat === i && st.cur.h === k ? ' cur' : '') },
               h('div', { class: 'bj-cards sm' }, hd.cards.map((c, n) => cardEl(c, { small: true, k: `bj-${st.round}-${i}-${k}-${n}`, from: 'shoe', to: '', deal: dealIdx(i, k, n) }))),
               h('div', { class: 'small' }, h('b', null, tt.t > 21 ? 'Bust' : isBJ(hd) ? 'BJ' : (tt.soft ? 'Soft ' : '') + tt.t), ` · ${fmt(hd.bet)}`),
-              hd.res ? h('span', { class: 'tag ' + (hd.pay > 0 ? 'ok' : hd.pay < 0 ? 'bad' : 'off') }, hd.res + (hd.pay ? ` ${hd.pay > 0 ? '+' : ''}${fmt(hd.pay)}` : '')) : null);
+              hd.res ? h('span', { style: reveal, class: 'tag ' + (hd.pay > 0 ? 'ok' : hd.pay < 0 ? 'bad' : 'off') }, hd.res + (hd.pay ? ` ${hd.pay > 0 ? '+' : ''}${fmt(hd.pay)}` : '')) : null);
           }));
       })));
     el.append(table);
@@ -234,10 +236,10 @@ export default {
         el.append(h('div', { class: 'muted center small' }, 'Hint: basic strategy never takes insurance'));
       } else el.append(h('div', { class: 'status' }, 'Waiting for insurance decisions'));
     }
-    if (st.phase === 'settled' && st.insRes?.[me] != null) el.append(h('div', { class: 'center small' }, `Insurance ${st.insRes[me] > 0 ? 'pays +' + fmt(st.insRes[me]) : 'lost ' + fmt(-st.insRes[me])}`));
-    if (st.phase === 'settled') el.append(h('div', { class: 'row center' }, btn('Next round', () => ctx.send({ type: 'next' }), 'primary'), st.chips[me] < MIN_BET ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
+    if (st.phase === 'settled' && st.insRes?.[me] != null) el.append(h('div', { class: 'center small', style: reveal }, `Insurance ${st.insRes[me] > 0 ? 'pays +' + fmt(st.insRes[me]) : 'lost ' + fmt(-st.insRes[me])}`));
+    if (st.phase === 'settled') el.append(h('div', { class: 'row center', style: reveal }, btn('Next round', () => ctx.send({ type: 'next' }), 'primary'), st.chips[me] < MIN_BET ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
     el.append(h('div', { class: 'muted center small' }, `${st.shoe} cards left in the shoe · minimum bet ${MIN_BET}`));
-    el.append(logEl(st.log));
+    const lg = logEl(st.log); if (reveal) Object.assign(lg.style, reveal); el.append(lg);
     if (!S.keys) { S.keys = true; window.addEventListener('keydown', e => { const k = { h: 'hit', s: 'stand', d: 'double', p: 'split' }[e.key.toLowerCase()]; if (k && S.send && document.querySelector('.g-blackjack') && e.target.tagName !== 'INPUT') S.send({ type: k }); }); }
     S.send = st.phase === 'play' && st.cur?.seat === me ? ctx.send : null;
   }

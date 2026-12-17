@@ -424,7 +424,13 @@ function showReact(seat, e) { toast(`${S.live?.players?.[seat]?.name || S.player
 
 // ---------- boot ----------
 window.addEventListener('beforeunload', e => { if (S.mode === 'host' && S.players.some(p => !p.bot && p.cid !== me.cid)) { e.preventDefault(); e.returnValue = ''; } });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  // when a new version takes over, reload once so every file comes from the same version
+  const had = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded && !S.live) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
+}
 const urlCode = new URLSearchParams(location.search).get('room');
 home();
 if (urlCode && me.name) startJoin(urlCode);
