@@ -24,7 +24,7 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.27.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.27.1'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 19; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -76,7 +76,7 @@ function home() {
     backPicker(),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Pinball tables, the home banner and app icon) made with ElevenLabs.'))));
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the home banner and app icon) made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 
