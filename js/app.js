@@ -13,8 +13,8 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const BUILD = '1.9.2'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 7; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.10.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 8; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
