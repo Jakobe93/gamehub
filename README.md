@@ -6,7 +6,7 @@ Open the link on any phone, tablet or computer. No install, no account. To play 
 
 **Install it like an app:** on iPhone, Share → *Add to Home Screen*; on Android, menu → *Install app*; on a computer, the install icon in the address bar.
 
-35 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
+36 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
 
 ## Bot difficulty
 
@@ -16,7 +16,7 @@ Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlik
 
 **Party and real-time:** Sus Station (find the traitor: tasks, kills, meetings and votes), Snake Pit (real-time snake arena: eat, grow, cut people off), Sketchy (draw and guess), Spy Words, Trivia.
 
-**Board:** Chinese Checkers (the 121-hole star for 2–6, chain jumps), Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Checkers, Ludo, Connect Four, Tic Tac Toe.
+**Board:** Chinese Checkers (the 121-hole star for 2–6, chain jumps), Mega Checkers (free-for-all for 2–4 on a giant cross board), Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Checkers, Ludo, Connect Four, Tic Tac Toe.
 
 **Cards:** Color Clash (match colours, shed your hand), Stack Up (build piles 1 to 12, race to empty your stock), Cribbage (six boards, including a Lake Superior depth map), Euchre, Hearts, Spades, Durak, Liar's Table.
 
