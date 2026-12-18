@@ -1,3 +1,4 @@
+import { leveled, mixHidden, die, freshDice, hideFuture } from '../botkit.js';
 import { h, btn, logEl, scoreStrip } from '../ui.js';
 import { fail, say, shuffle, humanSeats } from '../engine.js';
 
@@ -87,7 +88,7 @@ function playCard(st, seat, i, color) {
 }
 
 export default {
-  meta: { id: 'clash', name: 'Color Clash', min: 2, max: 6, hidden: true, botDelay: 900,
+  meta: { levels: true, id: 'clash', name: 'Color Clash', min: 2, max: 6, hidden: true, botDelay: 900,
     blurb: 'Match colour or symbol, shed your hand, and call your last card.',
     rules: 'Everyone starts with 7 cards. On your turn play a card that matches the top card\'s <b>colour</b> or its <b>number or symbol</b>, or any <b>Wild</b>. Can\'t (or won\'t)? Draw one. If it fits you may play it straight away.<br><br><b>Skip</b>: next player misses a turn. <b>Reverse</b>: play changes direction (with 2 players it acts as Skip). <b>Draw two</b>: next player draws 2 and misses their turn. <b>Wild</b>: pick the colour. <b>Wild draw four</b>: pick the colour, next player draws 4 and misses their turn.<br><br><b>Last card!</b> When you\'re down to one card, press <b>Last card</b>. If someone catches you first, you draw 2.<br><br>The first player out scores the cards left in everyone\'s hands: numbers at face value, action cards 20, wilds 50. First to the target wins.',
     options: [
@@ -132,7 +133,20 @@ export default {
     if (a.type === 'keep') { if (st.drawn == null) fail('Draw first'); say(st, `${st.p[seat].name} keeps it`); advance(st); return; }
     fail('Unknown move');
   },
-  bot(st, seat) {
+  bot(st, seat) { return leveled(this, st, seat, () => this.oldBot(st, seat), {
+      actions: () => {
+        if (st.phase === 'round' || st.done) return null;
+        const hand = st.hands[seat];
+        if (st.p.some((_, i) => i !== seat && st.hands[i].length === 1 && !st.called[i]) || (hand.length <= 2 && !st.called[seat])) return null;   // calling and catching: the old bot's habits
+        const count = c => hand.filter(x => x.c === c).length, color = [...COLS].sort((a, b) => count(b) - count(a))[0];
+        const opts = hand.filter(c => playable(st, c) && (st.drawn == null || c.id === st.drawn)).map(c => ({ type: 'play', id: c.id, color }));
+        opts.push(st.drawn != null ? { type: 'keep' } : { type: 'draw' });
+        return opts;
+      },
+      over: w => w.phase === 'round', redeal: (w, s) => mixHidden(w, s, ['stock']),
+      score: (w, s) => { const o = w.scores.filter((_, i) => i !== s); return w.scores[s] - Math.max(...o); }, rollouts: [10, 24],
+    }); },
+  oldBot(st, seat) {
     if (st.phase === 'round' || st.done) return { type: 'next' };
     // catch anyone who forgot to call
     const slow = st.p.findIndex((_, i) => i !== seat && st.hands[i].length === 1 && !st.called[i]);

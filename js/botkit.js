@@ -65,3 +65,26 @@ export function die(st) {
 }
 export const freshDice = w => { w.future = []; };
 export const hideFuture = st => { const { future, ...v } = st; return v; };
+
+// The five levels around a game's own bot (base = the old bot, now "Hard"):
+// Easy plays a random legal move, Normal is the old bot with a careless move about a third of the time,
+// Expert plays each move out many times guessing at what it can't see, Godlike plays them out knowing everything.
+export function leveled(game, st, seat, base, { actions, over = () => false, score, redeal, rollouts = [24, 32], maxSteps = 400 }) {
+  const lv = level(st, seat);
+  if (lv === 3) return base();
+  const acts = actions();
+  if (!acts || !acts.length) return base();
+  if (lv === 1) return pickRandom(acts);
+  if (lv === 2) return Math.random() < 0.3 ? pickRandom(acts) : base();
+  if (acts.length === 1) return acts[0];
+  // Godlike's playouts use a slightly careless opponent model, so it plans for more than one way the others might play
+  return mcPick(game, st, seat, acts, { rollouts: rollouts[lv === 4 ? 0 : 1], peek: lv === 5, redeal, over, score, maxSteps, rolloutLevel: lv === 5 ? 2 : 3 });
+}
+export function shuffled(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// deal the cards a seat can't see (other hands plus any listed piles) back out at random, same sizes as before
+export function mixHidden(w, seat, piles = []) {
+  const pool = shuffled(w.hands.flatMap((hd, i) => i === seat || !Array.isArray(hd) ? [] : hd).concat(...piles.map(k => w[k] || [])));
+  let k = 0;
+  w.hands = w.hands.map((hd, i) => i === seat || !Array.isArray(hd) ? hd : pool.slice(k, k += hd.length));
+  for (const p of piles) if (Array.isArray(w[p])) { const n = w[p].length; w[p] = pool.slice(k, k += n); }
+}

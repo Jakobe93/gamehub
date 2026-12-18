@@ -1,3 +1,4 @@
+import { leveled, level } from '../botkit.js';
 import { h, btn, logEl, COLORS } from '../ui.js';
 import { fail, say, shuffle, humanSeats } from '../engine.js';
 
@@ -44,7 +45,7 @@ function playTo(st, s, card, b) {
 }
 
 export default {
-  meta: { id: 'stackup', name: 'Stack Up', min: 2, max: 6, hidden: true, botDelay: 900,
+  meta: { levels: true, id: 'stackup', name: 'Stack Up', min: 2, max: 6, hidden: true, botDelay: 900,
     blurb: 'Build the shared piles 1 to 12 and race to empty your stock.',
     rules: 'Everyone has a face-down <b>stock</b> pile with its top card showing. First to play out their whole stock wins.<br><br>There are four shared <b>building piles</b> in the middle. Each starts with a 1 and goes up one at a time to 12, then it\'s cleared. <b>W</b> cards are wild and count as whatever number you need.<br><br>Start your turn by drawing up to 5 cards. Play onto the building piles from your hand, the top of your stock, or the top of your four <b>discard piles</b>, as much as you like. Empty your hand mid-turn and you draw 5 more. End your turn by putting one card from your hand on one of your discard piles. Only the top of each discard pile can be played, so stack them with care.',
     options: [{ key: 'stock', label: 'Stock pile', def: 20, choices: [['10 (quick)', 10], ['20', 20], ['30 (long)', 30]] }] },
@@ -92,7 +93,26 @@ export default {
     }
     fail('Unknown move');
   },
-  bot(st, seat) { return botMove(st, seat); },
+  // levels: Easy random, Normal careless a third of the time, Hard now and then, Expert the clean old bot,
+  // Godlike also looks at the next player's hand and never sets up anything they could play
+  bot(st, seat) {
+    const lv = level(st, seat);
+    if (lv === 5) return botMove(st, seat, true);
+    if (lv === 4) return botMove(st, seat);
+    return leveled(this, { ...st, p: st.p.map((p, i) => i === seat ? { ...p, level: Math.min(lv, 2) === 1 ? 1 : lv === 3 ? 3 : 2 } : p) }, seat, () => (lv === 3 && Math.random() < 0.12 ? null : botMove(st, seat)) || this.randomMove(st, seat), {
+      actions: () => this.allMoves(st, seat),
+    });
+  },
+  randomMove(st, seat) { const a = this.allMoves(st, seat); return a[Math.floor(Math.random() * a.length)]; },
+  allMoves(st, seat) {
+    const hand = st.hands[seat], disc = st.disc[seat], a = [];
+    const srcs = [['stock', 0, st.stock[seat][st.stock[seat].length - 1]], ...disc.map((p, i) => ['disc', i, p[p.length - 1]]), ...hand.map((c, i) => ['hand', i, c])];
+    for (const [src, i, c] of srcs) if (c) for (let b = 0; b < 4; b++) if (fitsOn(c, st.build[b])) a.push({ type: 'play', src, i, pile: b });
+    hand.forEach((c, i) => { for (let d = 0; d < 4; d++) a.push({ type: 'discard', i, pile: d }); });
+    if (!hand.length) a.push({ type: 'pass' });
+    return a;
+  },
+  oldBot(st, seat) { return botMove(st, seat); },
   render(el, st, ctx) { renderStack(el, st, ctx); },
 };
 
@@ -125,11 +145,12 @@ function chainToStock(st, seat) {
   }
   return best?.move || null;
 }
-function botMove(st, seat) {
+function botMove(st, seat, sees = false) {
   const m = chainToStock(st, seat); if (m) return m;
   const hand = st.hands[seat], disc = st.disc[seat];
   const nextStock = top(st.stock[(seat + 1) % st.p.length]);
-  const helpsNext = (b, c) => nextStock && nextStock.v !== W && (c.v === W ? need(st.build[b]) : c.v) === nextStock.v - 1;
+  const nx = (seat + 1) % st.p.length, theirs = sees ? [nextStock, ...st.hands[nx], ...st.disc[nx].map(top)].filter(c => c && c.v !== W) : [];
+  const helpsNext = (b, c) => { const v = c.v === W ? need(st.build[b]) : c.v; return (nextStock && nextStock.v !== W && v === nextStock.v - 1) || (sees && theirs.some(x => x.v === v + 1)); };
   // play number cards from discard tops, then hand, when it doesn't hand the next player their stock card
   for (const [src, list] of [['disc', disc.map(top)], ['hand', hand]]) {
     for (let i = 0; i < list.length; i++) { const c = list[i]; if (!c || c.v === W) continue;

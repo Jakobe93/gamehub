@@ -1,3 +1,4 @@
+import { leveled, mixHidden, die, freshDice, hideFuture } from '../botkit.js';
 import { h, cardEl, logEl, btn, suitSym, scoreStrip } from '../ui.js';
 import { fail, say } from '../engine.js';
 import { deck, range, removeCard, handRow, same } from '../cards.js';
@@ -52,7 +53,7 @@ function endBout(st, took) {
 }
 
 export default {
-  meta: { id: 'durak', name: 'Durak', min: 2, max: 6, hidden: true, blurb: 'Russian classic. Don\'t be the last one holding cards.',
+  meta: { levels: true, id: 'durak', name: 'Durak', min: 2, max: 6, hidden: true, blurb: 'Russian classic. Don\'t be the last one holding cards.',
     rules: 'Uses a 36-card deck (6 to Ace). The bottom card sets <b>trump</b>. Everyone holds 6 cards and refills after each bout while the deck lasts.<br><br><b>Attack:</b> play any card at the next player. The defender must <b>beat</b> it with a higher card of the same suit, or any trump (unless it\'s also trump). Attackers can then <b>throw in</b> more cards matching any rank already on the table, up to 6.<br><br>If the defender beats everything, the cards are discarded and the defender attacks next. If they can\'t (or won\'t), they <b>take</b> the whole pile and lose their turn to attack.<br><br>Once the deck is empty, players who run out of cards are safe. The last one left holding cards is the <b>durak</b>: the fool.<br><br><b>Transfer</b> (option, 3+ players): before beating anything, the defender can add a card of the same rank to pass the whole attack on to the next player.',
     options: [{ key: 'transfer', label: 'Transfer (perevodnoy)', def: false, choices: [['Off', false], ['On', true]] }] },
   setup(p, opts = {}) {
@@ -117,7 +118,22 @@ export default {
       st.phase = 'attack'; st.queue = attackersFrom(st); st.turn = st.queue[0];
     }
   },
-  bot(st, seat) {
+  bot(st, seat) { return leveled(this, st, seat, () => this.oldBot(st, seat), {
+      actions: () => {
+        const hand = st.hands[seat];
+        if (st.phase === 'defend') {
+          const i = st.table.findIndex(p => !p.d), a = [{ type: 'take' }];
+          for (const c of hand) { if (st.transfer && canTransfer(st, c)) a.push({ type: 'transfer', card: c }); if (i >= 0 && beats(c, st.table[i].a, st.trump)) a.push({ type: 'beat', i, card: c }); }
+          return a;
+        }
+        const a = roomLeft(st) ? hand.filter(c => canAttackWith(st, c)).map(card => ({ type: 'play', card })) : [];
+        if (st.table.length) a.push({ type: 'pass' });
+        return a;
+      },
+      redeal: (w, s) => { const t = w.stock.shift(); mixHidden(w, s, ['stock']); if (t) w.stock.unshift(t); },   // the trump at the bottom is face up
+      score: (w, s) => w.done ? (w.done.durak === s ? -1 - w.hands[s].length / 40 : w.done.durak == null ? 0 : 1 + w.hands[w.done.durak].length / 40) : -w.hands[s].length / 10, rollouts: [20, 40],   // win or lose, by how much
+    }); },
+  oldBot(st, seat) {
     const hand = st.hands[seat], T = st.trump;
     const cost = c => c.r + (c.s === T ? 20 : 0);
     if (st.phase === 'defend') {

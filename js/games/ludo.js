@@ -1,3 +1,4 @@
+import { leveled, mixHidden, die, freshDice, hideFuture } from '../botkit.js';
 import { h, dieEl, scoreStrip } from '../ui.js';
 import { fail, say, rnd } from '../engine.js';
 import { sfx } from '../sfx.js';
@@ -47,9 +48,10 @@ function moves(st, seat) {
 }
 
 export default {
-  meta: { id: 'ludo', name: 'Ludo', min: 2, max: 4, blurb: 'Race all four tokens home. Knock rivals back to their yard.',
+  meta: { levels: true, id: 'ludo', name: 'Ludo', min: 2, max: 4, blurb: 'Race all four tokens home. Knock rivals back to their yard.',
     rules: 'Roll a <b>6</b> to bring a token out. Move one token by the number rolled. Land on an opponent (not on a ★ safe square) to send it back to its yard. A 6, a capture or getting a token home earns another roll. You need an exact roll to get home. First to bring all four tokens home wins.<br><br><b>Three 6s</b> (option, on): roll three 6s in a row and your turn ends.',
     options: [{ key: 'three6', label: 'Three 6s ends your turn', def: true, choices: [['On', true], ['Off', false]] }] },
+  view: st => hideFuture(st),
   setup(p, o = {}) { return { p, three6: o.three6 !== false, sixes: 0, mv: 0, col: colorsFor(p.length), tok: p.map(() => [-1, -1, -1, -1]), turn: 0, die: 0, phase: 'roll', done: null, log: [], rollId: 0, last: null }; },
   turn: st => st.done ? [] : [st.turn],
   act(st, seat, a) {
@@ -58,7 +60,7 @@ export default {
     const next = () => { st.phase = 'roll'; st.sixes = 0; st.turn = (st.turn + 1) % st.p.length; };
     if (a.type === 'roll') {
       if (st.phase !== 'roll') fail('Move a token');
-      st.die = rnd(6) + 1; st.rollId++;
+      st.die = die(st); st.rollId++;
       st.sixes = st.die === 6 ? (st.sixes || 0) + 1 : 0;
       if (st.three6 && st.sixes >= 3) { say(st, `${st.p[seat].name} rolls a third 6 in a row: turn over`); next(); return; }
       if (!moves(st, seat).length) { say(st, `${st.p[seat].name} rolls ${st.die}: no moves.`); if (st.die !== 6) next(); }
@@ -89,7 +91,12 @@ export default {
     }
     fail('Unknown action');
   },
-  bot(st, seat) {
+  bot(st, seat) { return leveled(this, st, seat, () => this.oldBot(st, seat), {
+      actions: () => st.phase === 'roll' ? null : moves(st, seat).map(t => ({ type: 'move', t })),
+      redeal: freshDice, maxSteps: 40,
+      score: (w, s) => { const prog = t => t.reduce((a, q) => a + (q < 0 ? -8 : q), 0), mine = prog(w.tok[s]); return (w.done ? (w.done.w.includes(s) ? 500 : -500) : 0) + mine - Math.max(...w.tok.filter((_, i) => i !== s).map(prog)); }, rollouts: [24, 24],
+    }); },
+  oldBot(st, seat) {
     if (st.phase === 'roll') return { type: 'roll' };
     const ms = moves(st, seat), color = st.col[seat];
     let best = -1e9, pick = ms[0];
