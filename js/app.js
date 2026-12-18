@@ -1,4 +1,4 @@
-import { h, btn, toast, modal, COLORS } from './ui.js';
+import { h, btn, toast, modal, COLORS, BACKS, cardBack, setCardBack } from './ui.js';
 import { Session } from './engine.js';
 import { hostRoom, joinRoom } from './net.js';
 import { GAMES, GAME_LIST, CATEGORIES } from './games/index.js';
@@ -6,6 +6,7 @@ import { iconEl, uiIcon } from './icons.js';
 import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 import { sfx, buzz, isMuted, setMuted } from './sfx.js';
 import { RTSession } from './rt.js';
+import { asset } from './assets.js';
 
 // ---------- identity ----------
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('gn.' + k, JSON.stringify(v)); } catch { } } };
@@ -13,7 +14,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const BUILD = '1.12.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.13.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 10; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -33,6 +34,16 @@ const root = document.getElementById('app');
 const screen = (...kids) => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } root.classList.remove('wide', 'rtmode'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home ----------
+// Card back picker: tap one and every card game uses it from then on (saved on this device)
+function backPicker() {
+  const row = h('div', { class: 'back-pick' });
+  const draw = () => row.replaceChildren(...Object.entries(BACKS).map(([id, b]) =>
+    h('button', { class: 'back-opt' + (cardBack() === id ? ' on' : ''), title: b.name, onclick: () => { setCardBack(id); draw(); } },
+      h('img', { src: asset(b.src), alt: '', draggable: 'false' }), h('span', null, b.name))));
+  draw();
+  return h('div', { class: 'panel' }, h('h3', null, 'Card backs'), row);
+}
+
 function home() {
   stopAll();
   const name = h('input', { class: 'inp', placeholder: 'Your name', maxlength: 16, value: me.name });
@@ -48,9 +59,10 @@ function home() {
       btn('Play on this device', () => needName() && startLocal(), 'big')),
     resumePanel(),
     h('div', { class: 'game-icons' }, GAME_LIST.map(g => iconEl(g.meta.id, g.meta.name))),
+    backPicker(),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects, the Conquest map and the Sus Station art made with ElevenLabs.'))));
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects, the card backs, the Conquest map, the Sus Station art and the classic cribbage board wood made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 

@@ -2,6 +2,7 @@
 // 'rail' (out along one row and back along the next, as the game draws it now) and 'loop' (one continuous racetrack).
 import { COLORS } from '../ui.js';
 import { LAKE, TRACK } from './cribbage-lake.js';
+import { asset } from '../assets.js';
 
 // ---------- geometry ----------
 const HX = j => 46 + j * 8.35 + Math.floor(j / 5) * 5.4; // 12 groups of five end at x≈598, clear of the finish hole
@@ -68,6 +69,7 @@ function railMarks(n, color, font) {
 
 // ---------- skins ----------
 export const SKINS = {
+  classic: { name: 'Classic', layout: 'clip', blurb: 'The board everyone knows: a maple board with red, blue and green lanes that loop around and finish in the middle.' },
   walnut: { name: 'Walnut & Brass', layout: 'rail', blurb: 'The classic: dark oiled walnut, brass-lined holes, a brass finish hole and polished pegs.' },
   river: { name: 'Lake Superior', layout: 'shore', blurb: 'Pale ash with Lake Superior cut in layers of blue by depth, an engraved compass rose, and a track that follows the shoreline.' },
   felt: { name: 'High Roller', layout: 'rail', blurb: 'Casino table: green felt panel in a black lacquer frame with gold trim.' },
@@ -78,7 +80,7 @@ export const SKINS = {
 
 export function board(id, st) {
   const n = st.score.length;
-  return id === 'river' ? lakeBoard(id, st, n) : (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
+  return id === 'classic' ? classicBoard(id, st, n) : id === 'river' ? lakeBoard(id, st, n) : (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
 }
 
 function railBoard(id, st, n) {
@@ -269,4 +271,59 @@ function lakeBoard(id, st, n) {
   const [fx, fy] = T.fin;
   const top = `<circle cx="${fx}" cy="${fy}" r="${4 + n * 3.3}" fill="#132f78" stroke="${ink}" stroke-width="1.2"/><circle cx="${fx}" cy="${fy}" r="3" fill="#0b0603"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${top}${pegs(xy, st, glossPeg(id, 5))}</svg>`;
+}
+
+// ---------- the classic "paperclip" board: out along the bottom, round the right end, back along the top,
+// round the left end and in to the finish in the middle (lanes are offsets of one centre line, so holes line up)
+const CL = { x0: 64, xr: 522, xl: 118, xe: 492, yb: 232, yt: 72, r1: 80, r2: 40 };
+const clipSegs = (() => {
+  const { x0, xr, xl, xe, yb, yt, r1, r2 } = CL;
+  return [
+    { k: 'line', len: xr - x0, at: t => [x0 + t, yb], dir: [1, 0] },
+    { k: 'arc', len: Math.PI * r1, c: [xr, yb - r1], r: r1, a0: Math.PI / 2, sweep: -Math.PI },
+    { k: 'line', len: xr - xl, at: t => [xr - t, yt], dir: [-1, 0] },
+    { k: 'arc', len: Math.PI * r2, c: [xl, yt + r2], r: r2, a0: -Math.PI / 2, sweep: -Math.PI },
+    { k: 'line', len: xe - xl, at: t => [xl + t, yt + 2 * r2], dir: [1, 0] },
+  ];
+})();
+const clipP = clipSegs.reduce((a, g) => a + g.len, 0);
+function clip(s, d) {                               // point at distance s along the centre line, d to the right of travel (outside)
+  s = Math.max(0, Math.min(clipP - 0.001, s));
+  for (const g of clipSegs) {
+    if (s > g.len) { s -= g.len; continue; }
+    if (g.k === 'line') { const [x, y] = g.at(s); return [x - g.dir[1] * d, y + g.dir[0] * d]; }
+    const a = g.a0 + g.sweep * (s / g.len), rr = g.r + d;   // turning left: the outside is away from the centre
+    return [g.c[0] + Math.cos(a) * rr, g.c[1] + Math.sin(a) * rr];
+  }
+}
+const clipOff = (lane, n) => (n - 1 - lane - (n - 1) / 2) * 13;      // lane 0 on the outside
+function clipXY(lane, hole, n) {
+  const start = 40, sp = (clipP - start - 26) / (119 + 23 * 0.9), d = clipOff(lane, n);
+  if (hole <= 0) return clip(14, d);
+  if (hole >= 121) return clip(clipP, 0).map((v, k) => k === 0 ? v + 18 : v);
+  const k = hole - 1;
+  return clip(start + (k + Math.floor(k / 5) * 0.9) * sp, d);
+}
+function classicBoard(id, st, n) {
+  const W = 640, H = 300, P = clipP;
+  const path = (d, a = 0, b = P) => { let o = ''; for (let s = a; s <= b; s += 3) { const [x, y] = clip(s, d); o += (o ? 'L' : 'M') + f(x) + ' ' + f(y); } const [x, y] = clip(b, d); return o + 'L' + f(x) + ' ' + f(y); };
+  let defs = pegDefs(id) + holeSym(`${id}-h`, 2.3, '#1a0f06', '#6b4a2a', '#2b1a0c') +
+    `<clipPath id="${id}-clip"><rect x="3" y="3" width="${W - 6}" height="${H - 6}" rx="14"/></clipPath>
+    <filter id="${id}-drop" x="-.05" y="-.1" width="1.1" height="1.3"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-opacity=".55"/></filter>
+    <linearGradient id="${id}-bev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".05" stop-color="#fff" stop-opacity="0"/><stop offset=".94" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>`;
+  const shape = `<rect x="3" y="3" width="${W - 6}" height="${H - 6}" rx="14"`;
+  // the wood: a maple surface made with ElevenLabs
+  let bg = `${shape} fill="#d9b37a" filter="url(#${id}-drop)"/><image href="${asset('assets/cribbage/maple.jpg')}" x="3" y="3" width="${W - 6}" height="${H - 6}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id}-clip)"/>${shape} fill="url(#${id}-bev)"/>`;
+  // painted lanes, the players' colours like the red / blue / green of a real board
+  st.lanes.forEach((s, l) => { const d = clipOff(l, n); bg += `<path d="${path(d)}" fill="none" stroke="${COLORS[s]}" stroke-width="12.2" stroke-opacity=".88" stroke-linecap="butt"/>`; });
+  for (let l = 0; l <= n; l++) { const d = clipOff(0, n) + 6.5 - l * 13; bg += `<path d="${path(d)}" fill="none" stroke="#f6ead2" stroke-width="1.1" stroke-opacity=".9"/>`; }
+  // start block and printed numbers every ten holes, on the outside of the track
+  const outer = clipOff(0, n) + 14;
+  for (let k = 10; k <= 120; k += 10) { const [x, y] = clipXY(0, k, n), [x2, y2] = clip(clipP * 0, 0); const [ox, oy] = (() => { const sp = (clipP - 66) / (119 + 23 * .9), s0 = 40 + (k - 1 + Math.floor((k - 1) / 5) * .9) * sp; return clip(s0, outer); })(); bg += `<text x="${f(ox)}" y="${f(oy + 3)}" text-anchor="middle" font-family="Georgia, serif" font-size="8" font-weight="700" fill="#5a3a1c">${k}</text>`; }
+  bg += skunk(n, '#7f1d1d', 'Georgia, serif', clipXY, true) +
+    st.lanes.map((s, l) => { const [x, y] = clipXY(l, 0, n); return `<circle cx="${f(x)}" cy="${f(y)}" r="4.4" fill="#f6ead2" stroke="${COLORS[s]}" stroke-width="1.6"/>`; }).join('') +
+    `<text x="${f(clipXY(0, 0, n)[0] - 2)}" y="${f(CL.yb + 34)}" font-family="Georgia, serif" font-size="9" letter-spacing="2" fill="#5a3a1c">START</text>`;
+  const [fx, fy] = clipXY(0, 121, n);
+  const top = `<circle cx="${f(fx)}" cy="${f(fy)}" r="9" fill="#2b1a0c" stroke="#f6ead2" stroke-width="1.5"/><circle cx="${f(fx)}" cy="${f(fy)}" r="3.4" fill="#0b0603"/><text x="${f(fx)}" y="${f(fy - 14)}" text-anchor="middle" font-family="Georgia, serif" font-size="9" font-weight="700" fill="#5a3a1c">121</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(clipXY, n, `${id}-h`)}${top}${pegs(clipXY, st, glossPeg(id, 5.4))}</svg>`;
 }

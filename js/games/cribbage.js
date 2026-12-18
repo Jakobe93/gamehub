@@ -102,7 +102,7 @@ function combos(arr, k) { if (k === 0) return [[]]; if (arr.length < k) return [
 
 // The board: six skins from cribbage-boards.js, picked per device. The SVG is built from numbers and colours only
 // (player names are separate text nodes below it), then parsed as SVG.
-const BOARD_KEY = 'gn.cribBoard', DEFAULT_BOARD = 'maple';
+const BOARD_KEY = 'gn.cribBoard', DEFAULT_BOARD = 'classic';
 const pickedBoard = () => { try { const b = localStorage.getItem(BOARD_KEY); return SKINS[b] ? b : DEFAULT_BOARD; } catch { return DEFAULT_BOARD; } };
 function boardEl(lanes, st, me, ctx) {
   const skin = pickedBoard();

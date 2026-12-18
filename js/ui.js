@@ -25,11 +25,20 @@ const RED = { H: 1, D: 1 };
 export const suitSym = s => SUIT[s];
 export const rankLabel = r => ({ 1: 'A', 11: 'J', 12: 'Q', 13: 'K', 14: 'A' }[r] || String(r));
 
+// Card backs: three painted with ElevenLabs plus the original; each player picks theirs on the home screen.
+export const BACKS = {
+  gold: { name: 'Midnight Gold', src: 'assets/backs/gold.jpg' },
+  crimson: { name: 'Royal Crimson', src: 'assets/backs/crimson.jpg' },
+  neon: { name: 'Neon Night', src: 'assets/backs/neon.jpg' },
+  original: { name: 'Original', src: 'assets/cards/back.svg' },
+};
+export function cardBack() { try { const v = localStorage.getItem('gn.cardBack'); return BACKS[v] ? v : 'gold'; } catch { return 'gold'; } }
+export function setCardBack(v) { try { localStorage.setItem('gn.cardBack', v); } catch { } }
 // card: {r, s}; opts: {onclick, sel, dim, small, back, k, from, to}. k defaults to the card itself; pass k: null for none.
 const animAttrs = (o, k) => ({ 'data-k': k, 'data-from': o.from, 'data-to': o.to, 'data-v': o.v, 'data-flip': o.flip ? '' : null, 'data-deal': o.deal ?? null });
 export function cardEl(c, opts = {}) {
   const k = opts.k !== undefined ? opts.k : c ? 'c' + c.r + c.s : null;
-  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : ''), ...animAttrs(opts, opts.k ?? null) }, h('img', { src: asset('assets/cards/back.svg'), alt: '', draggable: 'false' }));
+  if (!c || opts.back) return h('div', { class: 'card back' + (opts.small ? ' small' : ''), ...animAttrs(opts, opts.k ?? null) }, h('img', { src: asset(BACKS[cardBack()].src), alt: '', draggable: 'false' }));
   const cls = ['card', RED[c.s] ? 'red' : 'black'];
   if (opts.sel) cls.push('sel');
   if (opts.dim) cls.push('dim');

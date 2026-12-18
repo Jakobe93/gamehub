@@ -939,3 +939,9 @@ select.inp { appearance: auto; }
 }
 .mj-rhead { font: 700 22px Rajdhani, sans-serif; letter-spacing: .02em; }
 @media (min-width: 1100px) { .mj-hand .mj-tile:not(.small) { --w: 52px; } }
+
+/* card back picker */
+.back-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.back-opt { background: none; border: 2px solid transparent; border-radius: 10px; padding: 4px; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.back-opt img { width: 100%; aspect-ratio: 1 / 1.4; object-fit: cover; border-radius: 7px; box-shadow: 0 2px 6px #0008; background: #12131b; }
+.back-opt.on { border-color: var(--nx-cyan); color: var(--text, #f1f5f9); }
