@@ -1,5 +1,5 @@
 import { h, btn, COLORS } from '../ui.js';
-import { steering } from '../rt.js';
+import { steering, fitCanvas, pacer } from '../rt.js';
 import { sfx, buzz } from '../sfx.js';
 import { asset } from '../assets.js';
 
@@ -10,6 +10,16 @@ function loadArt() {
   ART.floor = new Image(); ART.floor.src = asset('assets/snakepit/floor.jpg');
   ART.scales = new Image(); ART.scales.src = asset('assets/snakepit/scales.jpg');
   ART.seg = new Map();
+}
+// one glowing orb per colour: soft halo, the orb, a highlight
+function orbSprite(c) {
+  ART.orb ||= new Map(); let sp = ART.orb.get(c); if (sp) return sp;
+  const S = 44; sp = document.createElement('canvas'); sp.width = sp.height = S; const q = sp.getContext('2d'), m = S / 2, r = S / 4.4;
+  const halo = q.createRadialGradient(m, m, r * .6, m, m, m); halo.addColorStop(0, c + '66'); halo.addColorStop(1, c + '00');
+  q.fillStyle = halo; q.fillRect(0, 0, S, S);
+  q.fillStyle = c; q.beginPath(); q.arc(m, m, r, 0, Math.PI * 2); q.fill();
+  q.fillStyle = '#ffffffb0'; q.beginPath(); q.arc(m - r * .3, m - r * .3, r * .38, 0, Math.PI * 2); q.fill();
+  ART.orb.set(c, sp); return sp;
 }
 // one body disc per colour: the colour, the scales multiplied in, light from the top left and a dark rim
 function segSprite(c) {
@@ -66,7 +76,7 @@ function kill(st, s, by) {
 }
 
 export default {
-  meta: { id: 'snakepit', name: 'Snake Pit', min: 1, max: 6, realtime: true, hz: 15, wide: true,
+  meta: { id: 'snakepit', name: 'Snake Pit', min: 1, max: 6, realtime: true, hz: 20, wide: true,
     blurb: 'Real-time snake arena. Grow big, cut people off, don\'t crash.',
     rules: 'Steer your snake with the mouse (or WASD/arrows), or on a phone by touching where you want to go. Eat the glowing orbs to grow longer. If your head touches another snake\'s body you\'re out and turn into a pile of orbs, so the trick is to make others crash into <b>you</b>. Hold the mouse button, Space or the Boost button to speed up; boosting burns a little length. Wild snakes roam the arena too. You can respawn as many times as you like. When the timer runs out, the biggest snake of the round wins.<br><br>Best on a computer or a phone held sideways. Everyone online plays at once; on one device, only the first player steers.',
     options: [
@@ -212,49 +222,63 @@ function mountPit(el, ctx) {
   loadArt();
   const g = cv.getContext('2d'), coarse = matchMedia('(pointer: coarse)').matches;
   let prev = null, cur = null, recvAt = 0, food = [], lb = [], mm = [], cam = [0, 0], zoom = 1, alive = true, overKey = '';
-  const iv = 1000 / 15;
+  const pace = pacer(20);
   let lastSent = '';
   const ctl = steering(cv, inp => { const s = JSON.stringify(inp); if (s !== lastSent) { lastSent = s; ctx.input(inp); } });
   boostBtn.addEventListener('pointerdown', e => { e.preventDefault(); ctl.setBoost(true); });
   boostBtn.addEventListener('pointerup', () => ctl.setBoost(false)); boostBtn.addEventListener('pointerleave', () => ctl.setBoost(false));
-  const resize = () => { const r = wrap.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); };
+  const resize = fitCanvas(cv, wrap, g);
+  let tile = null, tileSc = 0;
+  const floorTile = scd => {
+    if (tile && Math.abs(scd - tileSc) / tileSc < 0.015) return tile;
+    tile ||= document.createElement('canvas');
+    tile.width = Math.max(8, Math.round(ART.floor.naturalWidth * scd * 0.8)); tile.height = Math.max(8, Math.round(ART.floor.naturalHeight * scd * 0.8));
+    tile.getContext('2d').drawImage(ART.floor, 0, 0, tile.width, tile.height); tileSc = scd; return tile;
+  };
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
   let raf;
   const draw = () => {
     raf = requestAnimationFrame(draw);
     if (!cur) return;
     const W = wrap.clientWidth, H = wrap.clientHeight;
-    const t = Math.min(1, (performance.now() - recvAt) / iv);
+    if (W < 2 || H < 2 || cv.width < 2 || cv.height < 2) return;   // hidden or not laid out yet
+    const t = pace.t();
     const lerp = (a, b) => a + (b - a) * t;
     const tc = cur.cam, pc = prev?.cam || tc;
     cam = [lerp(pc[0], tc[0]), lerp(pc[1], tc[1])];
     zoom += ((cur.z || 1) - zoom) * 0.05;
     const sc = Math.max(0.5, Math.max(W, H) / 1400) / zoom;
-    g.fillStyle = '#0b0f17'; g.fillRect(0, 0, W, H);
+    // the floor: the painted hex plates pre-scaled once to screen size and copied 1:1 (filling a scaled pattern every frame was the main cost)
+    const span = Math.max(W, H) / sc / 2 + 60, camD = Math.hypot(cam[0], cam[1]), edgeOn = camD + span * 1.42 > R - 80;
+    const dpx = cv.width / W, scd = sc * dpx, floorOk = ART.floor.complete && ART.floor.naturalWidth;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    if (edgeOn || !floorOk) { g.fillStyle = '#0b0f17'; g.fillRect(0, 0, cv.width, cv.height); }
+    if (edgeOn) { g.save(); g.beginPath(); g.arc(cv.width / 2 - cam[0] * scd, cv.height / 2 - cam[1] * scd, R * scd, 0, Math.PI * 2); g.clip(); }
+    if (floorOk) {
+      const tl = floorTile(scd), tw = tl.width, th = tl.height;
+      const ox = (((cv.width / 2 - cam[0] * scd) % tw) + tw) % tw - tw, oy = (((cv.height / 2 - cam[1] * scd) % th) + th) % th - th;
+      for (let x = Math.floor(ox); x < cv.width; x += tw) for (let y = Math.floor(oy); y < cv.height; y += th) g.drawImage(tl, x, y);
+    } else { g.fillStyle = '#121a26'; g.fillRect(0, 0, cv.width, cv.height); }
+    if (edgeOn) g.restore();
+    g.setTransform(dpx, 0, 0, dpx, 0, 0);
     g.save(); g.translate(W / 2, H / 2); g.scale(sc, sc); g.translate(-cam[0], -cam[1]);
-    // the floor: painted hex plates inside the arena, dark void outside it
-    const span = Math.max(W, H) / sc / 2 + 60;
-    if (ART.floor.complete && ART.floor.naturalWidth) {
-      ART.pat ||= g.createPattern(ART.floor, 'repeat');
-      g.save(); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.clip();
-      g.fillStyle = ART.pat; g.fillRect(cam[0] - span, cam[1] - span, span * 2, span * 2); g.restore();
-    } else {
-      g.fillStyle = '#121a26'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
+    const vx0 = cam[0] - W / 2 / sc - 80, vx1 = cam[0] + W / 2 / sc + 80, vy0 = cam[1] - H / 2 / sc - 80, vy1 = cam[1] + H / 2 / sc + 80;
+    const seen = (x, y) => x > vx0 && x < vx1 && y > vy0 && y < vy1;
+    if (edgeOn) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 500);
+      g.lineWidth = 70; g.strokeStyle = `rgba(248,113,113,${0.08 + 0.06 * pulse})`; g.beginPath(); g.arc(0, 0, R - 35, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 30; g.strokeStyle = '#450a0a'; g.beginPath(); g.arc(0, 0, R + 15, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 18; g.strokeStyle = `rgba(239,68,68,${0.25 + 0.15 * pulse})`; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+      g.lineWidth = 5; g.strokeStyle = '#fca5a5'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
     }
-    // arena wall: a red energy barrier with a soft glow inward
-    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 500);
-    g.lineWidth = 70; g.strokeStyle = `rgba(248,113,113,${0.08 + 0.06 * pulse})`; g.beginPath(); g.arc(0, 0, R - 35, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 30; g.strokeStyle = '#450a0a'; g.beginPath(); g.arc(0, 0, R + 15, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 18; g.strokeStyle = `rgba(239,68,68,${0.25 + 0.15 * pulse})`; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 5; g.strokeStyle = '#fca5a5'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
-    // food
+    // food: one pre-drawn glowing orb per colour, only the ones on screen
     const tt = performance.now() / 300;
     for (let k = 0; k < food.length; k += 4) {
-      const x = food[k], y = food[k + 1], v = food[k + 2], c = SKINS[food[k + 3]] || '#fff', r = 3 + v * 1.4;
-      g.globalAlpha = 0.25 + 0.1 * Math.sin(tt + k); g.fillStyle = c; g.beginPath(); g.arc(x, y, r * 2.2, 0, Math.PI * 2); g.fill();
-      g.globalAlpha = 1; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#ffffffb0'; g.beginPath(); g.arc(x - r * .3, y - r * .3, r * .38, 0, Math.PI * 2); g.fill();
+      const x = food[k], y = food[k + 1]; if (!seen(x, y)) continue;
+      const v = food[k + 2], r = 3 + v * 1.4, sp = orbSprite(SKINS[food[k + 3]] || '#ffffff');
+      g.globalAlpha = 0.8 + 0.2 * Math.sin(tt + k); g.drawImage(sp, x - r * 2.2, y - r * 2.2, r * 4.4, r * 4.4);
     }
+    g.globalAlpha = 1;
     // snakes (interpolate: move the body by how far the head moved since the last snapshot)
     for (const s of cur.s) {
       const ps = prev?.s.find(x => x.i === s.i);
@@ -270,6 +294,7 @@ function mountPit(el, ctx) {
         for (let j = 0; j < m; j++) {
           const f = j / m, x = x1 + (x2 - x1) * f, y = y1 + (y2 - y1) * f, tail = Math.min(1, (k + 1 - f) / 3);
           const rr = r * (k > n - 3 ? 0.55 + 0.45 * Math.min(1, (n - 1 - k + f) / 2) : 1);
+          if (!seen(x, y)) { band++; continue; }
           const sp = segSprite((band++ >> 2) % 3 === 0 ? dark : s.c);
           if (sp) g.drawImage(sp, x - rr - 1.5, y - rr - 1.5, rr * 2 + 3, rr * 2 + 3);
           else { g.fillStyle = edge; g.beginPath(); g.arc(x, y, rr + 1.5, 0, Math.PI * 2); g.fill(); g.fillStyle = (band - 1 >> 2) % 3 === 0 ? dark : s.c; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); }
@@ -302,7 +327,7 @@ function mountPit(el, ctx) {
   let hudTick = 0;
   return {
     update(snap) {
-      prev = cur; cur = snap; recvAt = performance.now();
+      prev = cur; cur = snap; recvAt = performance.now(); pace.got();
       if (snap.f) food = snap.f; if (snap.lb) lb = snap.lb; if (snap.mm) mm = snap.mm;
       for (const e of snap.ev || []) { if (e === 'e' && Math.random() < 0.35) sfx('tick'); if (e === 'dme') { sfx('boom', true); buzz([80, 40, 160]); } if (e === 'dkill') sfx('boom'); }
       if (++hudTick % 3 === 0 || !prev) renderHud();

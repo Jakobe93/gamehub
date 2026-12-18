@@ -58,3 +58,22 @@ export function steering(canvas, onChange) {
     destroy() { canvas.removeEventListener('pointermove', mm); canvas.removeEventListener('pointerdown', md); window.removeEventListener('pointerup', mu); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); },
   };
 }
+
+// Canvas sizing for the arena games: sharp on phones but capped in total pixels, so big or high-DPI
+// screens (and computers without GPU drawing) don't have to fill millions of pixels every frame.
+export function fitCanvas(cv, wrap, g, maxPx = 1.6e6) {
+  return () => {
+    const r = wrap.getBoundingClientRect(), area = Math.max(1, r.width * r.height);
+    const d = Math.max(0.75, Math.min(2, devicePixelRatio || 1, Math.sqrt(maxPx / area)));
+    cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); g.setTransform(d, 0, 0, d, 0, 0);
+  };
+}
+// Smooth motion between snapshots: track how often they really arrive (late ones included) instead of assuming 1/hz,
+// so movement keeps gliding when the host or the network runs a bit slow.
+export function pacer(hz) {
+  let iv = 1000 / hz, at = 0;
+  return {
+    got() { const n = performance.now(); if (at) iv += (Math.min(250, Math.max(25, n - at)) - iv) * 0.25; at = n; },
+    t() { return Math.min(1, (performance.now() - at) / iv); },
+  };
+}

@@ -1,3 +1,4 @@
+import { fitCanvas, pacer } from '../rt.js';
 import { h, btn, COLORS } from '../ui.js';
 import { sfx, buzz } from '../sfx.js';
 import { asset } from '../assets.js';
@@ -69,7 +70,7 @@ function newRound(st) {
   st.bodies = [];
 }
 export default {
-  meta: { id: 'susstation', name: 'Sus Station', min: 4, max: 6, realtime: true, hz: 15, wide: true,
+  meta: { id: 'susstation', name: 'Sus Station', min: 4, max: 6, realtime: true, hz: 20, wide: true,
     blurb: 'Do your tasks. Find the traitor before they find you.',
     rules: 'Everyone is crew on a space station, except the traitor, who looks just like everyone else.<br><br><b>Crew:</b> walk to your tasks (yellow consoles) and hold <b>Use</b> until the bar fills. Finish every crew task together and you win. Find a body? Hit <b>Report</b>. Feeling sus? Press the red button in the Mess Hall (once each).<br><b>Traitor:</b> fake your tasks, and when nobody\'s watching, get close and <b>Kill</b>. The kill button needs time to recharge.<br><br>A report or the button calls a <b>meeting</b>: use the quick chat to say where you were and what you saw, then vote someone out (or skip). The crew also wins by voting out the traitor; the traitor wins once it\'s one on one.<br><br>You can only see what\'s near you. Dead players become ghosts: they can still do their tasks, and only other ghosts see them.<br><br>Move with WASD or the arrow keys (E use, Q kill, R report), or on a phone drag anywhere on the left side of the screen.',
     options: [
@@ -349,7 +350,33 @@ function mountStation(el, ctx) {
   cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') jStart(e); }); cv.addEventListener('pointermove', jMove); cv.addEventListener('pointerup', jEnd); cv.addEventListener('pointercancel', jEnd);
   const hold = (b, k) => { b.addEventListener('pointerdown', e => { e.preventDefault(); send({ [k]: 1 }); }); if (k === 'use') { b.addEventListener('pointerup', () => send({ use: 0 })); b.addEventListener('pointerleave', () => send({ use: 0 })); } };
   hold(bUse, 'use'); hold(bRep, 'report'); hold(bKill, 'kill');
-  const resize = () => { const r = wrap.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); cv.width = r.width * d; cv.height = r.height * d; g.setTransform(d, 0, 0, d, 0, 0); };
+  const resize = fitCanvas(cv, wrap, g), pace = pacer(20);
+  let bgc = null, bgKey = '', bgAt = [0, 0];
+  const MARGIN = 0.3;
+  const stationAround = (W, H, sc, dpx, x, y) => {
+    const ready = art.complete && art.naturalWidth > 0, key = `${W}x${H}x${sc.toFixed(3)}x${dpx}x${ready}`;
+    if (bgc && key === bgKey && Math.abs(x - bgAt[0]) < W * MARGIN * .8 / sc && Math.abs(y - bgAt[1]) < H * MARGIN * .8 / sc) return bgc;
+    bgc ||= document.createElement('canvas');
+    bgc.width = Math.ceil(W * (1 + 2 * MARGIN) * dpx); bgc.height = Math.ceil(H * (1 + 2 * MARGIN) * dpx);
+    const q = bgc.getContext('2d'), k = sc * dpx;
+    q.setTransform(1, 0, 0, 1, 0, 0); q.fillStyle = '#04060c'; q.fillRect(0, 0, bgc.width, bgc.height);
+    q.setTransform(k, 0, 0, k, bgc.width / 2 - x * k, bgc.height / 2 - y * k);
+    q.fillStyle = '#ffffff'; for (const [sx, sy, r] of stars) { q.globalAlpha = .2 + .25 * ((sx * 7 + sy) % 1); q.fillRect(sx, sy, r, r); } q.globalAlpha = 1;
+    if (ready) q.drawImage(art, 0, 0, WORLD.w, WORLD.h);
+    else { q.fillStyle = '#4b5a75'; for (const r of RECTS) q.fillRect(r.x - 7, r.y - 7, r.w + 14, r.h + 14); q.fillStyle = '#1a2233'; for (const r of RECTS) q.fillRect(r.x, r.y, r.w, r.h); }
+    q.font = '700 18px Rajdhani, sans-serif'; q.textAlign = 'left'; q.lineWidth = 4; q.strokeStyle = '#000b'; q.fillStyle = '#ffffffb0';
+    for (const r of ROOMS) { q.strokeText(r.n.toUpperCase(), r.x + 14, r.y + r.h - 14); q.fillText(r.n.toUpperCase(), r.x + 14, r.y + r.h - 14); }
+    q.fillStyle = '#7f1d1d'; q.beginPath(); q.arc(BUTTON.x, BUTTON.y, 26, 0, 7); q.fill(); q.fillStyle = '#ef4444'; q.beginPath(); q.arc(BUTTON.x, BUTTON.y - 3, 20, 0, 7); q.fill();
+    bgKey = key; bgAt = [x, y]; return bgc;
+  };
+  let fogC = null, fogKey = '', dpxNow = 1;
+  // the dark beyond your light, drawn once per screen size and light radius
+  const fogFor = (W, H, vr) => {
+    const key = `${W}x${H}x${Math.round(vr)}x${dpxNow}`; if (key === fogKey) return fogC;
+    fogC ||= document.createElement('canvas'); fogC.width = Math.ceil(W * dpxNow); fogC.height = Math.ceil(H * dpxNow); const q = fogC.getContext('2d');
+    const c = dpxNow, fog = q.createRadialGradient(W / 2 * c, H / 2 * c, vr * .72 * c, W / 2 * c, H / 2 * c, vr * c); fog.addColorStop(0, 'rgba(2,4,10,0)'); fog.addColorStop(1, 'rgba(2,4,10,.94)');
+    q.clearRect(0, 0, fogC.width, fogC.height); q.fillStyle = fog; q.fillRect(0, 0, fogC.width, fogC.height); fogKey = key; return fogC;
+  };
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
   // a starfield, drawn once
   const stars = Array.from({ length: 160 }, () => [Math.random() * 2400 - 200, Math.random() * 1500 - 200, Math.random() * 1.4 + .3]);
@@ -357,23 +384,19 @@ function mountStation(el, ctx) {
   const draw = () => {
     raf = requestAnimationFrame(draw);
     if (!cur) return;
-    const W = wrap.clientWidth, H = wrap.clientHeight, now = performance.now() / 1000, k = Math.min(1, (performance.now() - at) / (1000 / 15));
+    const W = wrap.clientWidth, H = wrap.clientHeight, now = performance.now() / 1000, k = pace.t();
+    if (W < 2 || H < 2 || cv.width < 2 || cv.height < 2) return;   // hidden or not laid out yet
     const P = s => { const a = cur.pl.find(o => o.s === s), b = prev?.pl.find(o => o.s === s); return a && b ? { ...a, x: b.x + (a.x - b.x) * k, y: b.y + (a.y - b.y) * k } : a; };
     const mine = P(me) || cur.me;
     const meeting = cur.ph === 'meeting' || cur.ph === 'result';
     const sc = Math.max(Math.min(W, H) / 560, Math.max(W, H) / 1100);   // phones zoom in so the bots stay a good size
-    g.fillStyle = '#04060c'; g.fillRect(0, 0, W, H);
+    // the station: stars, the painting, room names and the button, drawn into a cached picture a bit bigger than the screen
+    // and only redrawn when you walk near its edge; each frame just copies it (scaling the painting every frame was the main cost)
+    const dpx = cv.width / W, bgc = stationAround(W, H, sc, dpx, mine.x, mine.y);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(bgc, Math.round(cv.width / 2 - (mine.x - bgAt[0]) * sc * dpx - bgc.width / 2), Math.round(cv.height / 2 - (mine.y - bgAt[1]) * sc * dpx - bgc.height / 2));
+    g.setTransform(dpx, 0, 0, dpx, 0, 0);
     g.save(); g.translate(W / 2, H / 2); g.scale(sc, sc); g.translate(-mine.x, -mine.y);
-    g.fillStyle = '#ffffff'; for (const [x, y, r] of stars) { g.globalAlpha = .25 + .2 * Math.sin(now + x); g.fillRect(x, y, r, r); } g.globalAlpha = 1;
-    if (art.complete && art.naturalWidth) g.drawImage(art, 0, 0, WORLD.w, WORLD.h);
-    else { // until the painting loads: plain walls and floors
-      g.fillStyle = '#4b5a75'; for (const q of RECTS) g.fillRect(q.x - 7, q.y - 7, q.w + 14, q.h + 14);
-      g.fillStyle = '#1a2233'; for (const q of RECTS) g.fillRect(q.x, q.y, q.w, q.h);
-    }
-    g.font = '700 18px Rajdhani, sans-serif'; g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = '#000b'; g.fillStyle = '#ffffffb0';
-    for (const q of ROOMS) { g.strokeText(q.n.toUpperCase(), q.x + 14, q.y + q.h - 14); g.fillText(q.n.toUpperCase(), q.x + 14, q.y + q.h - 14); }
-    // emergency button
-    g.fillStyle = '#7f1d1d'; g.beginPath(); g.arc(BUTTON.x, BUTTON.y, 26, 0, 7); g.fill(); g.fillStyle = '#ef4444'; g.beginPath(); g.arc(BUTTON.x, BUTTON.y - 3, 20, 0, 7); g.fill();
     // consoles; yours glow until done
     const myTasks = new Map(cur.me.tasks.map(t => [t.id, t.done]));
     for (const t of TASKS) {
@@ -396,8 +419,7 @@ function mountStation(el, ctx) {
     // what you can see: dark beyond your light (ghosts and meetings see everything)
     if (cur.me.alive && !meeting) {
       const vr = (cur.me.role === 'traitor' ? VIS_T : VIS) * sc;
-      const fog = g.createRadialGradient(W / 2, H / 2, vr * .72, W / 2, H / 2, vr);
-      fog.addColorStop(0, 'rgba(2,4,10,0)'); fog.addColorStop(1, 'rgba(2,4,10,.94)'); g.fillStyle = fog; g.fillRect(0, 0, W, H);
+      dpxNow = cv.width / W; const fc = fogFor(W, H, vr); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(fc, 0, 0); g.setTransform(dpxNow, 0, 0, dpxNow, 0, 0);
     }
   };
   raf = requestAnimationFrame(draw);
@@ -459,7 +481,7 @@ function mountStation(el, ctx) {
   };
   return {
     update(snap) {
-      prev = cur; cur = snap; at = performance.now();
+      prev = cur; cur = snap; at = performance.now(); pace.got();
       for (const e of snap.ev || []) { if (e === 'kill') { sfx('zap'); buzz([60, 30, 60]); } if (e === 'died') { sfx('zap'); buzz([200]); } if (e === 'task') sfx('taskdone'); }
       if (prev && prev.ph !== 'meeting' && snap.ph === 'meeting') { sfx('alarm'); buzz([100, 60, 100]); }
       const hk = JSON.stringify([snap.bar, { ...snap.me, x: 0, y: 0 }, snap.ph]); if (hk !== hudKey) { hudKey = hk; renderHud(); }

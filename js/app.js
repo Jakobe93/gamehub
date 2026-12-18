@@ -21,7 +21,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const BUILD = '1.14.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.15.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 10; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -38,7 +38,7 @@ const S = {
   status: '',
 };
 const root = document.getElementById('app');
-const screen = (...kids) => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } root.classList.remove('wide', 'rtmode'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
+const screen = (...kids) => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } root.classList.remove('wide', 'rtmode', 'ingame'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home ----------
 // Card back picker: tap one and every card game uses it from then on (saved on this device)
@@ -65,7 +65,11 @@ function home() {
       h('div', { class: 'or' }, 'OR'),
       btn('Play on this device', () => needName() && startLocal(), 'big')),
     resumePanel(),
-    h('div', { class: 'game-icons' }, GAME_LIST.map(g => iconEl(g.meta.id, g.meta.name))),
+    h('div', { class: 'game-icons' }, GAME_LIST.map(g => h('button', { class: 'gi-btn', title: g.meta.name, 'aria-label': `Play ${g.meta.name}`, onclick: () => {
+      if (!needName()) return;
+      // tap a game: pick how to play it, then land in the lobby with it already chosen
+      modal(g.meta.name, h('p', null, g.meta.blurb), [['Play on this device', () => { pendingGame = g.meta.id; startLocal(); }, 'primary'], ['Host online room', () => { pendingGame = g.meta.id; startHost(); }], ['Cancel', null]]);
+    } }, iconEl(g.meta.id)))),
     backPicker(),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
@@ -168,8 +172,10 @@ async function startJoin(code) {
 }
 
 // ---------- lobby ----------
+let pendingGame = null; // a game tapped on the home screen, picked as soon as the lobby opens
 function lobby() {
   S.live = null;
+  if (pendingGame && S.mode !== 'client') { S.gameId = pendingGame; S.scrollPick = true; pendingGame = null; }
   const host = S.mode !== 'client';
   const game = GAMES[S.gameId];
   const n = S.players.length;
@@ -403,7 +409,7 @@ function drawGame() {
   S.animGame = L.gameId + L.seat;
   const keepScroll = document.querySelector('.game') ? window.scrollY : 0;
   screen(top, area, h('div', { id: 'reacts' }));
-  root.classList.toggle('wide', !!game.meta.wide);
+  root.classList.toggle('wide', !!game.meta.wide); root.classList.add('ingame');
   if (keepScroll) window.scrollTo(0, keepScroll);
   const oldStatus = prev?.querySelector('.status')?.textContent, newStatus = area.querySelector('.status');
   if (before && newStatus && oldStatus !== newStatus.textContent) newStatus.animate?.([{ opacity: 0, translate: '0 -6px' }, { opacity: 1, translate: '0 0' }], { duration: 240, easing: 'ease-out' });
