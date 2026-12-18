@@ -1,6 +1,7 @@
 // Cribbage board skins (approved in the board mockup, 2026-12-18): each returns one SVG string with no player text in it. Two layouts share the game's rules:
 // 'rail' (out along one row and back along the next, as the game draws it now) and 'loop' (one continuous racetrack).
 import { COLORS } from '../ui.js';
+import { LAKE } from './cribbage-lake.js';
 
 // ---------- geometry ----------
 const HX = j => 46 + j * 8.35 + Math.floor(j / 5) * 5.4; // 12 groups of five end at x≈598, clear of the finish hole
@@ -68,7 +69,7 @@ function railMarks(n, color, font) {
 // ---------- skins ----------
 export const SKINS = {
   walnut: { name: 'Walnut & Brass', layout: 'rail', blurb: 'The classic: dark oiled walnut, brass-lined holes, a brass finish hole and polished pegs.' },
-  river: { name: 'Lake Superior', layout: 'rail', blurb: 'A live-edge maple board with a blue resin river running through it.' },
+  river: { name: 'Lake Superior', layout: 'frame', blurb: 'Pale ash with Lake Superior cut in layers of blue by depth, an engraved compass rose, and the track around the edge.' },
   felt: { name: 'High Roller', layout: 'rail', blurb: 'Casino table: green felt panel in a black lacquer frame with gold trim.' },
   marble: { name: 'Marble & Gold', layout: 'rail', blurb: 'White marble, gold inlay lines and ivory pegs.' },
   maple: { name: 'Racetrack', layout: 'loop', blurb: 'One continuous track around a maple board, with ebony inlay lanes and a skunk line.' },
@@ -77,7 +78,7 @@ export const SKINS = {
 
 export function board(id, st) {
   const n = st.score.length;
-  return (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
+  return id === 'river' ? lakeBoard(id, st, n) : (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
 }
 
 function railBoard(id, st, n) {
@@ -183,9 +184,9 @@ function loopBoard(id, st, n) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${under}${top}${pegs(xy, st, peg)}</svg>`;
 }
 
-function skunk(n, color, font) {
+function skunk(n, color, font, XY = loopXY) {
   // the skunk line sits between holes 90 and 91: finish behind it and you've been skunked
-  const [x1, y1] = loopXY(0, 90.5 | 0, n), [x2, y2] = loopXY(n - 1, 90, n), [x3, y3] = loopXY(0, 91, n), [x4, y4] = loopXY(n - 1, 91, n);
+  const [x1, y1] = XY(0, 90, n), [x2, y2] = XY(n - 1, 90, n), [x3, y3] = XY(0, 91, n), [x4, y4] = XY(n - 1, 91, n);
   const ax = (x1 + x3) / 2, ay = (y1 + y3) / 2, bx = (x2 + x4) / 2, by = (y2 + y4) / 2, dx = ax - bx, dy = ay - by, L = Math.hypot(dx, dy);
   const ex = ax + dx / L * 9, ey = ay + dy / L * 9, sx = bx - dx / L * 9, sy = by - dy / L * 9;
   return `<line x1="${f(ex)}" y1="${f(ey)}" x2="${f(sx)}" y2="${f(sy)}" stroke="${color}" stroke-width="2" stroke-linecap="round"/><text x="${f(sx - dx / L * 16)}" y="${f(sy - dy / L * 16 + 3)}" text-anchor="middle" font-family="${font}" font-size="7" font-weight="700" letter-spacing="1" fill="${color}">SKUNK</text>`;
@@ -193,4 +194,79 @@ function skunk(n, color, font) {
 function star(cx, cy, r, fill, hi) {
   let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; d += (k ? 'L' : 'M') + f(cx + Math.cos(a) * rr) + ' ' + f(cy + Math.sin(a) * rr); }
   return `<path d="${d}Z" fill="${fill}" stroke="${hi}" stroke-width=".6"/><circle cx="${cx}" cy="${cy}" r="2.6" fill="#0b0603"/>`;
+}
+
+// ---------- frame layout: the track runs around the edge of a rounded rectangle, art in the middle ----------
+const FR = { L: 34, T: 34, R: 606, B: 386, r: 40, gap: 0.9 };
+const frameP = () => 2 * (FR.R - FR.L - 2 * FR.r) + 2 * (FR.B - FR.T - 2 * FR.r) + 2 * Math.PI * FR.r;
+function frame(s, d) {
+  const { L, T, R, B, r } = FR, cx = (L + R) / 2, P = frameP(), hw = cx - L - r, w = R - L - 2 * r, hgt = B - T - 2 * r, q = Math.PI * r / 2;
+  const arc = (ox, oy, a) => [ox + (r + d) * Math.cos(a), oy + (r + d) * Math.sin(a)];
+  s = ((s % P) + P) % P;
+  if (s < hw) return [cx - s, B + d]; s -= hw;
+  if (s < q) return arc(L + r, B - r, Math.PI / 2 + s / r); s -= q;
+  if (s < hgt) return [L - d, B - r - s]; s -= hgt;
+  if (s < q) return arc(L + r, T + r, Math.PI + s / r); s -= q;
+  if (s < w) return [L + r + s, T - d]; s -= w;
+  if (s < q) return arc(R - r, T + r, 1.5 * Math.PI + s / r); s -= q;
+  if (s < hgt) return [R + d, T + r + s]; s -= hgt;
+  if (s < q) return arc(R - r, B - r, s / r); s -= q;
+  return [R - r - s, B + d];
+}
+const frameOff = (lane, n) => (n - 1 - lane - (n - 1) / 2) * 13;
+function frameXY(lane, hole, n) {
+  const P = frameP(), start = 36, sp = (P - start - 16) / (119 + 23 * FR.gap), d = frameOff(lane, n);
+  if (hole <= 0) return frame(18, d);
+  if (hole >= 121) return frame(0, 0);
+  const k = hole - 1;
+  return frame(start + (k + Math.floor(k / 5) * FR.gap) * sp, d);
+}
+function compass(cx, cy, r, ink, id) {
+  let o = `<g filter="url(#${id}-burn)" fill="${ink}" stroke="${ink}">`;
+  o += `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke-width="1.6"/><circle cx="${cx}" cy="${cy}" r="${r - 5}" fill="none" stroke-width=".8"/><circle cx="${cx}" cy="${cy}" r="${r * .42}" fill="none" stroke-width=".7"/>`;
+  for (let k = 0; k < 72; k++) { const a = k * Math.PI / 36, l = k % 9 === 0 ? 5 : 2.4; o += `<line x1="${f(cx + Math.cos(a) * (r - 5))}" y1="${f(cy + Math.sin(a) * (r - 5))}" x2="${f(cx + Math.cos(a) * (r - 5 + l))}" y2="${f(cy + Math.sin(a) * (r - 5 + l))}" stroke-width=".6"/>`; }
+  // eight points: each split down the middle, one half burnt in, one half left as wood
+  const pt = (a, len, wd) => {
+    const tip = [cx + Math.cos(a) * len, cy + Math.sin(a) * len], l = [cx + Math.cos(a - Math.PI / 2) * wd, cy + Math.sin(a - Math.PI / 2) * wd], rr = [cx + Math.cos(a + Math.PI / 2) * wd, cy + Math.sin(a + Math.PI / 2) * wd];
+    return `<path d="M${f(cx)} ${f(cy)}L${f(l[0])} ${f(l[1])}L${f(tip[0])} ${f(tip[1])}Z" stroke-width=".5"/><path d="M${f(cx)} ${f(cy)}L${f(rr[0])} ${f(rr[1])}L${f(tip[0])} ${f(tip[1])}Z" fill="none" stroke-width=".7"/>`;
+  };
+  for (let k = 0; k < 4; k++) o += pt(-Math.PI / 4 + k * Math.PI / 2, r * .62, r * .09);
+  for (let k = 0; k < 4; k++) o += pt(-Math.PI / 2 + k * Math.PI / 2, r * 1.0, r * .13);
+  o += `<circle cx="${cx}" cy="${cy}" r="2" stroke="none"/></g>`;
+  for (const [t, a] of [['N', -Math.PI / 2], ['E', 0], ['S', Math.PI / 2], ['W', Math.PI]]) o += `<text x="${f(cx + Math.cos(a) * (r + 9))}" y="${f(cy + Math.sin(a) * (r + 9) + 4)}" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="${ink}" filter="url(#${id}-burn)">${t}</text>`;
+  return o;
+}
+function lakeBoard(id, st, n) {
+  const W = 640, H = 420, xy = frameXY, P = frameP(), ink = '#5e3d22';
+  const path = d => { let o = ''; for (let s = 0; s <= P; s += 3) { const [x, y] = frame(s, d); o += (o ? 'L' : 'M') + f(x) + ' ' + f(y); } return o + 'Z'; };
+  const outer = frameOff(0, n) + 8.5, inner = frameOff(n - 1, n) - 8.5;
+  const blues = ['#8ee8f2', '#4fd0ea', '#27b0e8', '#1c8ade', '#1a64c9', '#1747a3', '#132f78'];
+  let defs = pegDefs(id) + grain(`${id}-g1`, .0028, .13, 17, rgb('#a2825c'), 1.5) + grain(`${id}-g2`, .009, .35, 3, rgb('#fffaf0'), 1.1) +
+    holeSym(`${id}-h`, 2.3, '#24160b', '#8a6a48', '#c4a886') + metalDef(id, '#ffffff', '#c9ced6', '#59616d') +
+    `<clipPath id="${id}-clip"><rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="22"/></clipPath>
+    <filter id="${id}-drop" x="-.05" y="-.1" width="1.1" height="1.3"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-opacity=".55"/></filter>
+    <filter id="${id}-cut" x="-.05" y="-.05" width="1.1" height="1.1"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#08142c" flood-opacity=".6"/></filter>
+    <filter id="${id}-burn" x="-.1" y="-.1" width="1.2" height="1.2"><feGaussianBlur in="SourceGraphic" stdDeviation=".7" result="b"/><feComponentTransfer in="b" result="h"><feFuncA type="linear" slope=".45"/></feComponentTransfer><feMerge><feMergeNode in="h"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <linearGradient id="${id}-bev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".04" stop-color="#fff" stop-opacity="0"/><stop offset=".96" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>`;
+  const shape = `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="22"`;
+  let bg = `${shape} fill="#efe4cf" filter="url(#${id}-drop)"/><g clip-path="url(#${id}-clip)">${shape} fill="#000" filter="url(#${id}-g1)" opacity=".6"/>${shape} fill="#000" filter="url(#${id}-g2)" opacity=".35"/></g>${shape} fill="url(#${id}-bev)"/>`;
+  // burnt track edges, faint lane lines
+  bg += `<g filter="url(#${id}-burn)"><path d="${path(outer)}" fill="none" stroke="${ink}" stroke-width="1.3"/><path d="${path(inner)}" fill="none" stroke="${ink}" stroke-width="1.3"/></g>` +
+    Array.from({ length: n - 1 }, (_, l) => `<path d="${path((frameOff(l, n) + frameOff(l + 1, n)) / 2)}" fill="none" stroke="${ink}" stroke-width=".5" opacity=".45"/>`).join('');
+  // the lake, layer on layer, each casting a little shadow on the one below
+  bg += LAKE.map((d, i) => `<path d="${d}" fill="${blues[i]}" fill-rule="evenodd" filter="url(#${id}-cut)"/>`).join('');
+  // engraving
+  bg += compass(122, 128, 37, ink, id) +
+    `<g fill="${ink}" filter="url(#${id}-burn)" font-family="Georgia, serif">
+      <text x="572" y="82" text-anchor="end" font-size="9.5" letter-spacing=".6">Deepest point 1,333 ft</text>
+      <text x="572" y="96" text-anchor="end" font-size="9.5" letter-spacing=".6">350 miles end to end</text>
+      <text x="572" y="110" text-anchor="end" font-size="9.5" letter-spacing=".6" font-style="italic">Gichigami, the great sea</text>
+      <text x="320" y="318" text-anchor="middle" font-size="36" letter-spacing="1">Lake Superior</text>
+      <text x="320" y="340" text-anchor="middle" font-size="12" letter-spacing="3">47.7° N · 87.5° W</text>
+    </g>` +
+    skunk(n, '#8b1e1e', 'Georgia, serif', frameXY) +
+    st.lanes.map((s, l) => { const [x, y] = frameXY(l, 0, n); return `<circle cx="${f(x)}" cy="${f(y)}" r="4.6" fill="none" stroke="${COLORS[s]}" stroke-width="1.6"/>`; }).join('');
+  const [fx, fy] = frameXY(0, 121, n);
+  const top = `<circle cx="${f(fx)}" cy="${f(fy)}" r="${4 + n * 3.5}" fill="#132f78" stroke="${ink}" stroke-width="1.2"/><circle cx="${f(fx)}" cy="${f(fy)}" r="3" fill="#0b0603"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${top}${pegs(xy, st, glossPeg(id, 5.2))}</svg>`;
 }
