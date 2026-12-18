@@ -75,12 +75,13 @@ export const SKINS = {
   felt: { name: 'High Roller', layout: 'rail', blurb: 'Casino table: green felt panel in a black lacquer frame with gold trim.' },
   marble: { name: 'Marble & Gold', layout: 'rail', blurb: 'White marble, gold inlay lines and ivory pegs.' },
   maple: { name: 'Racetrack', layout: 'loop', blurb: 'One continuous track around a maple board, with ebony inlay lanes and a skunk line.' },
+  unicorn: { name: 'Unicorn Dream', layout: 'loop', blurb: 'Pastel pink skies, a rainbow unicorn in the middle, pearly pegs and a heart at the finish.' },
   neon: { name: 'Neon Circuit', layout: 'loop', blurb: 'Game Night\'s own look: dark glass, and each lane lights up as you move.' },
 };
 
 export function board(id, st) {
   const n = st.score.length;
-  return id === 'classic' ? classicBoard(id, st, n) : id === 'river' ? lakeBoard(id, st, n) : (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
+  return id === 'classic' ? classicBoard(id, st, n) : id === 'river' ? lakeBoard(id, st, n) : (id === 'maple' || id === 'neon' || id === 'unicorn') ? loopBoard(id, st, n) : railBoard(id, st, n);
 }
 
 function railBoard(id, st, n) {
@@ -167,6 +168,25 @@ function loopBoard(id, st, n) {
       `<text x="${LP.cx}" y="${LP.cy + LP.r + inner - 6}" text-anchor="middle" font-family="Georgia, serif" font-size="7" fill="#3a2614" letter-spacing="2">START · FINISH</text>`;
     top = star(LP.cx, LP.cy + 30, 8, '#b8bec7', '#ffffff') + `<use href="#${id}-h" x="${LP.cx}" y="${LP.cy + 30}"/>`;
     peg = metalPeg(id, 5.4);
+  } else if (id === 'unicorn') {
+    // unicorn: a pastel sky painted with ElevenLabs, a frosted pearl track, pink holes, pearly pegs and a heart at 121
+    const shape = `<rect x="4" y="4" width="${W - 8}" height="${H - 8}" rx="${H / 2 - 4}"`;
+    defs += holeSym(`${id}-h`, 2.3, '#9d174d', '#fbcfe8', '#f9a8d4') +
+      `<clipPath id="${id}-clip">${shape}/></clipPath>
+      <filter id="${id}-drop" x="-.05" y="-.1" width="1.1" height="1.3"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#9d174d" flood-opacity=".45"/></filter>
+      <filter id="${id}-glow" x="-.3" y="-.3" width="1.6" height="1.6"><feGaussianBlur stdDeviation="1.8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <radialGradient id="${id}-pearl" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#fdf2f8"/><stop offset="1" stop-color="#e9d5ff"/></radialGradient>
+      <linearGradient id="${id}-rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f9a8d4"/><stop offset=".35" stop-color="#c4b5fd"/><stop offset=".7" stop-color="#93c5fd"/><stop offset="1" stop-color="#f9a8d4"/></linearGradient>`;
+    const band = (outer + inner) / 2, bw = outer - inner;
+    bg = `${shape} fill="#fbcfe8" filter="url(#${id}-drop)"/><image href="${asset('assets/cribbage/unicorn.jpg')}" x="4" y="4" width="${W - 8}" height="${H - 8}" preserveAspectRatio="xMidYMin slice" clip-path="url(#${id}-clip)"/>` +
+      `${shape} fill="none" stroke="url(#${id}-rim)" stroke-width="5"/>${shape.replace('x="4" y="4"', 'x="9" y="9"').replace(`width="${W - 8}" height="${H - 8}" rx="${H / 2 - 4}"`, `width="${W - 18}" height="${H - 18}" rx="${H / 2 - 9}"`)} fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2" stroke-dasharray="1 5" stroke-linecap="round"/>` +
+      `<path d="${path(band)}" fill="none" stroke="#fff" stroke-opacity=".62" stroke-width="${bw}"/>` +
+      `<path d="${path(outer)}" fill="none" stroke="#f472b6" stroke-width="1.6"/><path d="${path(inner)}" fill="none" stroke="#f472b6" stroke-width="1.6"/>` +
+      Array.from({ length: n - 1 }, (_, l) => `<path d="${path((loopOff(l, n) + loopOff(l + 1, n)) / 2)}" fill="none" stroke="#f9a8d4" stroke-width=".8" stroke-dasharray="2 3"/>`).join('') +
+      st.lanes.map((s, l) => { const [x, y] = stadium(14, loopOff(l, n)); return `<circle cx="${f(x)}" cy="${f(y)}" r="4.6" fill="#fff" stroke="${COLORS[s]}" stroke-width="1.8"/>`; }).join('') +
+      skunk(n, '#db2777', 'Georgia, serif');
+    top = `<path d="${heart(LP.cx, LP.cy + 30, 9)}" fill="#ec4899" stroke="#fff" stroke-width="1.6" filter="url(#${id}-glow)"/><circle cx="${LP.cx}" cy="${LP.cy + 29}" r="2.4" fill="#831843"/>`;
+    peg = (x, y, c, back) => `<g opacity="${back ? .6 : 1}"><ellipse cx="${f(x + 1.4)}" cy="${f(y + 2.2)}" rx="4.6" ry="3.6" fill="#9d174d" opacity=".3"/><circle cx="${f(x)}" cy="${f(y)}" r="5.4" fill="url(#${id}-pearl)" stroke="${c}" stroke-width="2"/><circle cx="${f(x - 1.6)}" cy="${f(y - 1.8)}" r="1.4" fill="#fff"/></g>`;
   } else {
     // neon: lanes glow in the player's colour up to their front peg
     defs += holeSym(`${id}-h`, 2, '#0a0f1a', '#334155', '#334155') +
@@ -326,4 +346,9 @@ function classicBoard(id, st, n) {
   const [fx, fy] = clipXY(0, 121, n);
   const top = `<circle cx="${f(fx)}" cy="${f(fy)}" r="9" fill="#2b1a0c" stroke="#f6ead2" stroke-width="1.5"/><circle cx="${f(fx)}" cy="${f(fy)}" r="3.4" fill="#0b0603"/><text x="${f(fx)}" y="${f(fy - 14)}" text-anchor="middle" font-family="Georgia, serif" font-size="9" font-weight="700" fill="#5a3a1c">121</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(clipXY, n, `${id}-h`)}${top}${pegs(clipXY, st, glossPeg(id, 5.4))}</svg>`;
+}
+
+// a heart centred on (x, y), about s across each lobe
+function heart(x, y, s) {
+  return `M${f(x)} ${f(y + s)} C${f(x - s * 1.6)} ${f(y)} ${f(x - s * 1.1)} ${f(y - s * 1.2)} ${f(x)} ${f(y - s * .45)} C${f(x + s * 1.1)} ${f(y - s * 1.2)} ${f(x + s * 1.6)} ${f(y)} ${f(x)} ${f(y + s)}Z`;
 }
