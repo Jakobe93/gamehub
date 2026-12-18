@@ -1,5 +1,6 @@
 import { h, btn, COLORS } from '../ui.js';
 import { sfx, buzz } from '../sfx.js';
+import { asset } from '../assets.js';
 
 // Sus Station: a crew fixes up a space station while a hidden traitor picks them off. Real time on js/rt.js.
 // The host decides everything and sends each player only what they can see.
@@ -20,7 +21,7 @@ const HALLS = [ // corridors; each is stretched a little into the rooms it joins
   [1560, 790, 220, 90], [1730, 720, 90, 160],
 ].map(([x, y, w, h]) => w > h ? { x: x - 50, y, w: w + 100, h, hall: 1 } : { x, y: y - 50, w, h: h + 100, hall: 1 });
 const RECTS = [...ROOMS, ...HALLS];
-const WORLD = { w: 2020, h: 1080 };
+const WORLD = { w: 2020, h: 1136 };                // the painted station (made with ElevenLabs over this floor plan) covers exactly this
 const R = 17, SPEED = 190, VIS = 270, VIS_T = 360, KILL_R = 72, USE_R = 46, REPORT_R = 100, BUTTON = { x: 1010, y: 230 };
 const TASKS = [
   ['Engine Room', 'Fuel the engines', 4, 200, 170], ['Engine Room', 'Tune the thrusters', 3, 360, 330],
@@ -326,6 +327,7 @@ function mountStation(el, ctx) {
   btns.append(bKill, bRep, bUse);
   wrap.append(cv, hud, btns, stick, over); el.append(wrap);
   const g = cv.getContext('2d');
+  const art = new Image(); art.src = asset('assets/susstation/station.jpg');
   const ui = {};                                   // meeting picks (which line, which player) for this screen
   let cur = null, prev = null, at = 0, keys = new Set(), joy = null, lastSent = '', overKey = '', hudKey = '';
   const send = extra => { const mv = move(); const o = { mx: mv[0], my: mv[1], ...extra }; const k = JSON.stringify(o); if (extra || k !== lastSent) { lastSent = extra ? '' : k; ctx.input(o); } };
@@ -363,20 +365,24 @@ function mountStation(el, ctx) {
     g.fillStyle = '#04060c'; g.fillRect(0, 0, W, H);
     g.save(); g.translate(W / 2, H / 2); g.scale(sc, sc); g.translate(-mine.x, -mine.y);
     g.fillStyle = '#ffffff'; for (const [x, y, r] of stars) { g.globalAlpha = .25 + .2 * Math.sin(now + x); g.fillRect(x, y, r, r); } g.globalAlpha = 1;
-    // walls: every floor piece outlined thick, then all floors on top, so only the outer edge shows
-    g.fillStyle = '#4b5a75'; for (const q of RECTS) g.fillRect(q.x - 7, q.y - 7, q.w + 14, q.h + 14);
-    g.fillStyle = '#1a2233'; for (const q of RECTS) g.fillRect(q.x, q.y, q.w, q.h);
-    g.strokeStyle = '#ffffff08'; g.lineWidth = 1; for (const q of ROOMS) { for (let x = q.x; x < q.x + q.w; x += 40) { g.beginPath(); g.moveTo(x, q.y); g.lineTo(x, q.y + q.h); g.stroke(); } for (let y = q.y; y < q.y + q.h; y += 40) { g.beginPath(); g.moveTo(q.x, y); g.lineTo(q.x + q.w, y); g.stroke(); } }
-    g.fillStyle = '#ffffff30'; g.font = '700 20px Rajdhani, sans-serif'; g.textAlign = 'left';
-    for (const q of ROOMS) g.fillText(q.n.toUpperCase(), q.x + 14, q.y + 28);
+    if (art.complete && art.naturalWidth) g.drawImage(art, 0, 0, WORLD.w, WORLD.h);
+    else { // until the painting loads: plain walls and floors
+      g.fillStyle = '#4b5a75'; for (const q of RECTS) g.fillRect(q.x - 7, q.y - 7, q.w + 14, q.h + 14);
+      g.fillStyle = '#1a2233'; for (const q of RECTS) g.fillRect(q.x, q.y, q.w, q.h);
+    }
+    g.font = '700 18px Rajdhani, sans-serif'; g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = '#000b'; g.fillStyle = '#ffffffb0';
+    for (const q of ROOMS) { g.strokeText(q.n.toUpperCase(), q.x + 14, q.y + q.h - 14); g.fillText(q.n.toUpperCase(), q.x + 14, q.y + q.h - 14); }
     // emergency button
     g.fillStyle = '#7f1d1d'; g.beginPath(); g.arc(BUTTON.x, BUTTON.y, 26, 0, 7); g.fill(); g.fillStyle = '#ef4444'; g.beginPath(); g.arc(BUTTON.x, BUTTON.y - 3, 20, 0, 7); g.fill();
     // consoles; yours glow until done
     const myTasks = new Map(cur.me.tasks.map(t => [t.id, t.done]));
     for (const t of TASKS) {
-      const mineT = myTasks.has(t.id) && !myTasks.get(t.id) && cur.me.role === 'crew';
-      g.fillStyle = '#2d3a52'; g.fillRect(t.x - 16, t.y - 12, 32, 22); g.fillStyle = mineT ? `rgba(253,224,71,${.6 + .4 * Math.sin(now * 4)})` : '#64748b'; g.fillRect(t.x - 11, t.y - 8, 22, 10);
-      if (mineT) { g.strokeStyle = '#fde047'; g.lineWidth = 2; g.beginPath(); g.arc(t.x, t.y, 24 + 3 * Math.sin(now * 4), 0, 7); g.stroke(); }
+      const mineT = myTasks.has(t.id) && !myTasks.get(t.id) && (cur.me.role === 'crew');
+      if (mineT) {
+        g.fillStyle = `rgba(253,224,71,${.18 + .1 * Math.sin(now * 4)})`; g.beginPath(); g.arc(t.x, t.y, 26, 0, 7); g.fill();
+        g.strokeStyle = '#fde047'; g.lineWidth = 2.5; g.beginPath(); g.arc(t.x, t.y, 22 + 3 * Math.sin(now * 4), 0, 7); g.stroke();
+        g.fillStyle = '#fde047'; g.beginPath(); g.moveTo(t.x, t.y - 34); g.lineTo(t.x - 7, t.y - 46); g.lineTo(t.x + 7, t.y - 46); g.fill();
+      } else if (cur.me.role === 'traitor') { g.strokeStyle = '#ffffff40'; g.lineWidth = 1.5; g.beginPath(); g.arc(t.x, t.y, 18, 0, 7); g.stroke(); }
     }
     for (const b of cur.bodies) { g.save(); g.translate(b.x, b.y); g.fillStyle = BODY[b.s]; g.beginPath(); g.ellipse(0, 6, R, 9, 0, 0, 7); g.fill(); g.fillStyle = '#e2e8f0'; g.fillRect(-3, -6, 6, 12); g.fillStyle = '#7f1d1d'; g.beginPath(); g.ellipse(4, 12, 12, 4, 0, 0, 7); g.fill(); g.restore(); }
     const drawOrder = cur.pl.map(o => P(o.s)).sort((a, b) => a.y - b.y);
@@ -454,8 +460,8 @@ function mountStation(el, ctx) {
   return {
     update(snap) {
       prev = cur; cur = snap; at = performance.now();
-      for (const e of snap.ev || []) { if (e === 'kill') { sfx('boom'); buzz([60, 30, 60]); } if (e === 'died') { sfx('bad'); buzz([200]); } if (e === 'task') sfx('chip'); }
-      if (prev && prev.ph !== 'meeting' && snap.ph === 'meeting') { sfx('turn'); buzz([100, 60, 100]); }
+      for (const e of snap.ev || []) { if (e === 'kill') { sfx('zap'); buzz([60, 30, 60]); } if (e === 'died') { sfx('zap'); buzz([200]); } if (e === 'task') sfx('taskdone'); }
+      if (prev && prev.ph !== 'meeting' && snap.ph === 'meeting') { sfx('alarm'); buzz([100, 60, 100]); }
       const hk = JSON.stringify([snap.bar, { ...snap.me, x: 0, y: 0 }, snap.ph]); if (hk !== hudKey) { hudKey = hk; renderHud(); }
       const ok = JSON.stringify([snap.ph, snap.meeting, snap.done, snap.ph === 'intro' ? snap.me.role : 0]); if (ok !== overKey) { overKey = ok; renderOver(); }
     },

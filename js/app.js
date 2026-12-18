@@ -13,7 +13,7 @@ const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12)
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const BUILD = '1.11.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.11.1'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 9; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -50,7 +50,7 @@ function home() {
     h('div', { class: 'game-icons' }, GAME_LIST.map(g => iconEl(g.meta.id, g.meta.name))),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and the Conquest map art made with ElevenLabs.'))));
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects, the Conquest map and the Sus Station art made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 
