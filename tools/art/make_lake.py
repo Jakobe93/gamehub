@@ -6,14 +6,14 @@ import json, math, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy import ndimage
-from shapely.geometry import shape, Polygon, MultiPolygon
+from shapely.geometry import shape, Polygon, MultiPolygon, Point
 from skimage import measure
 
 g = shape(json.load(open('superior.json')))
 LAT0 = 47.7
 kx = math.cos(math.radians(LAT0))
 minx, miny, maxx, maxy = g.bounds
-BOX = dict(x=130, y=74, w=400)                     # where the lake sits on the 640×420 board
+BOX = dict(x=122, y=62, w=396)                     # where the lake sits on the 640×420 board, inside its shoreline track
 sc = BOX['w'] / ((maxx - minx) * kx)
 def P(lon, lat): return (BOX['x'] + (lon - minx) * kx * sc, BOX['y'] + (maxy - lat) * sc)
 def unP(x, y): return (minx + (x - BOX['x']) / sc / kx, maxy - (y - BOX['y']) / sc)
@@ -77,3 +77,43 @@ for lv in LEVELS:
     layers.append(ds)
     print('level', lv, 'chars', len(ds), file=sys.stderr)
 json.dump({'layers': layers, 'box': [round(v, 1) for v in proj.bounds]}, open('lake-art.json', 'w'))
+
+# ---- the peg track follows the shoreline: a smoothed outline a little way out from the shore; lanes are offsets of it
+from shapely.geometry import LineString
+ref = proj.buffer(54, quad_segs=16).buffer(-24, quad_segs=16)    # fill the bays, keep the lake's silhouette
+ref = Polygon(ref.exterior).simplify(0.8)
+def resample(ring, step):
+    ls = LineString(ring.coords); L = ls.length; n = int(L / step)
+    return np.array([[ls.interpolate(i * L / n).x, ls.interpolate(i * L / n).y] for i in range(n)])
+pts = resample(ref.exterior, 1.5)
+for _ in range(60):                                                # smooth so lane offsets stay clean
+    pts = (np.roll(pts, 1, 0) + 2 * pts + np.roll(pts, -1, 0)) / 4
+# orient clockwise on screen (y down) and start at the bottom middle of the track
+area = 0.5 * np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1])
+if area < 0: pts = pts[::-1]
+cx = (proj.bounds[0] + proj.bounds[2]) / 2
+k0 = int(np.argmin([abs(p[0] - cx) + (0 if p[1] > proj.centroid.y else 1e6) for p in pts]))
+pts = np.roll(pts, -k0, 0)
+seg = np.linalg.norm(np.roll(pts, -1, 0) - pts, axis=1); s_at = np.concatenate([[0], np.cumsum(seg)[:-1]]); P = seg.sum()
+tang = np.roll(pts, -1, 0) - np.roll(pts, 1, 0); tang /= np.linalg.norm(tang, axis=1)[:, None]
+norm = np.stack([tang[:, 1], -tang[:, 0]], 1)                      # outward for a clockwise ring on screen
+if Polygon(pts).contains(Point(*(pts[0] + norm[0] * 5))): norm = -norm
+def at(s, d):
+    s %= P; i = int(np.searchsorted(s_at, s, side='right') - 1); t = (s - s_at[i]) / seg[i]
+    p = pts[i] * (1 - t) + pts[(i + 1) % len(pts)] * t; nv = norm[i] * (1 - t) + norm[(i + 1) % len(pts)] * t; nv /= np.linalg.norm(nv)
+    return p + nv * d
+GAP, START = 0.9, 34
+sp = (P - START - 14) / (119 + 23 * GAP)
+track = {}
+for n in (2, 3):
+    offs = [(n - 1 - l - (n - 1) / 2) * 12.5 for l in range(n)]       # lane 0 outside
+    lanes = []
+    for d in offs:
+        hs = [at(16, d)] + [at(START + (k + (k // 5) * GAP) * sp, d) for k in range(120)]
+        lanes.append([[round(float(x), 1), round(float(y), 1)] for x, y in hs])
+    edge = lambda d: 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in (at(s, d) for s in np.arange(0, P, 3))) + 'Z'
+    track[n] = dict(lanes=lanes, fin=[round(float(v), 1) for v in at(0, 0)], outer=edge(offs[0] + 8.5), inner=edge(offs[-1] - 8.5),
+                    seps=[edge((offs[l] + offs[l + 1]) / 2) for l in range(n - 1)])
+    inner_min = min(proj.exterior.distance(Point(*at(s, offs[-1]))) for s in np.arange(0, P, 4))
+    print('n', n, 'inner lane min distance to shore', round(inner_min, 1), 'spacing', round(sp, 2), file=sys.stderr)
+json.dump({'layers': layers, 'box': [round(v, 1) for v in proj.bounds], 'track': track}, open('lake-art.json', 'w'))

@@ -1,7 +1,7 @@
 // Cribbage board skins (approved in the board mockup, 2026-12-18): each returns one SVG string with no player text in it. Two layouts share the game's rules:
 // 'rail' (out along one row and back along the next, as the game draws it now) and 'loop' (one continuous racetrack).
 import { COLORS } from '../ui.js';
-import { LAKE } from './cribbage-lake.js';
+import { LAKE, TRACK } from './cribbage-lake.js';
 
 // ---------- geometry ----------
 const HX = j => 46 + j * 8.35 + Math.floor(j / 5) * 5.4; // 12 groups of five end at x≈598, clear of the finish hole
@@ -69,7 +69,7 @@ function railMarks(n, color, font) {
 // ---------- skins ----------
 export const SKINS = {
   walnut: { name: 'Walnut & Brass', layout: 'rail', blurb: 'The classic: dark oiled walnut, brass-lined holes, a brass finish hole and polished pegs.' },
-  river: { name: 'Lake Superior', layout: 'frame', blurb: 'Pale ash with Lake Superior cut in layers of blue by depth, an engraved compass rose, and the track around the edge.' },
+  river: { name: 'Lake Superior', layout: 'shore', blurb: 'Pale ash with Lake Superior cut in layers of blue by depth, an engraved compass rose, and a track that follows the shoreline.' },
   felt: { name: 'High Roller', layout: 'rail', blurb: 'Casino table: green felt panel in a black lacquer frame with gold trim.' },
   marble: { name: 'Marble & Gold', layout: 'rail', blurb: 'White marble, gold inlay lines and ivory pegs.' },
   maple: { name: 'Racetrack', layout: 'loop', blurb: 'One continuous track around a maple board, with ebony inlay lanes and a skunk line.' },
@@ -184,12 +184,12 @@ function loopBoard(id, st, n) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${under}${top}${pegs(xy, st, peg)}</svg>`;
 }
 
-function skunk(n, color, font, XY = loopXY) {
+function skunk(n, color, font, XY = loopXY, outside = false) {
   // the skunk line sits between holes 90 and 91: finish behind it and you've been skunked
   const [x1, y1] = XY(0, 90, n), [x2, y2] = XY(n - 1, 90, n), [x3, y3] = XY(0, 91, n), [x4, y4] = XY(n - 1, 91, n);
   const ax = (x1 + x3) / 2, ay = (y1 + y3) / 2, bx = (x2 + x4) / 2, by = (y2 + y4) / 2, dx = ax - bx, dy = ay - by, L = Math.hypot(dx, dy);
   const ex = ax + dx / L * 9, ey = ay + dy / L * 9, sx = bx - dx / L * 9, sy = by - dy / L * 9;
-  return `<line x1="${f(ex)}" y1="${f(ey)}" x2="${f(sx)}" y2="${f(sy)}" stroke="${color}" stroke-width="2" stroke-linecap="round"/><text x="${f(sx - dx / L * 16)}" y="${f(sy - dy / L * 16 + 3)}" text-anchor="middle" font-family="${font}" font-size="7" font-weight="700" letter-spacing="1" fill="${color}">SKUNK</text>`;
+  return `<line x1="${f(ex)}" y1="${f(ey)}" x2="${f(sx)}" y2="${f(sy)}" stroke="${color}" stroke-width="2" stroke-linecap="round"/><text x="${f(outside ? ex + dx / L * 16 : sx - dx / L * 16)}" y="${f((outside ? ey + dy / L * 16 : sy - dy / L * 16) + 3)}" text-anchor="middle" font-family="${font}" font-size="7" font-weight="700" letter-spacing="1" fill="${color}">SKUNK</text>`;
 }
 function star(cx, cy, r, fill, hi) {
   let d = ''; for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r * .45 : r; d += (k ? 'L' : 'M') + f(cx + Math.cos(a) * rr) + ' ' + f(cy + Math.sin(a) * rr); }
@@ -236,37 +236,37 @@ function compass(cx, cy, r, ink, id) {
   for (const [t, a] of [['N', -Math.PI / 2], ['E', 0], ['S', Math.PI / 2], ['W', Math.PI]]) o += `<text x="${f(cx + Math.cos(a) * (r + 9))}" y="${f(cy + Math.sin(a) * (r + 9) + 4)}" text-anchor="middle" font-family="Georgia, serif" font-size="11" fill="${ink}" filter="url(#${id}-burn)">${t}</text>`;
   return o;
 }
+// the track follows the shoreline (positions from tools/art/make_lake.py)
+const shoreXY = (lane, hole, n) => hole >= 121 ? TRACK[n].fin : TRACK[n].lanes[lane][Math.max(0, hole)];
 function lakeBoard(id, st, n) {
-  const W = 640, H = 420, xy = frameXY, P = frameP(), ink = '#5e3d22';
-  const path = d => { let o = ''; for (let s = 0; s <= P; s += 3) { const [x, y] = frame(s, d); o += (o ? 'L' : 'M') + f(x) + ' ' + f(y); } return o + 'Z'; };
-  const outer = frameOff(0, n) + 8.5, inner = frameOff(n - 1, n) - 8.5;
+  const W = 640, H = 420, xy = shoreXY, T = TRACK[n], ink = '#5e3d22';
   const blues = ['#8ee8f2', '#4fd0ea', '#27b0e8', '#1c8ade', '#1a64c9', '#1747a3', '#132f78'];
   let defs = pegDefs(id) + grain(`${id}-g1`, .0028, .13, 17, rgb('#a2825c'), 1.5) + grain(`${id}-g2`, .009, .35, 3, rgb('#fffaf0'), 1.1) +
-    holeSym(`${id}-h`, 2.3, '#24160b', '#8a6a48', '#c4a886') + metalDef(id, '#ffffff', '#c9ced6', '#59616d') +
+    holeSym(`${id}-h`, 2.2, '#24160b', '#8a6a48', '#c4a886') +
     `<clipPath id="${id}-clip"><rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="22"/></clipPath>
     <filter id="${id}-drop" x="-.05" y="-.1" width="1.1" height="1.3"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-opacity=".55"/></filter>
     <filter id="${id}-cut" x="-.05" y="-.05" width="1.1" height="1.1"><feDropShadow dx="0" dy="1.4" stdDeviation="1.3" flood-color="#08142c" flood-opacity=".6"/></filter>
     <filter id="${id}-burn" x="-.1" y="-.1" width="1.2" height="1.2"><feGaussianBlur in="SourceGraphic" stdDeviation=".7" result="b"/><feComponentTransfer in="b" result="h"><feFuncA type="linear" slope=".45"/></feComponentTransfer><feMerge><feMergeNode in="h"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
     <linearGradient id="${id}-bev" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".04" stop-color="#fff" stop-opacity="0"/><stop offset=".96" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient>`;
   const shape = `<rect x="2" y="2" width="${W - 4}" height="${H - 4}" rx="22"`;
-  let bg = `${shape} fill="#efe4cf" filter="url(#${id}-drop)"/><g clip-path="url(#${id}-clip)">${shape} fill="#000" filter="url(#${id}-g1)" opacity=".6"/>${shape} fill="#000" filter="url(#${id}-g2)" opacity=".35"/></g>${shape} fill="url(#${id}-bev)"/>`;
-  // burnt track edges, faint lane lines
-  bg += `<g filter="url(#${id}-burn)"><path d="${path(outer)}" fill="none" stroke="${ink}" stroke-width="1.3"/><path d="${path(inner)}" fill="none" stroke="${ink}" stroke-width="1.3"/></g>` +
-    Array.from({ length: n - 1 }, (_, l) => `<path d="${path((frameOff(l, n) + frameOff(l + 1, n)) / 2)}" fill="none" stroke="${ink}" stroke-width=".5" opacity=".45"/>`).join('');
+  let bg = `${shape} fill="#efe4cf" filter="url(#${id}-drop)"/><g clip-path="url(#${id}-clip)">${shape} fill="#000" filter="url(#${id}-g1)" opacity=".6"/>${shape} fill="#000" filter="url(#${id}-g2)" opacity=".35"/></g>${shape} fill="url(#${id}-bev)"/>` +
+    `<rect x="12" y="12" width="${W - 24}" height="${H - 24}" rx="14" fill="none" stroke="${ink}" stroke-width="1" opacity=".55" filter="url(#${id}-burn)"/>`;
+  // burnt track edges hugging the shore, faint lane lines
+  bg += `<g filter="url(#${id}-burn)"><path d="${T.outer}" fill="none" stroke="${ink}" stroke-width="1.3"/><path d="${T.inner}" fill="none" stroke="${ink}" stroke-width="1.3"/></g>` +
+    T.seps.map(d => `<path d="${d}" fill="none" stroke="${ink}" stroke-width=".5" opacity=".45"/>`).join('');
   // the lake, layer on layer, each casting a little shadow on the one below
   bg += LAKE.map((d, i) => `<path d="${d}" fill="${blues[i]}" fill-rule="evenodd" filter="url(#${id}-cut)"/>`).join('');
-  // engraving
-  bg += compass(122, 128, 37, ink, id) +
+  bg += compass(78, 92, 34, ink, id) +
     `<g fill="${ink}" filter="url(#${id}-burn)" font-family="Georgia, serif">
-      <text x="572" y="82" text-anchor="end" font-size="9.5" letter-spacing=".6">Deepest point 1,333 ft</text>
-      <text x="572" y="96" text-anchor="end" font-size="9.5" letter-spacing=".6">350 miles end to end</text>
-      <text x="572" y="110" text-anchor="end" font-size="9.5" letter-spacing=".6" font-style="italic">Gichigami, the great sea</text>
-      <text x="320" y="318" text-anchor="middle" font-size="36" letter-spacing="1">Lake Superior</text>
-      <text x="320" y="340" text-anchor="middle" font-size="12" letter-spacing="3">47.7° N · 87.5° W</text>
+      <text x="320" y="354" text-anchor="middle" font-size="34" letter-spacing="1">Lake Superior</text>
+      <text x="320" y="374" text-anchor="middle" font-size="12" letter-spacing="3">47.7° N · 87.5° W</text>
+      <text x="40" y="382" font-size="9.5" letter-spacing=".6">Deepest point 1,333 ft</text>
+      <text x="40" y="396" font-size="9.5" letter-spacing=".6">350 miles end to end</text>
+      <text x="600" y="396" text-anchor="end" font-size="9.5" letter-spacing=".6" font-style="italic">Gichigami, the great sea</text>
     </g>` +
-    skunk(n, '#8b1e1e', 'Georgia, serif', frameXY) +
-    st.lanes.map((s, l) => { const [x, y] = frameXY(l, 0, n); return `<circle cx="${f(x)}" cy="${f(y)}" r="4.6" fill="none" stroke="${COLORS[s]}" stroke-width="1.6"/>`; }).join('');
-  const [fx, fy] = frameXY(0, 121, n);
-  const top = `<circle cx="${f(fx)}" cy="${f(fy)}" r="${4 + n * 3.5}" fill="#132f78" stroke="${ink}" stroke-width="1.2"/><circle cx="${f(fx)}" cy="${f(fy)}" r="3" fill="#0b0603"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${top}${pegs(xy, st, glossPeg(id, 5.2))}</svg>`;
+    skunk(n, '#8b1e1e', 'Georgia, serif', shoreXY, true) +
+    st.lanes.map((s, l) => { const [x, y] = shoreXY(l, 0, n); return `<circle cx="${x}" cy="${y}" r="4.4" fill="none" stroke="${COLORS[s]}" stroke-width="1.6"/>`; }).join('');
+  const [fx, fy] = T.fin;
+  const top = `<circle cx="${fx}" cy="${fy}" r="${4 + n * 3.3}" fill="#132f78" stroke="${ink}" stroke-width="1.2"/><circle cx="${fx}" cy="${fy}" r="3" fill="#0b0603"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${top}${pegs(xy, st, glossPeg(id, 5))}</svg>`;
 }
