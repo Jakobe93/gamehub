@@ -27,12 +27,12 @@ function playU(st, seat, k, i) {
   if (st.big.every(x => x != null)) { st.draws++; st.done = { w: null }; say(st, 'Draw.'); return; }
   st.force = i; st.turn = 1 - seat;
 }
-function botU(st, seat) {
+function botU(st, seat, noise = 2) {
   const moves = legalU(st);
   const lineGain = (b, who) => LINES.filter(l => l.filter(x => b[x] === who).length === 2 && l.some(x => b[x] == null)).length;
   let best = -1e9, pick = moves[0];
   for (const [k, i] of moves) {
-    let v = Math.random() * 2;
+    let v = Math.random() * noise;
     const g = st.g[k].slice(); g[i] = seat;
     if (winner(g)) { v += 40; const big = st.big.slice(); big[k] = seat; if (winner(big.map(x => x === -1 ? null : x))) v += 1000; v += [4, 0, 4, 0, 8, 0, 4, 0, 4][k]; }
     const o = st.g[k].slice(); o[i] = 1 - seat; if (winner(o)) v += 30; // block
@@ -44,6 +44,48 @@ function botU(st, seat) {
     if (v > best) { best = v; pick = [k, i]; }
   }
   return { g: pick[0], i: pick[1] };
+}
+// Ultimate, Expert and Godlike: try each move, then finish the game many times with random moves; keep the move that wins most
+function playoutU(st, seat, ms) {
+  const moves = legalU(st), stop = performance.now() + ms, wins = moves.map(() => 0), runs = moves.map(() => 0);
+  const quiet = { ...st, log: [] };
+  for (let round = 0; performance.now() < stop || round < 4; round++) for (let m = 0; m < moves.length; m++) {
+    const w = { ...quiet, g: st.g.map(b => b.slice()), big: st.big.slice(), wins: [0, 0], draws: 0, done: null, log: [] };
+    try {
+      playU(w, seat, ...moves[m]);
+      for (let k = 0; !w.done && k < 81; k++) { const lm = legalU(w); const [a, b] = lm[Math.floor(Math.random() * lm.length)]; playU(w, w.turn, a, b); }
+    } catch { continue; }
+    runs[m]++; wins[m] += w.done?.w === seat ? 1 : w.done?.w == null ? 0.4 : 0;
+  }
+  let best = -1, pick = moves[0];
+  moves.forEach((mv, m) => { const v = wins[m] / Math.max(1, runs[m]); if (v > best) { best = v; pick = mv; } });
+  return { g: pick[0], i: pick[1] };
+}
+// Ultimate, Godlike: a search tree (UCT) grown from many random games for about a second
+function treeU(st, seat, ms) {
+  const copy = w => ({ ...w, g: w.g.map(b => b.slice()), big: w.big.slice(), wins: [0, 0], draws: 0, done: null, log: [] });
+  const root = { kids: [], untried: legalU(st), n: 0, w: 0, who: 1 - seat };
+  const stop = performance.now() + ms;
+  while (performance.now() < stop) {
+    const w = copy(st); let node = root; const path = [root];
+    try {
+      while (!node.untried.length && node.kids.length && !w.done) {
+        const ln = Math.log(node.n);
+        node = node.kids.reduce((b, k) => { const u = k.w / k.n + 1.25 * Math.sqrt(ln / k.n); return u > b[0] ? [u, k] : b; }, [-1, null])[1];
+        playU(w, w.turn, ...node.mv); path.push(node);
+      }
+      if (node.untried.length && !w.done) {
+        const mv = node.untried.splice(Math.floor(Math.random() * node.untried.length), 1)[0], who = w.turn;
+        playU(w, who, ...mv);
+        const kid = { mv, kids: [], untried: w.done ? [] : legalU(w), n: 0, w: 0, who }; node.kids.push(kid); node = kid; path.push(kid);
+      }
+      for (let k = 0; !w.done && k < 81; k++) { const lm = legalU(w); playU(w, w.turn, ...lm[Math.floor(Math.random() * lm.length)]); }
+    } catch { continue; }
+    const win = w.done?.w;
+    for (const nd of path) { nd.n++; nd.w += win == null ? 0.5 : win === nd.who ? 1 : 0; }
+  }
+  const best = root.kids.reduce((b, k) => k.n > b.n ? k : b, root.kids[0] || { mv: legalU(st)[0] });
+  return { g: best.mv[0], i: best.mv[1] };
 }
 function renderU(el, st, ctx, mine, marks) {
   const legal = mine ? legalU(st) : [];
@@ -62,7 +104,7 @@ function renderU(el, st, ctx, mine, marks) {
 }
 
 export default {
-  meta: { id: 'tictactoe', name: 'Tic Tac Toe', min: 2, max: 2, blurb: 'Three in a row. Best of as many as you like.',
+  meta: { levels: true, id: 'tictactoe', name: 'Tic Tac Toe', min: 2, max: 2, blurb: 'Three in a row. Best of as many as you like.',
     rules: 'Take turns placing your mark. Three in a row (across, down or diagonal) wins the round. Tap <b>Next round</b> to keep a running score; the loser goes first.<br><br><b>Ultimate</b> (option): nine small boards make one big board. The square you play in sends your opponent to the matching small board. Win a small board to claim that square of the big one. Sent to a board that is already won or full? Play anywhere. Three small boards in a row wins.',
     options: [{ key: 'mode', label: 'Mode', def: 'classic', choices: [['Classic', 'classic'], ['Ultimate', 'ultimate']] }] },
   setup(p, o = {}) { return { p, ult: o.mode === 'ultimate', ...(o.mode === 'ultimate' ? freshU() : {}), b: Array(9).fill(null), turn: 0, wins: [0, 0], draws: 0, first: 0, done: null, log: [] }; },
@@ -81,9 +123,11 @@ export default {
   },
   bot(st, seat) {
     if (st.done) return { type: 'next' };
-    if (st.ult) return botU(st, seat);
+    const lv = st.p[seat].level || 2;
+    if (st.ult) return lv === 1 ? (([g, i]) => ({ g, i }))(legalU(st)[rnd(legalU(st).length)]) : lv === 5 ? treeU(st, seat, 1000) : lv === 4 ? playoutU(st, seat, 250) : botU(st, seat, lv === 2 ? 14 : 2);
     const free = st.b.map((x, i) => x == null ? i : -1).filter(i => i >= 0);
-    if (Math.random() < 0.2) return { i: free[rnd(free.length)] };
+    // classic: Easy often plays anywhere, Hard rarely slips, Expert and Godlike never lose
+    if (Math.random() < { 1: 0.7, 2: 0.35, 3: 0.12, 4: 0, 5: 0 }[lv]) return { i: free[rnd(free.length)] };
     let best = -99, pick = free[0];
     for (const i of free) { st.b[i] = seat; const s = minimax(st.b, seat, 1 - seat); st.b[i] = null; if (s > best) { best = s; pick = i; } }
     return { i: pick };

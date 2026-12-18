@@ -9,7 +9,7 @@ async def main():
         for pg in (A, B): pg.on('pageerror', lambda e: errs.append(str(e)[:150])); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text[:150]))
         # local: chess vs Hard bot (Stockfish from inside the file) + wordsmith dictionary
         await A.goto(URL); await A.fill('input[placeholder="Your name"]', 'Jakobe'); await A.click('text=Play on this device'); await A.click('text=+ Bot')
-        await A.click('.gcard:has-text("Chess")'); await A.click('.opt:has-text("Bot strength") button:has-text("Hard")'); await A.click('.pick-info button:has-text("Start")')
+        await A.click('.gcard:has-text("Chess")'); await A.locator('select.lvl').first.select_option('3'); await A.click('.pick-info button:has-text("Start")')
         sq = A.locator('.board8 .sq'); await sq.nth(52).click(); await sq.nth(36).click(); await A.wait_for_timeout(3500)
         await A.click('.ctl:has-text("Hint")'); await A.wait_for_timeout(2500)
         print('chess moves:', await A.locator('.mv').text_content(), '| hint:', await A.locator('.hinttext').text_content() if await A.locator('.hinttext').count() else None)

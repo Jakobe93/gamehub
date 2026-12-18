@@ -1,6 +1,7 @@
 import { h, scoreStrip, logEl, btn } from '../ui.js';
 import { fail, say, humanSeats } from '../engine.js';
 import { deck, range, sortHand, removeCard, hideHands, trickTable, handRow, same } from '../cards.js';
+import { level, pickRandom, mcPick } from '../botkit.js';
 
 const team = s => s % 2;
 function deal(st) {
@@ -35,7 +36,7 @@ function estimate(hand) {
 }
 
 export default {
-  meta: { id: 'spades', name: 'Spades', min: 4, max: 4, hidden: true, blurb: 'Bid, then make your tricks. Partners sit across.',
+  meta: { levels: true, id: 'spades', name: 'Spades', min: 4, max: 4, hidden: true, blurb: 'Bid, then make your tricks. Partners sit across.',
     rules: 'Teams: you and the player across from you. Everyone bids how many tricks they\'ll take, and your team needs your combined bid. <b>Spades are always trump</b> and can\'t be led until one has been played. Making your bid scores 10 per trick, and each extra trick is a <b>bag</b> worth 1. Every 10 bags costs 100. Miss your bid and you lose 10 per trick bid. Bid <b>Nil</b> to take zero tricks for +100, or −100 if you take any. First team to 500 wins.<br><br><b>Blind nil</b> (option): if your team is 100 or more behind, you can bid nil before looking at your cards, for +200 or −200.',
     options: [{ key: 'blind', label: 'Blind nil', def: true, choices: [['On', true], ['Off', false]] }, { key: 'target', label: 'Play to', def: 500, choices: [['500', 500], ['300', 300]] }] },
   setup(p, o = {}) { const st = { p, blindOk: o.blind !== false, target: o.target || 500, scores: [0, 0], bags: [0, 0], dealer: 3, log: [], done: null }; deal(st); return st; },
@@ -88,7 +89,14 @@ export default {
   },
   bot(st, seat) {
     if (st.phase === 'scored') return { type: 'next' };
-    const hand = st.hands[seat];
+    const hand = st.hands[seat], lv = level(st, seat);
+    if (lv === 1) return st.phase === 'bid' ? { type: 'bid', bid: Math.max(1, Math.min(13, estimate(hand) + Math.floor(Math.random() * 5) - 2)) } : { card: pickRandom(legalPlays(st, seat)) };
+    if (lv >= 3) {
+      // Hard+: play each option out to the end of the hand (Godlike with the real hands) and keep what's best for my team
+      const t = seat % 2, mc = { rollouts: lv === 3 ? 16 : lv === 4 ? 28 : 32, peek: lv === 5, over: w => w.phase === 'scored', score: w => w.scores[t] - w.scores[1 - t] };
+      if (st.phase === 'play') return mcPick(this, st, seat, legalPlays(st, seat).map(card => ({ card })), mc);
+      if (st.phase === 'bid' && lv >= 4) { const e = Math.max(1, estimate(hand)); const bids = [...new Set([e - 2, e - 1, e, e + 1, e + 2].filter(b => b >= 1 && b <= 13))]; if (st.bids[(seat + 2) % 4] !== 0 && !hand.some(c => c.s === 'S' && c.r > 10)) bids.push(0); return mcPick(this, st, seat, bids.map(bid => ({ type: 'bid', bid })), { ...mc, rollouts: lv === 4 ? 16 : 24 }); }
+    }
     if (st.phase === 'bid') {
       let b = estimate(hand);
       const partnerBid = st.bids[(seat + 2) % 4];

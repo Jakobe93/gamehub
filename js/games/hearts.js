@@ -1,6 +1,11 @@
 import { h, cardEl, scoreStrip, logEl, btn } from '../ui.js';
 import { fail, say, humanSeats } from '../engine.js';
 import { deck, range, sortHand, removeCard, hideHands, trickTable, handRow, same } from '../cards.js';
+import { level, pickRandom, mcPick } from '../botkit.js';
+
+// Expert and Godlike judge a card by how the rest of the hand plays out: fewer points for me, more for the others
+const handOver = w => w.phase !== 'play';
+const handValue = (w, s) => { const hp = w.handPts || []; const o = hp.filter((_, i) => i !== s); return -(hp[s] || 0) + o.reduce((a, b) => a + b, 0) / Math.max(1, o.length) * 0.3; };
 
 const pts = c => c.s === 'H' ? 1 : (c.s === 'S' && c.r === 12) ? 13 : 0;
 const isQS = c => c.s === 'S' && c.r === 12;
@@ -39,7 +44,7 @@ export function legalPlays(st, seat) {
 }
 
 export default {
-  meta: { id: 'hearts', name: 'Hearts', min: 3, max: 6, hidden: true, blurb: 'Dodge the hearts and the Queen of Spades.',
+  meta: { levels: true, id: 'hearts', name: 'Hearts', min: 3, max: 6, hidden: true, blurb: 'Dodge the hearts and the Queen of Spades.',
     rules: 'Pass 3 cards (left, right, across, then hold). The lowest club (the 2♣ with 4 players) leads the first trick. Follow suit if you can. Hearts can\'t be led until one has been played. Each heart is 1 point and the Q♠ is 13. <b>Low score wins.</b> Take all of them to <b>shoot the moon</b>: everyone else gets 26. The game ends when someone reaches 100. With 3, 5 or 6 players a few low cards are removed so everyone gets the same number, and the lowest club leads. Only 4-player games pass across.<br><br><b>Options:</b> the <b>Jack of Diamonds</b> takes 10 off whoever wins it. <b>Moon</b>: everyone else +26, or the shooter −26. Play to 100 or 50.',
     options: [
       { key: 'jd', label: 'Jack of Diamonds −10', def: false, choices: [['Off', false], ['On', true]] },
@@ -105,8 +110,13 @@ export default {
     }
   },
   bot(st, seat) {
-    const hand = st.hands[seat];
+    const hand = st.hands[seat], lv = level(st, seat);
     if (st.phase === 'scored') return { type: 'next' };
+    if (lv === 1) return st.phase === 'pass' ? { type: 'pass', cards: hand.slice().sort(() => Math.random() - .5).slice(0, 3) } : { card: pickRandom(legalPlays(st, seat)) };
+    if (st.phase === 'play' && lv >= 3) {
+      const opts = legalPlays(st, seat).map(card => ({ card }));
+      return mcPick(this, st, seat, opts, { rollouts: lv === 3 ? 16 : 32, peek: lv === 5, over: handOver, score: handValue });
+    }
     if (st.phase === 'pass') {
       const danger = c => (isQS(c) ? 100 : 0) + (c.s === 'S' && c.r > 12 ? 60 : 0) + (c.s === 'H' ? c.r * 2 : 0) + c.r;
       return { type: 'pass', cards: hand.slice().sort((a, b) => danger(b) - danger(a)).slice(0, 3) };

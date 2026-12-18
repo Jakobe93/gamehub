@@ -1,6 +1,7 @@
 import { h, cardEl, scoreStrip, logEl, btn, suitSym } from '../ui.js';
 import { fail, say, humanSeats } from '../engine.js';
 import { deck, range, sortHand, removeCard, trickTable, handRow, same } from '../cards.js';
+import { level, pickRandom, mcPick } from '../botkit.js';
 
 const RED = { H: 1, D: 1 };
 const partnerSuit = s => ({ S: 'C', C: 'S', H: 'D', D: 'H' }[s]);
@@ -47,7 +48,7 @@ function startPlay(st) {
 }
 
 export default {
-  meta: { id: 'euchre', name: 'Euchre', min: 4, max: 4, hidden: true, blurb: 'Call trump, partner up, take 3 of 5 tricks.',
+  meta: { levels: true, id: 'euchre', name: 'Euchre', min: 4, max: 4, hidden: true, blurb: 'Call trump, partner up, take 3 of 5 tricks.',
     rules: 'Teams: you and the player across. A card is turned up. Going around, anyone can <b>order it up</b> to make that suit trump (the dealer picks it up and discards). If everyone passes, name any other suit, and the dealer must pick one if it comes back around. The Jack of trump (<b>right bower</b>) is highest, then the other Jack of the same color (<b>left bower</b>). The team that called trump needs 3 tricks: 1 point, all 5 is 2 (4 if alone). Fall short and you\'re <b>euchred</b>, giving the other team 2. First to 10.<br><br><b>Stick the dealer</b> (option, on by default): turn it off and a hand where everyone passes twice is thrown in and redealt.',
     options: [{ key: 'stick', label: 'Stick the dealer', def: true, choices: [['On', true], ['Off', false]] }] },
   setup(p, o = {}) { const st = { p, stick: o.stick !== false, scores: [0, 0], dealer: 0, log: [], done: null }; deal(st); return st; },
@@ -102,7 +103,25 @@ export default {
   },
   bot(st, seat) {
     if (st.phase === 'scored') return { type: 'next' };
-    const hand = st.hands[seat];
+    const hand = st.hands[seat], lv = level(st, seat);
+    if (lv === 1) {
+      if (st.phase === 'call1') return Math.random() < 0.25 ? { type: 'order' } : { type: 'pass' };
+      if (st.phase === 'call2') { const suits = [...'SHDC'].filter(x => x !== st.up.s); return seat === st.dealer && st.stick !== false || Math.random() < 0.25 ? { type: 'name', suit: pickRandom(suits) } : { type: 'pass' }; }
+      if (st.phase === 'discard') return { card: pickRandom(hand) };
+      return { card: pickRandom(legalPlays(st, seat)) };
+    }
+    if (lv >= 3) {
+      // Hard+: play each option out to the end of the hand (Godlike with the real hands); Expert+ also decide trump this way
+      const t = team(seat), d0 = st.dealer, mc = { rollouts: lv === 3 ? 16 : lv === 4 ? 28 : 32, peek: lv === 5, over: w => w.phase === 'scored' || w.dealer !== d0, score: w => w.scores[t] - w.scores[1 - t] };
+      if (st.phase === 'play') return mcPick(this, st, seat, legalPlays(st, seat).map(card => ({ card })), mc);
+      if (st.phase === 'discard') return mcPick(this, st, seat, hand.map(card => ({ card })), mc);
+      if (lv >= 4 && st.phase === 'call1') return mcPick(this, st, seat, [{ type: 'pass' }, { type: 'order' }, { type: 'order', alone: true }], { ...mc, rollouts: lv === 4 ? 20 : 28 });
+      if (lv >= 4 && st.phase === 'call2') {
+        const acts = [...'SHDC'].filter(x => x !== st.up.s).flatMap(suit => [{ type: 'name', suit }, { type: 'name', suit, alone: true }]);
+        if (!(seat === st.dealer && st.stick !== false)) acts.push({ type: 'pass' });
+        return mcPick(this, st, seat, acts, { ...mc, rollouts: lv === 4 ? 16 : 24 });
+      }
+    }
     if (st.phase === 'call1') {
       const t = st.up.s;
       let s = strength(hand, t);

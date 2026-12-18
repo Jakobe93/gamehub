@@ -147,7 +147,10 @@ function san(st, m, n) {
   return s;
 }
 const VAL_PTS = { P: 1, N: 3, B: 3, R: 5, Q: 9 };
-const LEVELS = { easy: { own: 1, noise: 160 }, medium: { sf: 3, ms: 250, own: 2 }, hard: { sf: 10, ms: 700, own: 3 }, max: { sf: 20, ms: 1500, own: 3 } };
+// bot levels, picked per bot in the lobby (1 Easy … 5 Godlike: full-strength Stockfish thinking longer)
+const LEVELS = { 1: { own: 1, noise: 160, name: 'easy' }, 2: { sf: 3, ms: 250, own: 2, name: 'normal' }, 3: { sf: 8, ms: 500, own: 3, name: 'hard' }, 4: { sf: 14, ms: 1000, own: 3, name: 'expert' }, 5: { sf: 20, ms: 2500, own: 3, name: 'godlike' } };
+const OLD = { easy: 1, medium: 2, hard: 3, max: 5 };
+const botLevel = (st, seat) => LEVELS[st.p[seat]?.level || OLD[st.level] || 2];
 const seatOf = (st, color) => color === 0 ? st.white : 1 - st.white;
 function snapshot(st) { return { b: st.b.join(''), turn: st.turn, castle: st.castle, ep: st.ep, half: st.half, last: st.last, caps: st.caps.map(c => c.length), moves: st.moves.length, clock: st.clock?.slice() }; }
 function restore(st, sn) {
@@ -161,9 +164,8 @@ function restore(st, sn) {
 const PIECE = p => asset(`assets/pieces/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.svg`);
 
 export default {
-  meta: { id: 'chess', name: 'Chess', min: 2, max: 2, blurb: 'Full rules, clocks, and a bot from beginner to grandmaster.',
+  meta: { levels: true, id: 'chess', name: 'Chess', min: 2, max: 2, blurb: 'Full rules, clocks, and a bot from beginner to grandmaster.',
     options: [
-      { key: 'level', label: 'Bot strength', def: 'medium', choices: [['Easy', 'easy'], ['Medium', 'medium'], ['Hard', 'hard'], ['Max', 'max']] },
       { key: 'clock', label: 'Clock', def: 'none', choices: [['None', 'none'], ['3+2', '3+2'], ['5+0', '5+0'], ['10+5', '10+5']] },
       { key: 'color', label: 'First player plays', def: 'white', choices: [['White', 'white'], ['Black', 'black'], ['Random', 'random']] },
       { key: 'help', label: 'Hints & takebacks', def: true, choices: [['On', true], ['Off', false]] }],
@@ -249,7 +251,7 @@ export default {
     if (st.done) return { type: 'next' };
     if (st.undoReq != null) return { type: 'undoAnswer', yes: true };
     if (st.drawOffer != null && st.drawOffer !== seat && evalB(st.b, st.turn) < -150) return { type: 'draw' };
-    const L = LEVELS[st.level] || LEVELS.medium;
+    const L = botLevel(st, seat);
     const own = () => {
       const me = st.turn, ms = legal(st);
       const depth = Math.min(L.own, ms.length > 30 ? 2 : 3);
@@ -292,7 +294,7 @@ export default {
       if (clk) { const upd = () => { const left = Math.max(0, st.clock[color] - (running ? Date.now() - skew - st.tickAt : 0)); const s = Math.ceil(left / 1000); clk.textContent = left < 10000 ? (left / 1000).toFixed(1) : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }; upd(); if (running) (S.clocks ||= []).push(upd); }
       return h('div', { class: 'pbar' + (!st.done && st.turn === color ? ' on' : '') },
         h('span', { class: 'av', style: { background: COLORS[seat] } }, st.p[seat].name[0].toUpperCase()),
-        h('div', { class: 'pn' }, h('b', null, seat === ctx.seat ? 'You' : st.p[seat].name), h('small', null, (color ? 'Black' : 'White') + (st.p[seat].bot ? ` · ${st.level}` : '') + ` · ${st.wins[seat]} won`)),
+        h('div', { class: 'pn' }, h('b', null, seat === ctx.seat ? 'You' : st.p[seat].name), h('small', null, (color ? 'Black' : 'White') + (st.p[seat].bot ? ` · ${botLevel(st, seat).name}` : '') + ` · ${st.wins[seat]} won`)),
         h('div', { class: 'capt' }, st.caps[color].map(p => h('img', { src: PIECE(p), alt: '' })), diff > 0 ? h('em', null, `+${diff}`) : null), clk);
     };
     S.clocks = [];

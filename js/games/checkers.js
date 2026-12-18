@@ -59,34 +59,43 @@ function apply(st, m) {
   if (!legal(st).length) st.done = { w: 1 - st.turn };
   else if (st.quiet >= 80) st.done = { w: null };
 }
-function evalB(b, me) {
-  let s = 0;
+function evalB(b, me, deep) {
+  let s = 0, pieces = 0;
   for (let i = 0; i < 64; i++) if (b[i]) {
-    const r = i >> 3, adv = b[i].o === 0 ? 7 - r : r;
-    const v = (b[i].k ? 30 : 10 + adv * 0.4) + ((i & 7) > 1 && (i & 7) < 6 ? 0.5 : 0);
-    s += b[i].o === me ? v : -v;
+    const r = i >> 3, c = i & 7, adv = b[i].o === 0 ? 7 - r : r;
+    let v = (b[i].k ? 30 : 10 + adv * 0.4) + (c > 1 && c < 6 ? 0.5 : 0);
+    if (deep) {   // Expert and up: guard the back row, keep pieces together, kings like the centre
+      if (!b[i].k && adv === 0) v += 1.2;
+      if (b[i].k) v += 1 - (Math.abs(3.5 - r) + Math.abs(3.5 - c)) * 0.2;
+      for (const [dr, dc] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const j = (r + dr) * 8 + c + dc; if (r + dr >= 0 && r + dr < 8 && c + dc >= 0 && c + dc < 8 && b[j]?.o === b[i].o) v += 0.15; }
+    }
+    s += b[i].o === me ? v : -v; pieces++;
   }
   return s;
 }
-function search(st, depth, me, a, bb) {
+function search(st, depth, me, a, bb, deep, stop) {
   if (st.done) return st.done.w === me ? 1000 + depth : st.done.w == null ? 0 : -1000 - depth;
-  if (depth <= 0 && st.chain == null) return evalB(st.b, me);
+  if (stop && performance.now() > stop) throw STOP;
+  if (depth <= 0 && st.chain == null) return evalB(st.b, me, deep);
   const max = st.turn === me;
   let best = max ? -1e9 : 1e9;
   for (const m of legal(st)) {
-    const n = { b: st.b.map(x => x && { ...x }), turn: st.turn, chain: st.chain, quiet: st.quiet, fly: st.fly };
+    const n = { b: st.b.map(x => x && { ...x }), turn: st.turn, chain: st.chain, quiet: st.quiet, fly: st.fly, force: st.force };
     apply(n, m);
-    const v = search(n, depth - 1, me, a, bb);
+    const v = search(n, depth - 1, me, a, bb, deep, stop);
     if (max) { best = Math.max(best, v); a = Math.max(a, v); } else { best = Math.min(best, v); bb = Math.min(bb, v); }
     if (a >= bb) break;
   }
   return best;
 }
 
+const STOP = new Error('time');
+// bot levels (per bot, from the lobby): how far ahead it reads, how carefully it scores a position, how often it slips
+const LV = { 1: { depth: 1, noise: 25 }, 2: { depth: 3, noise: 4 }, 3: { depth: 5, noise: 1 }, 4: { depth: 7, noise: 0.2, deep: true }, 5: { ms: 900, noise: 0, deep: true } };
 export default {
-  meta: { id: 'checkers', name: 'Checkers', min: 2, max: 2, blurb: 'Jump, chain, get kinged.',
+  meta: { levels: true, id: 'checkers', name: 'Checkers', min: 2, max: 2, blurb: 'Jump, chain, get kinged.',
     rules: 'Pieces move diagonally forward one square. Jump over an enemy piece to capture it, and keep jumping if you can. By default jumping is your choice; set <b>Jumps: Must jump</b> in the lobby for the official rule where any available capture must be taken. Reach the far row to become a king, which moves both directions. Take every piece or leave your opponent with no moves to win.<br><br><b>Flying kings</b> (option): kings slide any distance and capture from afar, as in international draughts.',
-    options: [{ key: 'level', label: 'Bot level', def: 'normal', choices: [['Easy', 'easy'], ['Normal', 'normal'], ['Hard', 'hard']] },
+    options: [
       { key: 'force', label: 'Jumps', def: false, choices: [['Optional', false], ['Must jump', true]] },
       { key: 'fly', label: 'Flying kings', def: false, choices: [['Off', false], ['On', true]] }] },
   setup(p, o = {}) { return { p, level: o.level || 'normal', fly: !!o.fly, force: !!o.force, b: fresh(), turn: 0, first: 0, chain: null, quiet: 0, wins: [0, 0], done: null, last: null, log: [] }; },
@@ -104,12 +113,16 @@ export default {
   bot(st, seat) {
     if (st.done) return { type: 'next' };
     const ms = legal(st);
+    if (ms.length === 1) return { from: ms[0].from, to: ms[0].to };
+    const lv = st.p[seat].level || { easy: 1, normal: 2, hard: 3 }[st.level] || 2, L = LV[lv];
+    const scoreAll = (depth, stop) => ms.map(m => { const n = clone(st); apply(n, m); return search(n, depth, seat, -1e9, 1e9, L.deep, stop); });
+    let scores;
+    if (L.ms) {   // Godlike: read deeper and deeper until the time is up, keep the deepest finished answer
+      const stop = performance.now() + L.ms; scores = scoreAll(5);
+      for (let d = 7; d <= 20; d += 2) { try { scores = scoreAll(d, stop); } catch (e) { if (e !== STOP) throw e; break; } }
+    } else scores = scoreAll(L.depth);
     let best = -1e9, pick = ms[0];
-    for (const m of ms) {
-      const n = clone(st); apply(n, m);
-      const v = search(n, { easy: 1, normal: 4, hard: 6 }[st.level] ?? 4, seat, -1e9, 1e9) + Math.random() * (st.level === 'easy' ? 25 : 1);
-      if (v > best) { best = v; pick = m; }
-    }
+    ms.forEach((m, k) => { const v = scores[k] + Math.random() * L.noise; if (v > best) { best = v; pick = m; } });
     return { from: pick.from, to: pick.to };
   },
   render(el, st, ctx) {

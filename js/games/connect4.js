@@ -28,14 +28,15 @@ function evalBoard(b, me) {
   }
   return s;
 }
-function search(b, depth, turn, me, a, bb) {
+function search(b, depth, turn, me, a, bb, stop) {
+  if (stop && performance.now() > stop) throw STOP;
   const moves = [3, 2, 4, 1, 5, 0, 6].filter(c => drop(b, c) >= 0);
   if (!moves.length) return 0;
   if (depth === 0) return evalBoard(b, me);
   let best = turn === me ? -1e9 : 1e9;
   for (const c of moves) {
     const r = drop(b, c); b[r * W + c] = turn;
-    const v = lineAt(b, r, c) ? (turn === me ? 1e6 + depth : -1e6 - depth) : search(b, depth - 1, 1 - turn, me, a, bb);
+    const v = lineAt(b, r, c) ? (turn === me ? 1e6 + depth : -1e6 - depth) : search(b, depth - 1, 1 - turn, me, a, bb, stop);
     b[r * W + c] = null;
     if (turn === me) { best = Math.max(best, v); a = Math.max(a, v); } else { best = Math.min(best, v); bb = Math.min(bb, v); }
     if (a >= bb) break;
@@ -43,10 +44,11 @@ function search(b, depth, turn, me, a, bb) {
   return best;
 }
 
+const STOP = new Error('time');
 export default {
-  meta: { id: 'connect4', name: 'Connect Four', min: 2, max: 2, blurb: 'Drop discs, line up four.',
+  meta: { levels: true, id: 'connect4', name: 'Connect Four', min: 2, max: 2, blurb: 'Drop discs, line up four.',
     rules: 'Tap a column to drop your disc. First to line up four in a row (across, down or diagonal) wins the round.',
-    options: [{ key: 'level', label: 'Bot level', def: 'normal', choices: [['Easy', 'easy'], ['Normal', 'normal'], ['Hard', 'hard']] }] },
+    options: [] },
   setup(p, o = {}) { return { p, level: o.level || 'normal', b: Array(W * H).fill(null), turn: 0, first: 0, wins: [0, 0], done: null, last: null, log: [] }; },
   turn: st => st.done ? humanSeats(st) : [st.turn],
   act(st, seat, a) {
@@ -62,15 +64,19 @@ export default {
   },
   bot(st, seat) {
     if (st.done) return { type: 'next' };
-    const depth = { easy: 1, normal: 4, hard: 6 }[st.level] ?? 4, noise = st.level === 'easy' ? 400 : 3;
-    let best = -1e9, pick = 3;
-    for (const c of [3, 2, 4, 1, 5, 0, 6]) {
-      const r = drop(st.b, c); if (r < 0) continue;
-      st.b[r * W + c] = seat;
-      const v = lineAt(st.b, r, c) ? 1e7 : search(st.b, depth, 1 - seat, seat, -1e9, 1e9) + Math.random() * noise;
-      st.b[r * W + c] = null;
-      if (v > best) { best = v; pick = c; }
-    }
+    // levels (per bot, from the lobby): how many moves ahead it reads; Godlike keeps reading deeper for a second
+    const lv = st.p[seat].level || { easy: 1, normal: 2, hard: 3 }[st.level] || 2;
+    const L = { 1: [1, 400], 2: [3, 25], 3: [5, 3], 4: [7, 1], 5: [0, 0] }[lv];
+    const cols = [3, 2, 4, 1, 5, 0, 6].filter(c => drop(st.b, c) >= 0);
+    const scoreAll = (depth, stop) => cols.map(c => {
+      const b = st.b.slice(), r = drop(b, c); b[r * W + c] = seat;
+      return lineAt(b, r, c) ? 1e7 : search(b, depth, 1 - seat, seat, -1e9, 1e9, stop);
+    });
+    let scores;
+    if (lv === 5) { const stop = performance.now() + 1000; scores = scoreAll(6); for (let d = 8; d <= 42; d++) { try { scores = scoreAll(d, stop); } catch (e) { if (e !== STOP) throw e; break; } } }
+    else scores = scoreAll(L[0]);
+    let best = -1e9, pick = cols[0];
+    cols.forEach((c, k) => { const v = scores[k] + Math.random() * L[1]; if (v > best) { best = v; pick = c; } });
     return { c: pick };
   },
   render(el, st, ctx) {
