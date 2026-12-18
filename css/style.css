@@ -1076,3 +1076,16 @@ select.inp { appearance: auto; }
 .ah-over { position: absolute; inset: 0; display: none; place-items: center; background: #000a; z-index: 3; } .ah-over.on { display: grid; }
 .ah-card { background: #0d1222ee; border: 1px solid #ffffff22; border-radius: 14px; padding: 18px 24px; text-align: center; display: grid; gap: 8px; color: #e2e8f0; animation: pop .25s; }
 .ah-card h2 { margin: 0; font: 700 32px Rajdhani; letter-spacing: .1em; } .ah-final { font: 700 40px Rajdhani; margin: 0; }
+/* Pinball */
+.pb-wrap { position: relative; height: calc(100vh - 78px); height: calc(100dvh - 78px); min-height: 380px; border-radius: 10px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #050508; }
+.pb-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pb-launch { position: absolute; right: 12px; bottom: 14px; width: 74px; height: 74px; border-radius: 50%; border: 2px solid #ffffff55; background: radial-gradient(circle, #dc2626, #7f1d1d); color: #fff; font: 700 14px Rajdhani; letter-spacing: .1em; display: none; z-index: 2; touch-action: none; }
+.pb-launch.on { display: block; animation: glow 1.2s infinite; }
+.pb-nudge { position: absolute; left: 10px; top: 10px; padding: 4px 10px; border-radius: 6px; border: 1px solid #ffffff33; background: #000a; color: #cbd5e1; font: 700 12px Rajdhani; letter-spacing: .08em; z-index: 2; }
+@media (pointer: fine) { .pb-nudge { display: none; } }
+.pb-board { position: absolute; right: 8px; top: 8px; display: grid; gap: 2px; font: 600 13px Rajdhani, sans-serif; color: #e2e8f0; background: #000b; border-radius: 8px; padding: 6px 8px; pointer-events: none; min-width: 140px; }
+.pb-board:empty { display: none; } .pb-board div { display: flex; align-items: center; gap: 6px; } .pb-board div.me { font-weight: 700; } .pb-board i { width: 8px; height: 8px; border-radius: 50%; } .pb-board span { margin-left: auto; color: #fde68a; }
+.pb-over { position: absolute; inset: 0; display: none; place-items: center; background: #000b; z-index: 3; overflow: auto; } .pb-over.on { display: grid; }
+.pb-card { background: #0d1222ee; border: 1px solid #ffffff22; border-radius: 14px; padding: 18px 22px; text-align: center; display: grid; gap: 8px; color: #e2e8f0; min-width: 280px; animation: pop .25s; }
+.pb-card h2 { margin: 0; font: 700 30px Rajdhani; letter-spacing: .12em; } .pb-final { font: 700 26px Rajdhani; margin: 0; } .pb-final b { color: #fde68a; font-size: 18px; }
+.pb-room, .pb-hs { display: grid; gap: 2px; text-align: left; } .pb-room div, .pb-hs div { display: flex; gap: 8px; } .pb-room span, .pb-hs span { margin-left: auto; color: #fde68a; }
