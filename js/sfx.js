@@ -58,6 +58,9 @@ const SOUNDS = {
     const t = c.currentTime + 0.3, n = noise(c, 0.7), f = c.createBiquadFilter(); f.type = 'bandpass'; f.frequency.setValueAtTime(900, t); f.frequency.exponentialRampToValueAtTime(3500, t + 0.25); f.Q.value = 0.6;
     n.connect(f); env(c, f, t, 0.4, 0.01, 0.6); n.start(t); n.stop(t + 0.7);
   },
+  // Star Swarm: a short burst for small explosions, a rising chime for power-ups
+  pop: c => { const t = c.currentTime, n = noise(c, 0.18), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(200, t + 0.16); n.connect(f); env(c, f, t, 0.22, 0.003, 0.15); n.start(t); n.stop(t + 0.2); },
+  power: c => { const t = c.currentTime; [660, 990, 1320].forEach((f, k) => tone(c, f, t + k * 0.05, 0.12, 'square', 0.05)); },
   ping: c => { const t = c.currentTime; [0, 0.45].forEach((k, j) => tone(c, 1320, t + k, 0.9, 'sine', j ? 0.05 : 0.12)); },
   torpedo: c => { const t = c.currentTime, n = noise(c, 0.9), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400, t); f.frequency.linearRampToValueAtTime(1600, t + 0.8); n.connect(f); env(c, f, t, 0.25, 0.2, 0.7); n.start(t); n.stop(t + 0.95); },
 };
