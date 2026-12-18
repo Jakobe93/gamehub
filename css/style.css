@@ -999,3 +999,8 @@ select.inp { appearance: auto; }
   .board8, .b8-pick { width: min(660px, 72vh); }
   .table { min-height: 320px; }
 }
+
+/* bot difficulty in the lobby */
+.seat select.lvl { margin-left: auto; background: var(--bg2, #151a2a); color: var(--text, #e5e7eb); border: 1px solid var(--line, #1f2937); border-radius: 6px; padding: 4px 6px; font: 600 12px Rajdhani, sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.lvl.l1 { color: #86efac; } .lvl.l2 { color: #93c5fd; } .lvl.l3 { color: #fde68a; } .lvl.l4 { color: #fb923c; } .lvl.l5 { color: #f472b6; border-color: #f472b6aa; }
+.crib-board .cboard.unicorn { max-width: min(100%, 620px, calc(70vh * 1.25)); margin: 0 auto; filter: none; }

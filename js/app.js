@@ -20,9 +20,12 @@ const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.'
 const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12), name: LS.get('name', '') };
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
+// Bot difficulty, picked per bot in the lobby (games that support it list meta.levels)
+const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
+const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.15.2'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 10; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.16.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 11; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -140,7 +143,7 @@ async function startHost(resume) {
 }
 function uniqueName(n) { let name = n, k = 2; while (S.players.some(p => p.name === name)) name = `${n} ${k++}`; return name; }
 
-function lobbyMsg() { return { t: 'lobby', code: S.code, players: S.players.map(p => ({ name: p.name, bot: !!p.bot, online: p.online !== false, cid: p.cid })), gameId: S.gameId, opts: S.opts || {} }; }
+function lobbyMsg() { return { t: 'lobby', code: S.code, players: S.players.map(p => ({ name: p.name, bot: !!p.bot, level: p.level, online: p.online !== false, cid: p.cid })), gameId: S.gameId, opts: S.opts || {} }; }
 function refresh() {
   if (S.mode === 'host') {
     if (S.session?.rt) { /* real-time games stream their own frames */ } else if (S.session) pushViews(); else S.net.broadcast(lobbyMsg());
@@ -183,6 +186,8 @@ function lobby() {
     h('i', { class: 'dot', style: { background: COLORS[i] } }), h('span', { class: 'nm' }, p.name),
     p.cid === me.cid ? h('span', { class: 'tag cy' }, 'You') : p.bot ? h('span', { class: 'tag off' }, 'Bot') : i === 0 && S.mode !== 'local' ? h('span', { class: 'tag cy' }, 'Host') : null,
     p.online === false ? h('span', { class: 'tag bad' }, 'Offline') : null,
+    p.bot && game?.meta.levels ? (host ? h('select', { class: 'lvl l' + (p.level || 2), 'aria-label': `${p.name} difficulty`, onchange: e => { p.level = +e.target.value; refresh(); } },
+      LEVELS.map((l, k) => h('option', { value: k + 1, selected: (p.level || 2) === k + 1 }, l))) : h('span', { class: 'tag lvl l' + (p.level || 2) }, LEVELS[(p.level || 2) - 1])) : null,
     host && p.cid !== me.cid ? h('button', { class: 'x', onclick: () => { if (!p.bot && S.mode === 'host') S.net.kick(p.cid); S.players.splice(i, 1); refresh(); } }, '✕') : null)));
   const addRow = h('div', { class: 'row' });
   if (host && n < MAX_SEATS) {
@@ -262,7 +267,7 @@ async function startGame() {
   const key = S.gameId + '|' + S.players.map(p => p.name).join(',');
   if (S.series?.key !== key) S.series = { key, wins: {} };
   S.wasDone = !!S.resumeState?.done;
-  S.session = new Session(game, S.players.map(p => ({ name: p.name, bot: !!p.bot })), { botDelay: game.meta.botDelay, state: S.resumeState, options: { ...gameOpts(game), local: S.mode === 'local' } });
+  S.session = new Session(game, S.players.map(seatInfo), { botDelay: game.meta.botDelay, state: S.resumeState, options: { ...gameOpts(game), local: S.mode === 'local' } });
   S.resumeState = null;
   if (['cards', 'casino'].includes(game.meta.cat) && !['roulette', 'craps'].includes(game.meta.id)) sfx('shuffle');
   S.session.on(() => pushViews());
@@ -327,7 +332,7 @@ function saveResume() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     if (!S.session) return;
-    const data = { mode: S.mode, code: S.code, gameId: S.gameId, opts: S.opts || {}, players: S.players.map(p => ({ name: p.name, bot: !!p.bot, cid: p.cid, local: p.local })), state: S.session.state, series: S.series, at: Date.now() };
+    const data = { mode: S.mode, code: S.code, gameId: S.gameId, opts: S.opts || {}, players: S.players.map(p => ({ name: p.name, bot: !!p.bot, level: p.level, cid: p.cid, local: p.local })), state: S.session.state, series: S.series, at: Date.now() };
     try { localStorage.setItem('gn.resume', JSON.stringify(data)); } catch { clearResume(); }
   }, 300);
 }

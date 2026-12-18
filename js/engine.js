@@ -15,7 +15,7 @@ export class Session {
     this.botDelay = opts.botDelay || 750;
     this.timers = new Map();
     this.thinking = new Set();
-    this.state = opts.state || game.setup(players.map(p => ({ name: p.name, bot: !!p.bot })), opts.options || {}); // opts.state: resuming a saved game
+    this.state = opts.state || game.setup(players.map(p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) })), opts.options || {}); // opts.state: resuming a saved game
     this.version = 0;
     this.dead = false;
     if (game.tick && !opts.noTicker) this.ticker = setInterval(() => this.act(-1, { type: '__tick' }), 500);

@@ -114,8 +114,116 @@ function boardEl(lanes, st, me, ctx) {
   return h('div', { class: 'crib-board skin-' + skin }, svg, names, h('details', { class: 'crib-pick', open: !!ctx.store.cribPick, ontoggle: e => { ctx.store.cribPick = e.target.open; } }, h('summary', null, `Board: ${SKINS[skin].name}`), pick));
 }
 
+
+// ---------- bots ----------
+const mineCrib = (st, seat) => st.dealer === seat || (st.p.length === 4 && st.dealer % 2 === seat % 2);
+const team = (st, a, b) => sc(st, a) === sc(st, b);
+// cards this seat can't see: the deck minus its own hand, the pile, what's been played and the cut
+function unseenFor(st, seat) {
+  const seen = new Set([...(st.hands[seat] || []), ...(st.play?.[seat] || []), ...(st.played || []).flat(), st.starter].filter(Boolean).map(c => c.r + c.s));
+  return deck(range(1, 13)).filter(c => !seen.has(c.r + c.s));
+}
+// expected points the next player scores in reply (by rank: pairs, 15s, 31s, runs), weighted by how likely they hold it
+function replyRisk(st, seat, pile, cnt, unseen) {
+  const n = st.p.length, next = (seat + 1) % n;
+  if (team(st, seat, next)) return 0;
+  const held = Math.max(1, st.play[next]?.length || 0), total = Math.max(1, unseen.length);
+  const byRank = {}; unseen.forEach(c => byRank[c.r] = (byRank[c.r] || 0) + 1);
+  let risk = 0;
+  for (const r in byRank) {
+    const c = { r: +r, s: 'x' }, nc = cnt + val(c); if (nc > 31) continue;
+    const pts = pegPoints([...pile, c], nc).reduce((s, p) => s + p[1], 0); if (!pts) continue;
+    risk += pts * Math.min(1, byRank[r] * held / total);
+  }
+  return risk;
+}
+// keeping cards that can answer 15s and 31s later
+function keepBack(rest, cnt) { return rest.some(c => cnt + val(c) === 15 || cnt + val(c) === 31) ? 0.5 : 0; }
+function botDiscard(st, seat, lv) {
+  const need = st.p.length === 2 ? 2 : 1, hand = st.hands[seat], mine = mineCrib(st, seat);
+  const splits = combos(range(0, hand.length - 1), hand.length - need).map(keepIdx => [keepIdx.map(i => hand[i]), hand.filter((_, i) => !keepIdx.includes(i))]);
+  if (lv === 1) return splits[Math.floor(Math.random() * splits.length)][1];
+  let cuts = null, cribOthers = [];
+  if (lv >= 3) {
+    if (lv === 5) {
+      // Godlike: the cut is the top of the stock, and it knows what the others will throw
+      cuts = [st.stock[st.stock.length - 1]];
+      cribOthers = [...st.crib, ...st.p.flatMap((_, s) => s === seat || st.discarded[s] ? [] : guessToss(st, s))];
+    } else {
+      const seen = new Set(hand.map(c => c.r + c.s)); cuts = deck(range(1, 13)).filter(c => !seen.has(c.r + c.s));
+    }
+  }
+  let best = -1e9, pick = splits[0][1];
+  for (const [keep, toss] of splits) {
+    let v;
+    if (!cuts) {
+      v = handScore(keep, null).total + keep.filter(c => c.r === 5).length * 0.5;
+      const cv = handScore(toss, null, true).total + toss.filter(c => c.r === 5).length * 1.5;
+      v += mine ? cv : -cv;
+      if (lv === 2 && Math.random() < 0.2) v += Math.random() * 4;
+    } else {
+      let hs = 0, cs = 0;
+      for (const cut of cuts) {
+        hs += handScore(keep, cut).total;
+        cs += lv === 5 ? handScore([...toss, ...cribOthers], cut, true).total : handScore(toss, cut, true).total + 2.4 * (4 - toss.length) / 2;
+      }
+      v = (hs + (mine ? cs : -cs)) / cuts.length;
+      if (lv >= 4) v += keep.some(c => c.r <= 4) ? 0.3 : 0;   // low cards help in the pegging
+    }
+    if (v > best) { best = v; pick = toss; }
+  }
+  return pick;
+}
+// what another seat would throw (Normal's rules of thumb), for Godlike's crib reading
+function guessToss(st, s) {
+  const need = st.p.length === 2 ? 2 : 1, hand = st.hands[s], mine = mineCrib(st, s);
+  let best = -1e9, pick = hand.slice(0, need);
+  for (const keepIdx of combos(range(0, hand.length - 1), hand.length - need)) {
+    const keep = keepIdx.map(i => hand[i]), toss = hand.filter((_, i) => !keepIdx.includes(i));
+    const v = handScore(keep, null).total + (mine ? 1 : -1) * handScore(toss, null, true).total;
+    if (v > best) { best = v; pick = toss; }
+  }
+  return pick;
+}
+// Godlike pegging: everyone's cards are known, so search the rest of the pegging and play the best line
+// (points for my team minus points for the others; with more than two players the search is cut off after 8 cards)
+function godPeg(st, seat) {
+  const n = st.p.length, me = sc(st, seat);
+  const g0 = { play: st.play.map(hd => hd.slice()), count: st.count, pile: st.pile.slice(), turn: seat, last: st.lastPlayer };
+  const legalP = (g, s) => g.play[s].filter(c => g.count + val(c) <= 31);
+  function advance(g) {   // after a card or at a go: find who plays next, scoring the go
+    for (let k = 1; k <= n; k++) { const s = (g.turn + k) % n; if (legalP(g, s).length) { g.turn = s; return 0; } }
+    let pts = 0; if (g.count !== 31) pts = (sc(st, g.last) === me ? 1 : -1);
+    g.count = 0; g.pile = [];
+    if (g.play.every(hd => !hd.length)) { g.turn = -1; return pts; }
+    for (let k = 1; k <= n; k++) { const s = (g.last + k) % n; if (g.play[s].length) { g.turn = s; return pts; } }
+    g.turn = -1; return pts;
+  }
+  function play(g, c) {
+    const s = g.turn, ng = { play: g.play.map(hd => hd.slice()), count: g.count + val(c), pile: [...g.pile, c], turn: s, last: s };
+    ng.play[s] = ng.play[s].filter(x => x !== c);
+    let pts = pegPoints(ng.pile, ng.count).reduce((t, p) => t + p[1], 0);
+    if (ng.count === 31) { ng.count = 0; ng.pile = []; }
+    if (ng.play.every(hd => !hd.length)) { pts += ng.count === 0 ? 0 : 1; ng.turn = -1; return [ng, (sc(st, s) === me ? 1 : -1) * pts]; }
+    const sign = sc(st, s) === me ? 1 : -1;
+    return [ng, sign * pts + advance(ng)];
+  }
+  function search(g, depth) {
+    if (g.turn < 0 || depth === 0) return 0;
+    const opts = legalP(g, g.turn); if (!opts.length) return 0;
+    const maxing = sc(st, g.turn) === me;
+    let best = maxing ? -1e9 : 1e9;
+    for (const c of opts) { const [ng, pts] = play(g, c); const v = pts + search(ng, depth - 1); best = maxing ? Math.max(best, v) : Math.min(best, v); }
+    return best;
+  }
+  const depth = n === 2 ? 16 : 8;
+  let best = -1e9, pick = legalP(g0, seat)[0];
+  for (const c of legalP(g0, seat)) { const [ng, pts] = play(g0, c); const v = pts + search(ng, depth - 1) + val(c) * 0.001; if (v > best) { best = v; pick = c; } }
+  return pick;
+}
+
 export default {
-  meta: { id: 'cribbage', name: 'Cribbage', min: 2, max: 4, hidden: true, blurb: 'Fifteen-two, fifteen-four… race to 121.',
+  meta: { levels: true, id: 'cribbage', name: 'Cribbage', min: 2, max: 4, hidden: true, blurb: 'Fifteen-two, fifteen-four… race to 121.',
     options: [{ key: 'muggins', label: 'Count your own hand (muggins)', def: false, choices: [['Off', false], ['On', true]] }],
     rules: 'Each player discards to the dealer\'s <b>crib</b> (2 cards with 2 players, 1 with 3–4). A starter card is cut; a Jack gives the dealer 2 (his heels).<br><br><b>Pegging:</b> take turns playing cards, keeping the running count to 31 or less. Score for hitting 15 or 31 (2), pairs (2, 6, 12), runs and the last card (1). If you can\'t play, it\'s a <b>Go</b> and play continues automatically.<br><br><b>The show:</b> hands are counted with the starter for fifteens, pairs, runs, flush and nobs (the Jack of the starter suit), then the dealer counts the crib. First to 121 wins. With 4 players, partners across the table share a score.<br><br><b>Muggins</b> (option): count your own hand and crib. Miss points and your opponent takes them.' },
   setup(p, o = {}) { const st = { p, muggins: !!o.muggins, score: p.length === 4 ? [0, 0] : p.map(() => 0), prev: p.length === 4 ? [0, 0] : p.map(() => 0), dealer: 0, log: [], done: null }; deal(st); return st; },
@@ -174,29 +282,25 @@ export default {
     if (st.play.every(hd => !hd.length)) { add(st, seat, 1, 'Last card'); if (!st.done) startShow(st); return; }
     nextPeg(st);
   },
+  // Five levels (picked per bot in the lobby): Easy plays at random, Normal uses quick rules of thumb, Hard averages over
+  // every possible cut, Expert also reads the pegging ahead, and Godlike cheats: it sees the cut card and everyone's hand.
   bot(st, seat) {
+    const lv = st.p[seat].level || 2;
     if (st.phase === 'show') return st.showAt < st.show.length ? { type: 'claim', n: st.show[st.showAt].total } : { type: 'next' };
-    if (st.phase === 'discard') {
-      const need = st.p.length === 2 ? 2 : 1, hand = st.hands[seat];
-      const mine = st.dealer === seat || (st.p.length === 4 && st.dealer % 2 === seat % 2);
-      let best = -1e9, pick = null;
-      for (const keepIdx of combos(range(0, hand.length - 1), hand.length - need)) {
-        const keep = keepIdx.map(i => hand[i]), toss = hand.filter((_, i) => !keepIdx.includes(i));
-        let v = handScore(keep, null).total + keep.filter(c => c.r === 5).length * 0.5;
-        const cv = handScore(toss, null, true).total + toss.filter(c => c.r === 5).length * 1.5;
-        v += mine ? cv : -cv;
-        if (v > best) { best = v; pick = toss; }
-      }
-      return { cards: pick };
-    }
+    if (st.phase === 'discard') return { cards: botDiscard(st, seat, lv) };
     const opts = st.play[seat].filter(c => st.count + val(c) <= 31);
+    if (lv === 1 || opts.length === 1) return { card: opts[Math.floor(Math.random() * opts.length)] };
+    if (lv === 5) return { card: godPeg(st, seat) };
     let best = -1e9, pick = opts[0];
+    const unseen = lv >= 4 ? unseenFor(st, seat) : null;
     for (const c of opts) {
-      const cnt = st.count + val(c);
-      let v = pegPoints([...st.pile, c], cnt).reduce((s, p) => s + p[1], 0) * 10;
-      if (cnt === 5 || cnt === 21) v -= 6;
-      if (cnt < 15 && cnt + 10 >= 15 && cnt !== 5) v -= 1;
+      const cnt = st.count + val(c), pile = [...st.pile, c];
+      let v = pegPoints(pile, cnt).reduce((s, p) => s + p[1], 0) * 10;
+      if (lv >= 4) v -= replyRisk(st, seat, pile, cnt, unseen) * 10;   // what the next player is likely to score off this
+      else { if (cnt === 5 || cnt === 21) v -= 6; if (cnt < 15 && cnt + 10 >= 15 && cnt !== 5) v -= 1; }
       v += val(c) * 0.3;
+      if (lv === 4) v += keepBack(st.play[seat].filter(x => x !== c), cnt) * 2;
+      if (lv === 2 && Math.random() < 0.15) v += Math.random() * 30;      // Normal slips up now and then
       if (v > best) { best = v; pick = c; }
     }
     return { card: pick };
