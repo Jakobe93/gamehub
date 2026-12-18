@@ -76,6 +76,29 @@ function finish(st, outSeat) {
 }
 
 // ---------- bot move search ----------
+// what the tiles left on the rack are worth for next turn (Expert): blanks and S good, Q and duplicates bad, vowels balanced
+function leave(rack, tiles) {
+  const left = rack.slice(); for (const t of tiles) { const i = left.indexOf(t.blank ? '?' : t.l); if (i >= 0) left.splice(i, 1); }
+  let v = 0; const cnt = {}; left.forEach(l => cnt[l] = (cnt[l] || 0) + 1);
+  for (const [l, n] of Object.entries(cnt)) { v += { '?': 12, S: 6, E: 1.5, R: 1, A: 0.5, Q: -7, V: -3, J: -2, X: 1, Z: 1, U: -2, W: -2 }[l] || 0; if (n > 1) v -= (n - 1) * 2.5; }
+  const vow = left.filter(l => 'AEIOU'.includes(l)).length; if (left.length) v -= Math.abs(vow / left.length - 0.42) * 8;
+  return v;
+}
+// Godlike knows the bag and every rack: for the best few plays, it looks at its exact next rack and the best answer the next player has
+function godMove(st, seat, moves) {
+  const nx = (seat + 1) % st.p.length;
+  let best = -1e9, pick = moves[0];
+  for (const m of moves.slice(0, 5)) {
+    const w = structuredClone(st); w.log = [];
+    try { this_.act(w, seat, { type: 'play', tiles: m.tiles }); } catch { continue; }
+    const reply = w.done ? 0 : (findMoves(w, nx, 1)[0]?.score || 0);
+    const mine = w.done ? 0 : (findMoves({ ...w, turn: seat }, seat, 1)[0]?.score || 0);
+    const v = m.score - reply * 0.9 + mine * 0.5;
+    if (v > best) { best = v; pick = m; }
+  }
+  return pick;
+}
+let this_ = null;
 function findMoves(st, seat, limit = 400) {
   const board = st.board, rack = st.racks[seat], first = !board.some(Boolean);
   const blanks = rack.filter(l => l === '?').length;
@@ -122,8 +145,8 @@ function findMoves(st, seat, limit = 400) {
   return found.slice(0, limit);
 }
 
-export default {
-  meta: { id: 'wordsmith', name: 'Wordsmith', min: 2, max: 4, blurb: 'Crossword tile game with a 270,000-word dictionary.',
+const GAME = {
+  meta: { levels: true, id: 'wordsmith', name: 'Wordsmith', min: 2, max: 4, blurb: 'Crossword tile game with a 270,000-word dictionary.',
     rules: 'Build words crossword-style from your 7 tiles. Tap a tile in your rack, then tap a square to place it. Tap a placed tile to take it back. The first word must cover the ★ center. Every word your tiles form has to be valid.<br><br><b>DL/TL</b> double or triple a letter, and <b>DW/TW</b> double or triple the whole word. Using all 7 tiles in one turn is a <b>+50 bingo</b>. The two blank tiles can be any letter but are worth 0.<br><br>You can also exchange tiles or pass. The game ends when the bag is empty and someone plays out, or after 6 scoreless turns in a row. Leftover tiles count against you.',
     async preload() { if (!WORDS) setWords(globalThis.__GN?.words || await (await fetch('words.txt')).text()); } },
   setup(p) {
@@ -165,8 +188,17 @@ export default {
     next();
   },
   bot(st, seat) {
-    const moves = findMoves(st, seat, 5);
-    if (moves.length) { const m = moves[Math.random() < 0.7 ? 0 : Math.min(moves.length - 1, 1 + Math.floor(Math.random() * 3))]; return { type: 'play', tiles: m.tiles }; }
+    const lv = st.p[seat].level || 2;
+    const moves = findMoves(st, seat, lv === 3 ? 5 : 60);
+    if (moves.length) {
+      let m;
+      if (lv === 1) { const low = moves.filter(x => x.tiles.length <= 3); const pool = (low.length ? low : moves).slice(Math.floor((low.length || moves.length) / 2)); m = pool[Math.floor(Math.random() * pool.length)] || moves[moves.length - 1]; }
+      else if (lv === 2) m = moves[Math.floor(Math.random() * Math.min(10, moves.length))];
+      else if (lv === 3) m = moves[Math.random() < 0.7 ? 0 : Math.min(moves.length - 1, 1 + Math.floor(Math.random() * 3))];
+      else if (lv === 4) m = moves.map(x => [x.score + leave(st.racks[seat], x.tiles), x]).sort((a, b) => b[0] - a[0])[0][1];
+      else m = godMove(st, seat, moves);
+      return { type: 'play', tiles: m.tiles };
+    }
     if (st.bag.length >= 7) { const r = st.racks[seat]; const junk = r.filter(l => 'QZXJKVW'.includes(l) || r.filter(x => x === l).length > 1); return { type: 'swap', letters: (junk.length ? junk : r).slice(0, 4) }; }
     return { type: 'pass' };
   },
@@ -232,3 +264,5 @@ export default {
   }
 };
 export { findMoves };
+this_ = GAME;
+export default GAME;

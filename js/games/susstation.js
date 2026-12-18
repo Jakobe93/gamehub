@@ -23,6 +23,8 @@ const HALLS = [ // corridors; each is stretched a little into the rooms it joins
 ].map(([x, y, w, h]) => w > h ? { x: x - 50, y, w: w + 100, h, hall: 1 } : { x, y: y - 50, w, h: h + 100, hall: 1 });
 const RECTS = [...ROOMS, ...HALLS];
 const WORLD = { w: 2020, h: 1136 };                // the painted station (made with ElevenLabs over this floor plan) covers exactly this
+// bot timers (dawdling, pretending, thinking before a vote) were tuned in 15ths of a second; TICK keeps them in real time
+const TICK = 15 / 20;
 const R = 17, SPEED = 190, VIS = 270, VIS_T = 360, KILL_R = 72, USE_R = 46, REPORT_R = 100, BUTTON = { x: 1010, y: 230 };
 const TASKS = [
   ['Engine Room', 'Fuel the engines', 4, 200, 170], ['Engine Room', 'Tune the thrusters', 3, 360, 330],
@@ -70,7 +72,7 @@ function newRound(st) {
   st.bodies = [];
 }
 export default {
-  meta: { id: 'susstation', name: 'Sus Station', min: 4, max: 6, realtime: true, hz: 20, wide: true,
+  meta: { levels: true, id: 'susstation', name: 'Sus Station', min: 4, max: 6, realtime: true, hz: 20, wide: true,
     blurb: 'Do your tasks. Find the traitor before they find you.',
     rules: 'Everyone is crew on a space station, except the traitor, who looks just like everyone else.<br><br><b>Crew:</b> walk to your tasks (yellow consoles) and hold <b>Use</b> until the bar fills. Finish every crew task together and you win. Find a body? Hit <b>Report</b>. Feeling sus? Press the red button in the Mess Hall (once each).<br><b>Traitor:</b> fake your tasks, and when nobody\'s watching, get close and <b>Kill</b>. The kill button needs time to recharge.<br><br>A report or the button calls a <b>meeting</b>: use the quick chat to say where you were and what you saw, then vote someone out (or skip). The crew also wins by voting out the traitor; the traitor wins once it\'s one on one.<br><br>You can only see what\'s near you. Dead players become ghosts: they can still do their tasks, and only other ghosts see them.<br><br>Move with WASD or the arrow keys (E use, Q kill, R report), or on a phone drag anywhere on the left side of the screen.',
     options: [
@@ -252,6 +254,7 @@ function think(st, p) {
       const mark = crew.sort((a, b) => lonely(a) - lonely(b) || d2(a, p) - d2(b, p))[0];
       if (mark && p.cd > 0) return d2(mark, p) < 160 ** 2 ? { mx: 0, my: 0 } : walk(p, mark);
     }
+    if (p.cd <= 0 && (st.p[p.s]?.level || 2) === 1) { const near = st.pl.find(o => o.alive && o.role === 'crew' && d2(o, p) < (KILL_R - 14) ** 2); if (near) return { mx: 0, my: 0, kill: 1 }; }   // Easy: strikes in front of anyone
     if (p.cd <= 0) {
       // a lone target: nobody else alive could see it happen
       const prey = st.pl.filter(o => o.alive && o.role === 'crew' && d2(o, p) < 520 ** 2)
@@ -263,7 +266,7 @@ function think(st, p) {
       if (mark) return d2(mark, p) < 130 ** 2 ? { mx: 0, my: 0 } : walk(p, mark);   // shadow them until the coast is clear
     }
     // otherwise wander between consoles and pretend
-    if (!m.goal || d2(m.goal, p) < 20 ** 2) { if (m.wait > 0) { m.wait--; return { mx: 0, my: 0, use: 1 }; } const t = TASKS[Math.floor(Math.random() * TASKS.length)]; m.goal = { x: t.x, y: t.y + 10 }; m.wait = 20 + Math.floor(Math.random() * 40); }
+    if (!m.goal || d2(m.goal, p) < 20 ** 2) { if (m.wait > 0) { m.wait -= TICK; return { mx: 0, my: 0, use: 1 }; } const t = TASKS[Math.floor(Math.random() * TASKS.length)]; m.goal = { x: t.x, y: t.y + 10 }; m.wait = 20 + Math.floor(Math.random() * 40); }
     return walk(p, m.goal);
   }
   const todo = p.tasks.filter(t => !t.done).map(t => TASKS[t.id]);
@@ -271,7 +274,9 @@ function think(st, p) {
     if (!m.goal || d2(m.goal, p) < 20 ** 2) m.goal = { x: 900 + Math.random() * 220, y: 150 + Math.random() * 160 };
     return walk(p, m.goal);
   }
-  if (m.idle > 0) { m.idle--; return { mx: 0, my: 0 }; }        // people dawdle between tasks
+  const lv = st.p[p.s]?.level || 2;
+  if (lv >= 4) { m.idle = 0; m.detour = null; }                   // Expert and Godlike crew don't dawdle
+  if (m.idle > 0) { m.idle -= TICK * (lv === 1 ? 0.5 : 1); return { mx: 0, my: 0 }; }        // people dawdle between tasks
   if (m.detour) { if (d2(m.detour, p) < 30 ** 2) m.detour = null; else return walk(p, m.detour); }
   const t = todo.sort((a, b) => d2(a, p) - d2(b, p))[0];
   if (d2(t, p) < (USE_R - 12) ** 2) { if (!p.use && m.wasUsing) { m.idle = 45 + Math.floor(Math.random() * 90); if (Math.random() < 0.55) { const r = ROOMS[Math.floor(Math.random() * ROOMS.length)]; m.detour = { x: r.x + r.w / 2, y: r.y + r.h / 2 + 30 }; } } m.wasUsing = !!p.use; return { mx: 0, my: 0, use: 1 }; }
@@ -282,10 +287,20 @@ function meetingBot(st, p) {
   const M = st.meeting, m = p.mem;
   if (!p.alive || M.step !== 'vote') return null;
   if (M.votes[p.s] !== undefined) return null;
-  m.think = (m.think || 0) + 1;
+  m.think = (m.think || 0) + TICK;
   if (m.think < 8 + p.s * 5) return null;            // take a moment, like a person would
   m.think = 0;
-  const alive = living(st).filter(o => o !== p);
+  const alive = living(st).filter(o => o !== p), lv = st.p[p.s]?.level || 2;
+  if (lv === 1) return { vote: Math.random() < 0.4 ? -1 : alive[Math.floor(Math.random() * alive.length)].s };
+  if (lv === 5 && p.role === 'crew') {   // Godlike crew just knows
+    const tr = alive.find(o => o.role === 'traitor');
+    if (tr) return !(M.said[p.s] > 0) ? { say: { k: 'saw', p: tr.s } } : { vote: tr.s };
+  }
+  if (lv >= 4 && p.role === 'traitor') {   // Expert and Godlike traitors frame whoever was nearest the trouble
+    const crew = alive.filter(o => o.role !== 'traitor'), b = st.bodies[st.bodies.length - 1];
+    const fall = b ? crew.sort((x, y) => d2(x, b) - d2(y, b))[0] : crew[0];
+    if (fall) return !(M.said[p.s] > 0) ? { say: { k: 'saw', p: fall.s } } : { vote: fall.s };
+  }
   const seen = m.saw.filter(s => st.pl[s].alive);
   if (seen.length && !(M.said[p.s] > 0)) return { say: { k: 'saw', p: seen[seen.length - 1] } };
   if (seen.length) return { vote: seen[seen.length - 1] };
@@ -298,7 +313,7 @@ function meetingBot(st, p) {
     if (!(M.said[p.s] > 0)) return { say: { k: Math.random() < 0.5 ? 'tasks' : 'notme' } };
     const pick = alive.filter(o => o.role !== 'traitor'); return { vote: Math.random() < 0.5 ? -1 : pick[Math.floor(Math.random() * pick.length)].s };
   }
-  if (top && top[1] >= 2 && top[0] != p.s) return { vote: +top[0] };
+  if (top && top[1] >= (lv >= 4 ? 1 : 2) && top[0] != p.s) return { vote: +top[0] };
   if (!(M.said[p.s] > 0)) return { say: Math.random() < 0.5 ? { k: 'room', room: roomAt(p.x, p.y) === 'the halls' ? 'Mess Hall' : roomAt(p.x, p.y) } : { k: 'tasks' } };
   return { vote: -1 };
 }

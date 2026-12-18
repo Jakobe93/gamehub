@@ -5,7 +5,7 @@
 export class RTSession {
   constructor(game, players, opts = {}) {
     this.game = game; this.players = players; this.dead = false;
-    this.state = game.setup(players.map(p => ({ name: p.name, bot: !!p.bot })), opts.options || {});
+    this.state = game.setup(players.map(p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) })), opts.options || {});
     this.hz = game.meta.hz || 15;
     this.frame = 0; this.sinks = new Map(); // seat -> fn(snapshot)
     this.over = false;

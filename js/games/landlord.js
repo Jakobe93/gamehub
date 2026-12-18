@@ -2,6 +2,7 @@ import { h, btn, dieEl, COLORS, logEl, modal } from '../ui.js';
 import { uiIcon } from '../icons.js';
 import { sfx } from '../sfx.js';
 import { fail, say, rnd, shuffle } from '../engine.js';
+import { die } from '../botkit.js';
 
 // ---------- board ----------
 const G = { br: '#8b5a2b', lb: '#7dd3fc', pk: '#f472b6', or: '#fb923c', rd: '#ef4444', ye: '#facc15', gr: '#22c55e', db: '#2563eb' };
@@ -127,7 +128,7 @@ const tradeValue = (st, props, cash) => props.reduce((s, i) => s + BOARD[i].pric
 
 // ---------- game ----------
 export default {
-  meta: { id: 'landlord', name: 'Landlord', min: 2, max: 6, botDelay: 1100, blurb: 'Buy streets, build houses, bankrupt your friends.',
+  meta: { levels: true, id: 'landlord', name: 'Landlord', min: 2, max: 6, botDelay: 1100, blurb: 'Buy streets, build houses, bankrupt your friends.',
     rules: 'Roll and move around the board. Buy unowned properties you land on (or skip them). Land on someone else\'s and you pay rent. Own a whole <b>color group</b> to double the rent and build houses evenly, up to a hotel. Stations pay more the more you own; utilities pay a multiple of the dice.<br><br>Doubles roll again, and three doubles in a row sends you to jail. In jail, pay $50, use a card, or try for doubles (you pay automatically on the third try). Pass GO for $200.<br><br>Tap any property to build, sell or mortgage it. Use <b>Trade</b> to swap properties and cash. Can\'t pay? Sell houses and mortgage to raise cash, or go bankrupt. Last player standing wins, or the host can end early: highest net worth wins.<br><br><b>Auctions</b> (on by default): skip a property and everyone bids on it, going round until one bidder is left.<br><b>Free Parking jackpot</b> (house rule): taxes and fees go into a pot that whoever lands on Free Parking takes.<br><b>$400 on GO</b> (house rule): land exactly on GO to collect double.',
     options: [
       { key: 'auction', label: 'Auctions', def: true, choices: [['On', true], ['Off', false]] },
@@ -141,7 +142,7 @@ export default {
       own: Array(40).fill(null), houses: Array(40).fill(0), mort: Array(40).fill(false), turn: 0, phase: 'roll', dice: [1, 1], dbl: 0,
       chDeck: [], ccDeck: [], card: null, debt: null, trade: null, log: [], done: null, rollId: 0 };
   },
-  view(st) { const v = { ...st }; delete v.chDeck; delete v.ccDeck; return v; },
+  view(st) { const v = { ...st }; delete v.chDeck; delete v.ccDeck; delete v.future; return v; },
   turn(st) { if (st.done) return []; if (st.trade) return [st.trade.to]; if (st.auc) return [st.auc.turn]; return [st.turn]; },
   act(st, seat, a) {
     if (st.done) fail('Game over');
@@ -187,7 +188,7 @@ export default {
       case 'roll': {
         if (st.phase !== 'roll') fail('You can\'t roll now');
         st.card = null;
-        const d = [rnd(6) + 1, rnd(6) + 1], dbl = d[0] === d[1], sum = d[0] + d[1];
+        const d = [die(st), die(st)], dbl = d[0] === d[1], sum = d[0] + d[1];   // from the hidden dice queue (Godlike reads it)
         st.dice = d; st.rollId++;
         if (st.jail[me]) {
           if (dbl) { st.jail[me] = 0; say(st, `${st.p[me].name} rolls doubles and walks free!`); st.dbl = 0; move(st, me, (st.pos[me] + sum) % 40); land(st, me, sum); if (st.phase === 'roll') st.phase = 'end'; return; }
@@ -251,7 +252,31 @@ export default {
     }
     fail('Unknown action');
   },
+  // levels: Easy buys on a coin flip and never builds; Normal hoards cash; Hard is the old bot;
+  // Expert buys and builds hard; Godlike also reads the dice and builds on exactly the street the next player is about to land on
   bot(st, seat) {
+    const lv = st.p[seat].level || 2, R = { 1: { buy: 0, build: 1e9, trade: false }, 2: { buy: 300, build: 600, trade: false }, 3: { buy: null, build: 250, trade: true }, 4: { buy: 40, build: 120, trade: true }, 5: { buy: 40, build: 100, trade: true } }[lv];
+    if (lv === 1 && st.phase === 'buy' && !st.auc && !st.trade) return { type: Math.random() < 0.5 && st.cash[seat] >= BOARD[st.pos[seat]].price ? 'buy' : 'skip' };
+    if (lv === 1 && st.trade) return { type: Math.random() < 0.5 ? 'accept' : 'decline' };
+    if (lv !== 3 && !st.auc && !st.trade && st.phase === 'buy') { const b = BOARD[st.pos[seat]]; return { type: st.cash[seat] - b.price >= R.buy ? 'buy' : 'skip' }; }
+    if (lv === 5 && !st.auc && !st.trade && st.phase !== 'roll' && st.phase !== 'buy' && st.phase !== 'debt') {
+      // where will the next player land? (two dice from the queue)
+      const nx = st.p.findIndex((_, k) => k > seat && !st.broke[k]) >= 0 ? st.p.findIndex((_, k) => k > seat && !st.broke[k]) : st.p.findIndex(( _, k) => !st.broke[k] && k !== seat);
+      const q = Array.isArray(st.future) ? st.future : [];
+      if (nx >= 0 && q.length >= 2 && !st.jail[nx]) {
+        const spot = (st.pos[nx] + q[0] + q[1]) % 40;
+        if (st.own[spot] === seat && canBuild(st, seat, spot) && st.cash[seat] - BOARD[spot].house > 60) return { type: 'build', i: spot };
+      }
+    }
+    if (lv !== 3 && !st.auc && !st.trade && st.phase !== 'roll' && st.phase !== 'buy' && st.phase !== 'debt') {
+      const props = owns(st, seat), cash = st.cash[seat];
+      const b = props.filter(i => canBuild(st, seat, i) && cash - BOARD[i].house > R.build).sort((x, y) => st.houses[x] - st.houses[y])[0];
+      if (b != null) return { type: 'build', i: b };
+      if (!R.trade) { const um = props.find(i => st.mort[i] && cash - BOARD[i].price * 0.55 > 500); return um != null ? { type: 'unmortgage', i: um } : { type: 'end' }; }
+    }
+    return this.oldBot(st, seat);
+  },
+  oldBot(st, seat) {
     if (st.auc) {
       const A = st.auc, i = A.i, b = BOARD[i];
       const grp = b.g ? GROUP(b.g) : [];
@@ -267,6 +292,9 @@ export default {
       const gain = tradeValue(st, t.mine, t.give), loss = tradeValue(st, t.theirs, t.get);
       const completes = t.mine.some(i => BOARD[i].g && GROUP(BOARD[i].g).every(k => k === i || st.own[k] === seat));
       const breaks = t.theirs.some(i => BOARD[i].g && GROUP(BOARD[i].g).every(k => k === i || st.own[k] === t.from));
+      const hard = (st.p[seat].level || 2) >= 4;   // Expert and Godlike never hand someone a full set cheaply
+      const givesSet = t.theirs.some(i => BOARD[i].g && GROUP(BOARD[i].g).every(k => k === i || st.own[k] === t.from));
+      if (hard && givesSet && gain < loss * 2.5) return { type: 'decline' };
       return { type: gain > loss * 1.25 + (breaks ? 400 : 0) - (completes ? 300 : 0) ? 'accept' : 'decline' };
     }
     const cash = st.cash[seat];
@@ -294,7 +322,7 @@ export default {
         if (missing.length !== 1 || !grp.some(k => st.own[k] === seat)) continue;
         const k = missing[0], o = st.own[k];
         if (o == null || st.broke[o] || st.houses[k]) continue;
-        const offer = Math.min(cash - 150, Math.round(BOARD[k].price * 2.6 + 150));
+        const offer = Math.min(cash - ((st.p[seat].level || 2) >= 4 ? 60 : 150), Math.round(BOARD[k].price * ((st.p[seat].level || 2) >= 4 ? 3.6 : 2.6) + 150));   // Expert and Godlike pay up to finish a set
         if (offer > BOARD[k].price * 1.8) return { type: 'trade', to: o, mine: [], theirs: [k], give: offer, get: 0 };
       }
     }

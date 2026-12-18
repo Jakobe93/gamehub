@@ -8,6 +8,10 @@ Open the link on any phone, tablet or computer. No install, no account. To play 
 
 34 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
 
+## Bot difficulty
+
+Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlike**. Godlike cheats on purpose: it sees hidden cards, the deck order or the dice that are coming, so it's close to unbeatable.
+
 ## The games
 
 **Party and real-time:** Sus Station (find the traitor: tasks, kills, meetings and votes), Snake Pit (real-time snake arena: eat, grow, cut people off), Sketchy (draw and guess), Spy Words, Trivia.

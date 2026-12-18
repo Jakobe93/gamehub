@@ -24,7 +24,7 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.20.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.21.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 13; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -283,7 +283,7 @@ function startRealtime(game) {
   if (S.series?.key !== key) S.series = { key, wins: {} };
   const mySeat = S.mode === 'local' ? S.players.findIndex(p => !p.bot) : S.players.findIndex(p => p.cid === me.cid);
   // one device = one pair of hands: other people on a shared screen get steered by the computer
-  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat) })), { options: { ...gameOpts(game), local: S.mode === 'local' } });
+  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat), level: p.level })), { options: { ...gameOpts(game), local: S.mode === 'local' } });
   rs.rt = true; rs.round = (S.rtRound = (S.rtRound || 0) + 1);
   rs.onDone = d => { for (const w of [].concat(d.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; } };
   S.session = rs;

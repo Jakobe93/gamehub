@@ -76,7 +76,7 @@ function kill(st, s, by) {
 }
 
 export default {
-  meta: { id: 'snakepit', name: 'Snake Pit', min: 1, max: 6, realtime: true, hz: 20, wide: true,
+  meta: { levels: true, id: 'snakepit', name: 'Snake Pit', min: 1, max: 6, realtime: true, hz: 20, wide: true,
     blurb: 'Real-time snake arena. Grow big, cut people off, don\'t crash.',
     rules: 'Steer your snake with the mouse (or WASD/arrows), or on a phone by touching where you want to go. Eat the glowing orbs to grow longer. If your head touches another snake\'s body you\'re out and turn into a pile of orbs, so the trick is to make others crash into <b>you</b>. Hold the mouse button, Space or the Boost button to speed up; boosting burns a little length. Wild snakes roam the arena too. You can respawn as many times as you like. When the timer runs out, the biggest snake of the round wins.<br><br>Best on a computer or a phone held sideways. Everyone online plays at once; on one device, only the first player steers.',
     options: [
@@ -185,14 +185,16 @@ export default {
 };
 
 // ---------- bots ----------
+// levels: how far ahead a bot looks, how close it lets the wall get, and whether it hunts (Expert and Godlike cut people off)
+const SNAKE_LV = { 1: { look: [45], wall: 200, hunt: 0 }, 2: { look: [50, 100], wall: 260, hunt: 0 }, 3: { look: [50, 100, 170], wall: 320, hunt: 0 }, 4: { look: [50, 100, 170, 260], wall: 340, hunt: 0.8 }, 5: { look: [40, 80, 130, 190, 260, 340], wall: 360, hunt: 1.3 } };
 function think(st, s) {
-  const r = rad(s.mass);
+  const r = rad(s.mass), lv = s.seat >= 0 ? st.p[s.seat]?.level || 2 : 2, L = SNAKE_LV[lv] || SNAKE_LV[2];
   // walls
-  if (Math.hypot(s.x, s.y) > R - 320) return { a: Math.atan2(-s.y, -s.x), b: 0 };
+  if (Math.hypot(s.x, s.y) > R - L.wall) return { a: Math.atan2(-s.y, -s.x), b: 0 };
   // look ahead for bodies; pick the clearest of a few directions
   const blocked = a => {
     let worst = 0;
-    for (const d of [50, 100, 170]) {
+    for (const d of L.look) {
       const px = s.x + Math.cos(a) * d, py = s.y + Math.sin(a) * d;
       if (Math.hypot(px, py) > R - 60) worst = Math.max(worst, 1 / d * 200);
       for (const o of st.snakes) { if (o === s || !o.alive) continue; const or = rad(o.mass) + r + 8;
@@ -200,10 +202,23 @@ function think(st, s) {
     }
     return worst;
   };
-  if (blocked(s.a) > 0) {
+  if (blocked(s.a) > 0 && Math.random() < ({ 1: 0.35, 2: 0.8 }[lv] ?? 1)) {   // Easy and Normal don't always notice in time
     let best = s.a, bv = Infinity;
     for (const off of [-0.6, 0.6, -1.2, 1.2, -1.9, 1.9, Math.PI]) { const v = blocked(s.a + off) + Math.abs(off) * 0.1; if (v < bv) { bv = v; best = s.a + off; } }
     return { a: best, b: 0 };
+  }
+  // hunting: get in front of a nearby snake's head (people first for Godlike) and boost across it
+  if (L.hunt && s.mass > BASE + 15) {
+    let prey = null, pv = 0;
+    for (const o of st.snakes) {
+      if (o === s || !o.alive || (lv < 5 && o.mass > s.mass * 0.9)) continue;
+      const d = Math.hypot(o.x - s.x, o.y - s.y); if (d > 520) continue;
+      const v = (1 / (d + 50)) * (lv === 5 && o.seat >= 0 && !st.p[o.seat]?.bot ? 2 : 1); if (v > pv) { pv = v; prey = o; }
+    }
+    if (prey) {
+      const lead = 120 + rad(prey.mass) * 3, tx = prey.x + Math.cos(prey.a) * lead, ty = prey.y + Math.sin(prey.a) * lead;
+      if (Math.hypot(tx, ty) < R - L.wall) { const a = Math.atan2(ty - s.y, tx - s.x); if (blocked(a) === 0) return { a, b: Math.hypot(tx - s.x, ty - s.y) < 300 * L.hunt ? 1 : 0 }; }
+    }
   }
   // food: best value for the distance, a bit of wandering
   let tgt = null, score = 0;
