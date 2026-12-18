@@ -861,3 +861,37 @@ select.inp { appearance: auto; }
 }
 .cq-cont { font: 700 13px Rajdhani, sans-serif; letter-spacing: .22em; fill: #f8fafc; fill-opacity: .85; paint-order: stroke; stroke: #05080d; stroke-width: 3.5px; stroke-opacity: .8; pointer-events: none; }
 .cq-t.sel { fill-opacity: .5 !important; } .cq-t.tgt { fill-opacity: .5 !important; }
+/* ---------- Sus Station ---------- */
+.ss-wrap { position: relative; height: calc(100vh - 78px); height: calc(100dvh - 78px); min-height: 340px; border-radius: 10px; overflow: hidden; touch-action: none; user-select: none; background: #04060c; }
+.ss-cv { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ss-hud { position: absolute; inset: 0; pointer-events: none; font-family: Rajdhani, sans-serif; color: #f1f5f9; }
+.ss-bar { position: absolute; top: 10px; left: 12px; display: flex; align-items: center; gap: 8px; font: 700 12px Rajdhani; letter-spacing: .12em; }
+.ss-bar i { width: min(240px, 40vw); height: 12px; border-radius: 6px; background: #0008; border: 1px solid #ffffff33; overflow: hidden; } .ss-bar b { display: block; height: 100%; background: #22c55e; transition: width .4s; }
+.ss-tasks { position: absolute; top: 34px; left: 12px; padding: 8px 10px; border-radius: 10px; background: #000a; font-size: 13px; display: grid; gap: 2px; max-width: min(280px, 55vw); }
+.ss-tasks > b { font-size: 12px; letter-spacing: .14em; color: #7dd3fc; } .ss-tasks > b.tr { color: #f87171; } .ss-tasks .done { text-decoration: line-through; opacity: .5; }
+.ss-prog { position: absolute; left: 50%; bottom: 120px; translate: -50% 0; display: grid; gap: 4px; text-align: center; font: 700 15px Rajdhani; text-shadow: 0 2px 3px #000; }
+.ss-prog i { width: 220px; height: 14px; border-radius: 7px; background: #000a; border: 1px solid #ffffff55; overflow: hidden; } .ss-prog b { display: block; height: 100%; background: #fde047; }
+.ss-btns { position: absolute; right: 14px; bottom: 14px; display: flex; gap: 10px; align-items: flex-end; }
+.ss-b { width: 78px; height: 78px; border-radius: 50%; border: 2px solid #ffffff55; color: #fff; font: 700 14px Rajdhani, sans-serif; letter-spacing: .1em; touch-action: none; box-shadow: 0 4px 10px #0008; }
+.ss-b.use { background: #0e7490e6; } .ss-b.rep { background: #b45309e6; } .ss-b.kill { background: #991b1be6; }
+.ss-b:disabled { opacity: .35; filter: grayscale(.6); }
+.ss-stick { position: absolute; display: none; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid #ffffff44; background: #ffffff10; pointer-events: none; }
+.ss-stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: #ffffff55; }
+.ss-over { position: absolute; inset: 0; display: none; place-items: center; background: #02040ad0; padding: 12px; overflow: auto; }
+.ss-over.on { display: grid; }
+.ss-card { background: var(--bg2, #151a2a); border: 1px solid var(--line, #1f2937); border-radius: 16px; padding: 18px 20px; display: grid; gap: 12px; width: min(560px, 100%); text-align: center; box-shadow: 0 12px 34px #000b; animation: pop .25s; }
+.ss-card h2 { margin: 0; font: 700 28px Rajdhani, sans-serif; letter-spacing: .03em; }
+.ss-card.intro h2 { font-size: 46px; } .ss-card.intro small { letter-spacing: .3em; text-transform: uppercase; color: var(--muted, #94a3b8); }
+.ss-card.tr { border-color: #f87171; } .ss-card.tr h2, .ss-card .tr { color: #f87171; } .ss-card.crew { border-color: #22d3ee; } .ss-card.crew h2 { color: #7dd3fc; }
+.ss-card.meet { text-align: left; width: min(760px, 100%); }
+.ss-mhead { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; } .ss-mhead h2 { font-size: 22px; } .ss-mhead span { font: 700 18px Rajdhani; color: #fde047; }
+.ss-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ss-seat { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: center; padding: 10px 12px; min-height: 48px; border-radius: 10px; border: 1px solid var(--line, #1f2937); background: #0f1524; color: #f1f5f9; font: 600 15px Rajdhani, sans-serif; text-align: left; cursor: pointer; }
+.ss-seat:disabled { cursor: default; } .ss-seat i { width: 14px; height: 14px; border-radius: 50%; } .ss-seat span { font-size: 12px; color: var(--muted, #94a3b8); } .ss-seat.voted span { color: #a3e635; }
+.ss-seat.dead { opacity: .4; text-decoration: line-through; } .ss-seat.mine { border-color: #fde047; }
+.ss-say { display: flex; flex-wrap: wrap; gap: 6px; } .ss-say button { padding: 8px 10px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line, #1f2937); background: transparent; color: #e2e8f0; font: 600 13px Rajdhani, sans-serif; cursor: pointer; }
+.ss-say button:hover { border-color: #7dd3fc; }
+.ss-chat { max-height: 170px; overflow: auto; display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #0b0f1a; font-size: 14px; }
+.ss-chat i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.ss-roles { display: grid; gap: 4px; text-align: left; } .ss-roles div { display: grid; grid-template-columns: 12px 1fr auto; gap: 8px; align-items: center; } .ss-roles i { width: 12px; height: 12px; border-radius: 50%; }
+@media (pointer: fine) { .ss-b { width: 70px; height: 70px; } }
