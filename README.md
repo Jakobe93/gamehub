@@ -72,4 +72,5 @@ then open http://localhost:8000. (Opening index.html directly from disk won't wo
 - Playing card faces: [@letele/playing-cards](https://github.com/letele/playing-cards), public domain (CC0, `assets/cards/LICENSE-CC0.txt`). The card back is ours.
 - Sound effects in `assets/sfx/` were made with [ElevenLabs](https://elevenlabs.io) sound generation; any sound without a file is synthesized in the browser.
 - The Conquest map and the Sus Station art were made with [ElevenLabs](https://elevenlabs.io) image generation, painted over each game's own layout (`tools/art/`).
+- The card backs, casino chips and table felt, the chess and checkers woods and marble, the Mahjong table and tile backs, the Fleet ships and ocean, the Snake Pit arena, the cribbage maple, the home banner and the app icon were also made with ElevenLabs image generation.
 - Lake Superior shoreline (Cribbage board): [Natural Earth](https://www.naturalearthdata.com) 1:10m lakes, public domain. Its depth bands are artistic, not survey data.

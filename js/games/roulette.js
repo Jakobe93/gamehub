@@ -1,6 +1,6 @@
 import { h, btn, logEl, COLORS } from '../ui.js';
 import { fail, say, rnd, humanSeats } from '../engine.js';
-import { fmt } from '../casino.js';
+import { fmt, chipCls } from '../casino.js';
 import { sfx } from '../sfx.js';
 
 // Roulette, single-zero (European) or double-zero (American) wheel. Play chips only.
@@ -156,7 +156,7 @@ function renderRoulette(el, st, ctx) {
   const winKey = k => st.phase === 'result' && st.result != null && wins(k, st.result);
   const cell = (k, text, cls, style) => h('div', { class: `rl-c ${cls || ''}` + (winKey(k) ? ' win' : '') + (can ? ' can' : ''), style, onclick: place(k) },
     h('span', null, text),
-    myBet(k) ? h('b', { class: 'rl-chip', 'data-k': 'rb-' + k }, fmt(myBet(k))) : null,
+    myBet(k) ? h('b', { class: 'rl-chip ' + chipCls(myBet(k)), 'data-k': 'rb-' + k }, fmt(myBet(k))) : null,
     others(k).length ? h('i', { class: 'rl-dots' }, others(k).map(i => h('em', { style: { background: COLORS[i] } }))) : null);
   const grid = h('div', { class: 'rl-table' + (wide ? ' across' : '') + (st.wheel === 'us' ? ' us' : '') });
   const EVEN = ['low', 'even', 'red', 'black', 'odd', 'high'];

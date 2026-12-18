@@ -2,6 +2,8 @@
 import { h } from './ui.js';
 
 export const fmt = n => Number(n || 0).toLocaleString('en-US');
+// Which painted chip a bet shows: the biggest denomination it reaches
+export const chipCls = n => 'c' + ([500, 100, 25].find(d => n >= d) || 5);
 export const chipTag = (n, cls = '') => h('span', { class: 'chipamt ' + cls }, fmt(n));
 
 // seatEl(i) -> element for seat i; the viewer sits at the bottom, play runs clockwise

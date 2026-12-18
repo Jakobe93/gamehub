@@ -8,13 +8,20 @@ import { sfx, buzz, isMuted, setMuted } from './sfx.js';
 import { RTSession } from './rt.js';
 import { asset } from './assets.js';
 
+// Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
+for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
+  ['--img-mj-back', 'assets/mahjong/back.jpg'], ['--img-maple', 'assets/boards/maple.jpg'], ['--img-walnut', 'assets/boards/walnut.jpg'],
+  ['--img-marble-w', 'assets/boards/marble-white.jpg'], ['--img-marble-g', 'assets/boards/marble-green.jpg'],
+  ['--img-ocean', 'assets/fleet/ocean.jpg'], ['--img-hero', 'assets/home/hero.jpg'], ...[5, 25, 100, 500].map(c => [`--img-c${c}`, `assets/chips/c${c}.png`])])
+  document.documentElement.style.setProperty(v, `url("${new URL(asset(p), location.href).href}")`);
+
 // ---------- identity ----------
 const LS = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('gn.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('gn.' + k, JSON.stringify(v)); } catch { } } };
 const me = { cid: LS.get('cid', null) || Math.random().toString(36).slice(2, 12), name: LS.get('name', '') };
 LS.set('cid', me.cid);
 const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const MAX_SEATS = 6;
-export const BUILD = '1.13.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.14.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 10; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -62,7 +69,7 @@ function home() {
     backPicker(),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects, the card backs, the Conquest map, the Sus Station art and the classic cribbage board wood made with ElevenLabs.'))));
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the home banner and app icon) made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 

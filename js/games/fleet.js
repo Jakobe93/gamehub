@@ -2,6 +2,7 @@ import { h, btn, logEl, COLORS } from '../ui.js';
 import { fail, say, rnd, shuffle, humanSeats } from '../engine.js';
 import { sfx, buzz } from '../sfx.js';
 import { uiIcon } from '../icons.js';
+import { asset } from '../assets.js';
 
 // Fleet: hide your ships, hunt theirs. 2–4 admirals, last fleet afloat wins.
 const N = 10, CELLS = N * N;
@@ -217,28 +218,9 @@ function botMove(st, seat) {
 }
 
 // ---------- art ----------
+// Ship sprites painted with ElevenLabs (top-down, bow to the right); a vertical ship is the same picture turned.
 function shipSVG(len, vert, kind) {
-  const W = len * 100, H = 100, NS = 'http://www.w3.org/2000/svg';
-  const sub = kind === 'Submarine';
-  const top = sub ? 26 : 16, bot = sub ? 74 : 84;
-  const hull = `M10 50 Q10 ${top + 2} 38 ${top} L${W - 80} ${top} Q${W - 14} ${top + 4} ${W - 4} 50 Q${W - 14} ${bot - 4} ${W - 80} ${bot} L38 ${bot} Q10 ${bot - 2} 10 50Z`;
-  let deck = '';
-  if (kind === 'Carrier') {
-    deck = `<rect x="30" y="26" width="${W - 110}" height="48" rx="6" fill="#5b6675"/><path d="M40 50 H${W - 90}" stroke="#e8edf3" stroke-width="3" stroke-dasharray="14 10"/><rect x="${W * 0.55}" y="18" width="46" height="18" rx="3" fill="#9aa7b6"/><rect x="${W * 0.55 + 12}" y="10" width="16" height="12" rx="2" fill="#c6d0dc"/>`;
-  } else if (sub) {
-    deck = `<rect x="${W * 0.42}" y="38" width="${W * 0.16}" height="24" rx="10" fill="#4a5563"/><rect x="${W * 0.47}" y="30" width="10" height="12" rx="3" fill="#6b7686"/><path d="M30 50 H${W - 60}" stroke="#ffffff22" stroke-width="2"/>`;
-  } else {
-    const turrets = kind === 'Battleship' ? [0.2, 0.36, 0.8] : kind === 'Cruiser' ? [0.22, 0.78] : [0.75];
-    const bridge = kind === 'Destroyer' ? 0.32 : 0.55;
-    deck = turrets.map(f => `<circle cx="${W * f}" cy="50" r="15" fill="#4a5563" stroke="#c6d0dc" stroke-width="3"/><rect x="${W * f + 6}" y="46" width="34" height="8" rx="3" fill="#c6d0dc"/>`).join('') +
-      `<rect x="${W * bridge - 28}" y="30" width="56" height="40" rx="6" fill="#9aa7b6"/><rect x="${W * bridge - 16}" y="38" width="32" height="24" rx="4" fill="#c6d0dc"/><circle cx="${W * bridge}" cy="50" r="6" fill="#4a5563"/>`;
-  }
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', vert ? `0 0 ${H} ${W}` : `0 0 ${W} ${H}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-  svg.innerHTML = `<defs><linearGradient id="steel${len}${vert ? 'v' : 'h'}" x1="0" y1="0" ${vert ? 'x2="1" y2="0"' : 'x2="0" y2="1"'}><stop offset="0" stop-color="#aab6c4"/><stop offset=".5" stop-color="#7d8a9a"/><stop offset="1" stop-color="#55606e"/></linearGradient></defs>` +
-    `<g ${vert ? `transform="translate(${H} 0) rotate(90)"` : ''}><path d="${hull}" fill="url(#steel${len}${vert ? 'v' : 'h'})" stroke="#2b333d" stroke-width="4"/>${deck}</g>`;
-  return svg;
+  return h('img', { class: 'fl-sprite', src: asset(`assets/fleet/${kind.toLowerCase()}.png`), alt: kind, draggable: 'false', style: vert ? `width:${len * 100}%;rotate:90deg` : null });
 }
 const vertOf = cells => cells.length > 1 && cells[1] - cells[0] === N;
 function shipEl(ship, cls = '') {

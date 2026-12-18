@@ -1,6 +1,30 @@
 import { h, btn, COLORS } from '../ui.js';
 import { steering } from '../rt.js';
 import { sfx, buzz } from '../sfx.js';
+import { asset } from '../assets.js';
+
+// Painted art (ElevenLabs): a hex-plate arena floor and a grey scale texture that tints each snake's body.
+const ART = {};
+function loadArt() {
+  if (ART.floor || typeof Image === 'undefined') return;
+  ART.floor = new Image(); ART.floor.src = asset('assets/snakepit/floor.jpg');
+  ART.scales = new Image(); ART.scales.src = asset('assets/snakepit/scales.jpg');
+  ART.seg = new Map();
+}
+// one body disc per colour: the colour, the scales multiplied in, light from the top left and a dark rim
+function segSprite(c) {
+  let sp = ART.seg.get(c);
+  if (sp || !ART.scales.complete || !ART.scales.naturalWidth) return sp;
+  const S = 64; sp = document.createElement('canvas'); sp.width = sp.height = S; const q = sp.getContext('2d');
+  q.beginPath(); q.arc(S / 2, S / 2, S / 2 - 1, 0, Math.PI * 2); q.closePath(); q.save(); q.clip();
+  q.fillStyle = c; q.fillRect(0, 0, S, S);
+  q.globalCompositeOperation = 'multiply'; q.globalAlpha = 0.5; q.drawImage(ART.scales, 0, 0, 96, 96, 0, 0, S, S);
+  q.globalCompositeOperation = 'source-over'; q.globalAlpha = 1;
+  const gr = q.createRadialGradient(S * .36, S * .32, 2, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, '#ffffff77'); gr.addColorStop(.45, '#ffffff10'); gr.addColorStop(.85, '#00000033'); gr.addColorStop(1, '#00000099');
+  q.fillStyle = gr; q.fillRect(0, 0, S, S); q.restore();
+  ART.seg.set(c, sp); return sp;
+}
 
 // Snake Pit: real-time arena. Eat glowing orbs to grow, make others crash into you, don't touch anyone's body.
 const R = 2600, SP = 9, BASE = 14, FOOD_MIN = 520;
@@ -185,6 +209,7 @@ function mountPit(el, ctx) {
   const over = h('div', { class: 'sp-over' });
   wrap.append(cv, hud, boostBtn, over);
   el.append(wrap);
+  loadArt();
   const g = cv.getContext('2d'), coarse = matchMedia('(pointer: coarse)').matches;
   let prev = null, cur = null, recvAt = 0, food = [], lb = [], mm = [], cam = [0, 0], zoom = 1, alive = true, overKey = '';
   const iv = 1000 / 15;
@@ -207,21 +232,28 @@ function mountPit(el, ctx) {
     const sc = Math.max(0.5, Math.max(W, H) / 1400) / zoom;
     g.fillStyle = '#0b0f17'; g.fillRect(0, 0, W, H);
     g.save(); g.translate(W / 2, H / 2); g.scale(sc, sc); g.translate(-cam[0], -cam[1]);
-    // hex-ish background
-    const span = Math.max(W, H) / sc / 2 + 60, gs = 60;
-    g.fillStyle = '#121a26';
-    for (let x = Math.floor((cam[0] - span) / gs) * gs; x < cam[0] + span; x += gs) for (let y = Math.floor((cam[1] - span) / gs) * gs; y < cam[1] + span; y += gs) {
-      const ox = (Math.floor(y / gs) % 2) * gs / 2; g.beginPath(); g.arc(x + ox, y, 22, 0, Math.PI * 2); g.fill();
+    // the floor: painted hex plates inside the arena, dark void outside it
+    const span = Math.max(W, H) / sc / 2 + 60;
+    if (ART.floor.complete && ART.floor.naturalWidth) {
+      ART.pat ||= g.createPattern(ART.floor, 'repeat');
+      g.save(); g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.clip();
+      g.fillStyle = ART.pat; g.fillRect(cam[0] - span, cam[1] - span, span * 2, span * 2); g.restore();
+    } else {
+      g.fillStyle = '#121a26'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.fill();
     }
-    // arena edge
-    g.lineWidth = 30; g.strokeStyle = '#7f1d1d'; g.beginPath(); g.arc(0, 0, R + 15, 0, Math.PI * 2); g.stroke();
-    g.lineWidth = 4; g.strokeStyle = '#f87171'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+    // arena wall: a red energy barrier with a soft glow inward
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 500);
+    g.lineWidth = 70; g.strokeStyle = `rgba(248,113,113,${0.08 + 0.06 * pulse})`; g.beginPath(); g.arc(0, 0, R - 35, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 30; g.strokeStyle = '#450a0a'; g.beginPath(); g.arc(0, 0, R + 15, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 18; g.strokeStyle = `rgba(239,68,68,${0.25 + 0.15 * pulse})`; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 5; g.strokeStyle = '#fca5a5'; g.beginPath(); g.arc(0, 0, R, 0, Math.PI * 2); g.stroke();
     // food
     const tt = performance.now() / 300;
     for (let k = 0; k < food.length; k += 4) {
       const x = food[k], y = food[k + 1], v = food[k + 2], c = SKINS[food[k + 3]] || '#fff', r = 3 + v * 1.4;
       g.globalAlpha = 0.25 + 0.1 * Math.sin(tt + k); g.fillStyle = c; g.beginPath(); g.arc(x, y, r * 2.2, 0, Math.PI * 2); g.fill();
       g.globalAlpha = 1; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffffb0'; g.beginPath(); g.arc(x - r * .3, y - r * .3, r * .38, 0, Math.PI * 2); g.fill();
     }
     // snakes (interpolate: move the body by how far the head moved since the last snapshot)
     for (const s of cur.s) {
@@ -238,8 +270,9 @@ function mountPit(el, ctx) {
         for (let j = 0; j < m; j++) {
           const f = j / m, x = x1 + (x2 - x1) * f, y = y1 + (y2 - y1) * f, tail = Math.min(1, (k + 1 - f) / 3);
           const rr = r * (k > n - 3 ? 0.55 + 0.45 * Math.min(1, (n - 1 - k + f) / 2) : 1);
-          g.fillStyle = edge; g.beginPath(); g.arc(x, y, rr + 1.5, 0, Math.PI * 2); g.fill();
-          g.fillStyle = (band++ >> 2) % 3 === 0 ? dark : s.c; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+          const sp = segSprite((band++ >> 2) % 3 === 0 ? dark : s.c);
+          if (sp) g.drawImage(sp, x - rr - 1.5, y - rr - 1.5, rr * 2 + 3, rr * 2 + 3);
+          else { g.fillStyle = edge; g.beginPath(); g.arc(x, y, rr + 1.5, 0, Math.PI * 2); g.fill(); g.fillStyle = (band - 1 >> 2) % 3 === 0 ? dark : s.c; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); }
         }
       }
       // head + eyes

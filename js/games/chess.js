@@ -1,3 +1,4 @@
+import { boardSkin, sqStyle, skinPicker } from '../boards.js';
 import { h, btn, COLORS } from '../ui.js';
 import { fail, say, humanSeats, rnd } from '../engine.js';
 import * as SF from '../sf.js';
@@ -299,7 +300,7 @@ export default {
     el.append(bar(top));
     // board with eval bar
     const ids = trackPieces(S, shown.b);
-    const g = h('div', { class: 'board8 chess' });
+    const g = h('div', { class: 'board8 chess skin-' + boardSkin() });
     for (let k = 0; k < 64; k++) {
       const i = flip ? 63 - k : k, r = i >> 3, c = i & 7, p = shown.b[i];
       const tgts = sel != null ? ms.filter(m => m.from === sel && m.to === i) : [];
@@ -311,7 +312,7 @@ export default {
       };
       g.append(h('div', {
         class: 'sq ' + ((r + c) % 2 ? 'dk' : 'lt') + (shown.last?.includes(i) ? ' last' : '') + (sel === i ? ' sel' : '') + (tgts.length ? (p !== '.' ? ' tgt cap' : ' tgt') : '') + (check && i === ks ? ' check' : '') + (canPick ? ' clickable' : ''),
-        onclick: tgts.length ? go : canPick ? () => { S.sel = i; ctx.rerender(); } : null
+        style: sqStyle(i), onclick: tgts.length ? go : canPick ? () => { S.sel = i; ctx.rerender(); } : null
       }, p !== '.' ? h('img', { class: 'pc', src: PIECE(p), alt: p, draggable: 'false', 'data-k': 'pc' + ids[i], 'data-to': '' }) : null,
         (c === (flip ? 7 : 0)) ? h('i', { class: 'rk' }, 8 - r) : null, (r === (flip ? 0 : 7)) ? h('i', { class: 'fl' }, 'abcdefgh'[c]) : null));
     }
@@ -342,6 +343,7 @@ export default {
     else if (st.undoReq != null) status = st.undoReq === ctx.seat ? 'Takeback asked…' : `${st.p[st.undoReq].name} asks for a takeback`;
     else status = (mine ? 'Your move' : `${st.p[seatOf(st, st.turn)].name} to move`) + (check ? ' · check' : '');
     el.append(h('div', { class: 'status' }, status));
+    el.append(skinPicker(ctx, S));
     if (S.hint?.fen === f && S.hint.text) el.append(h('div', { class: 'center small hinttext' }, S.hint.text));
     // controls
     const ic = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.innerHTML = d; return s; };

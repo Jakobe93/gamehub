@@ -1,3 +1,4 @@
+import { boardSkin, sqStyle, skinPicker } from '../boards.js';
 import { h, scoreStrip } from '../ui.js';
 import { fail, say, humanSeats, clone } from '../engine.js';
 import { trackPieces } from '../anim.js';
@@ -119,14 +120,14 @@ export default {
     el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${['Red', 'Black'][i]} · ${count(i)} left · ${v} won`));
     el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw') : mine ? (st.chain != null ? 'Keep jumping!' : ms.some(m => m.cap != null) ? 'You must capture' : 'Your move') : `${st.p[st.turn].name}'s move`));
     const ids = trackPieces(ctx.store, st.b.map(p => p ? p.o + (p.k ? 'K' : '') : null));
-    const g = h('div', { class: 'board8' });
+    const g = h('div', { class: 'board8 skin-' + boardSkin() });
     for (let k = 0; k < 64; k++) {
       const i = flip ? 63 - k : k, r = i >> 3, c = i & 7, dark = (r + c) % 2 === 1, pc = st.b[i];
       const target = sel != null && ms.find(m => m.from === sel && m.to === i);
       const canPick = ms.some(m => m.from === i);
       g.append(h('div', {
         class: 'sq ' + (dark ? 'dk' : 'lt') + (st.last?.includes(i) ? ' last' : '') + (sel === i ? ' sel' : '') + (target ? ' tgt' : '') + (canPick ? ' clickable' : ''),
-        onclick: target ? () => { ctx.store.sel = null; ctx.send({ from: sel, to: i }); } : canPick ? () => { ctx.store.sel = i; ctx.rerender(); } : null
+        style: sqStyle(i), onclick: target ? () => { ctx.store.sel = null; ctx.send({ from: sel, to: i }); } : canPick ? () => { ctx.store.sel = i; ctx.rerender(); } : null
       }, pc ? h('div', { class: 'ck o' + pc.o + (pc.k ? ' king' : ''), 'data-k': 'ck' + ids[i], 'data-to': '' }, pc.k ? '♛' : '') : null));
     }
     el.append(g);
@@ -134,5 +135,6 @@ export default {
     if (st.done) row.append(h('button', { class: 'btn primary', onclick: () => ctx.send({ type: 'next' }) }, 'New game'));
     else if (ctx.seat === 0 || ctx.seat === 1) row.append(h('button', { class: 'btn ghost', onclick: () => ctx.confirm('Resign this game?', () => ctx.send({ type: 'resign' })) }, 'Resign'));
     el.append(row);
+    el.append(skinPicker(ctx, ctx.store));
   }
 };

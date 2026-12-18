@@ -1,6 +1,6 @@
 import { h, btn, dieEl, logEl, COLORS } from '../ui.js';
 import { fail, say, rnd, humanSeats } from '../engine.js';
-import { fmt } from '../casino.js';
+import { fmt, chipCls } from '../casino.js';
 import { sfx } from '../sfx.js';
 
 // Craps: pass/don't pass with odds, field, place 6 and 8, hard ways and any seven. Play chips only.
@@ -139,7 +139,7 @@ function renderCraps(el, st, ctx) {
     const ok = can(k);
     return h('div', { class: `cr-a ${cls}` + (ok ? ' can' : '') + (!betting || ok ? '' : ' off'), onclick: ok ? () => ctx.send({ type: 'bet', key: k, amt: S.chip }) : null },
       h('div', { class: 'cr-t' }, title), sub ? h('div', { class: 'cr-s' }, sub) : null,
-      mine[k] ? h('b', { class: 'rl-chip', 'data-k': 'cb-' + k, onclick: betting ? e => { e.stopPropagation(); ctx.send({ type: 'take', key: k }); } : null }, fmt(mine[k])) : null,
+      mine[k] ? h('b', { class: 'rl-chip ' + chipCls(mine[k]), 'data-k': 'cb-' + k, onclick: betting ? e => { e.stopPropagation(); ctx.send({ type: 'take', key: k }); } : null }, fmt(mine[k])) : null,
       others.length ? h('i', { class: 'rl-dots' }, others.map(i => h('em', { style: { background: COLORS[i] } }))) : null);
   };
   const pts = h('div', { class: 'cr-pts' }, POINTS.map(v => h('div', { class: 'cr-pt' + (st.point === v ? ' on' : '') }, String(v === 6 ? 'SIX' : v === 9 ? 'NINE' : v), st.point === v ? h('i', { class: 'puck' }, 'ON') : null)),
