@@ -804,3 +804,10 @@ select.inp { appearance: auto; }
   .sp-time { font-size: 16px; }
 }
 .build { margin-top: 10px; opacity: .6; letter-spacing: .08em; }
+/* cribbage board picker */
+.crib-board .cboard { filter: drop-shadow(0 6px 14px #0008); }
+.crib-pick { font: 600 13px Rajdhani, sans-serif; letter-spacing: .08em; color: var(--muted, #94a3b8); }
+.crib-pick summary { cursor: pointer; padding: 6px 2px; list-style-position: inside; }
+.crib-skins { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 2px; }
+.crib-skins .chip { font: 600 13px Rajdhani, sans-serif; letter-spacing: .06em; padding: 8px 12px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line, #1f2937); background: transparent; color: inherit; cursor: pointer; }
+.crib-skins .chip.on { border-color: var(--nx-cyan, #22d3ee); color: var(--nx-cyan, #22d3ee); }

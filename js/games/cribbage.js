@@ -1,6 +1,7 @@
 import { h, cardEl, logEl, btn, COLORS } from '../ui.js';
 import { fail, say, humanSeats } from '../engine.js';
 import { deck, range, removeCard, handRow, same } from '../cards.js';
+import { board as drawBoard, SKINS } from './cribbage-boards.js';
 
 const WIN = 121;
 const val = c => Math.min(c.r, 10);
@@ -99,34 +100,18 @@ function runShow(st) {
 }
 function combos(arr, k) { if (k === 0) return [[]]; if (arr.length < k) return []; const [x, ...rest] = arr; return [...combos(rest, k - 1).map(c => [x, ...c]), ...combos(rest, k)]; }
 
-// A real 121-hole board: each lane runs out along one row and back along the next, in groups of five
-const HX = j => 46 + j * 8.6 + Math.floor(j / 5) * 6.5;
-function holeXY(lane, hole, n) {
-  const y0 = 22 + lane * 40;
-  if (hole <= 0) return [18, y0 + 6];
-  if (hole >= 121) return [618, 14 + n * 20];
-  const k = hole - 1;
-  return k < 60 ? [HX(k), y0] : [HX(119 - k), y0 + 13];
-}
-function boardEl(lanes, st, me) {
-  const n = lanes.length, H = 26 + n * 40;
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', `0 0 640 ${H}`); svg.setAttribute('class', 'cboard');
-  const add = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) if (at[k] != null) e.setAttribute(k, at[k]); svg.append(e); return e; };
-  add('rect', { x: 2, y: 2, width: 636, height: H - 4, rx: 14, class: 'wood' });
-  add('circle', { cx: 618, cy: 14 + n * 20, r: 7, class: 'hole fin' });
-  lanes.forEach((seats, l) => {
-    const col = COLORS[seats[0]], y0 = 22 + l * 40;
-    add('rect', { x: 38, y: y0 - 8, width: 562, height: 29, rx: 6, fill: col, opacity: 0.16 });
-    for (let k = 0; k < 120; k++) { const [x, y] = holeXY(l, k + 1, n); add('circle', { cx: x, cy: y, r: 2.2, class: 'hole' }); }
-    for (const v of [st.prev[l], st.score[l]]) {
-      const [x, y] = holeXY(l, v, n);
-      add('circle', { cx: x, cy: y, r: 5, fill: col, class: 'cpeg' + (v === st.prev[l] && v !== st.score[l] ? ' back' : ''), 'data-k': v === st.score[l] ? `peg-${l}` : `pegb-${l}` });
-    }
-  });
-  for (const m of [30, 60, 90]) { const [x] = holeXY(0, m <= 60 ? m : 121 - m, n); add('text', { x: x - 3, y: H - 6, class: 'mark' }).textContent = m; }
+// The board: six skins from cribbage-boards.js, picked per device. The SVG is built from numbers and colours only
+// (player names are separate text nodes below it), then parsed as SVG.
+const BOARD_KEY = 'gn.cribBoard', DEFAULT_BOARD = 'maple';
+const pickedBoard = () => { try { const b = localStorage.getItem(BOARD_KEY); return SKINS[b] ? b : DEFAULT_BOARD; } catch { return DEFAULT_BOARD; } };
+function boardEl(lanes, st, me, ctx) {
+  const skin = pickedBoard();
+  const svgText = drawBoard(skin, { lanes: lanes.map(s => s[0]), score: st.score, prev: st.prev });
+  const svg = document.importNode(new DOMParser().parseFromString(svgText, 'image/svg+xml').documentElement, true);
   const names = h('div', { class: 'cnames' }, lanes.map((seats, k) => h('span', null, h('i', { style: { background: COLORS[seats[0]] } }), seats.map(s => s === me ? 'You' : st.p[s].name).join(' & '), h('b', { 'data-k': `cs-${k}`, 'data-num': st.score[k] }, String(st.score[k])))));
-  return h('div', { class: 'crib-board' }, svg, names);
+  const pick = h('div', { class: 'crib-skins', role: 'group', 'aria-label': 'Board' }, Object.entries(SKINS).map(([id, sk]) =>
+    h('button', { class: 'chip' + (id === skin ? ' on' : ''), 'aria-pressed': String(id === skin), onclick: () => { try { localStorage.setItem(BOARD_KEY, id); } catch { } ctx.rerender(); } }, sk.name)));
+  return h('div', { class: 'crib-board skin-' + skin }, svg, names, h('details', { class: 'crib-pick', open: !!ctx.store.cribPick, ontoggle: e => { ctx.store.cribPick = e.target.open; } }, h('summary', null, `Board: ${SKINS[skin].name}`), pick));
 }
 
 export default {
@@ -220,7 +205,7 @@ export default {
     const me = ctx.seat, n = st.p.length;
     // score pegs
     const lanes = n === 4 ? [[0, 2], [1, 3]] : st.p.map((_, i) => [i]);
-    el.append(boardEl(lanes, st, me));
+    el.append(boardEl(lanes, st, me, ctx));
     const myTurn = !st.done && st.turn === me && st.phase === 'peg';
     let status;
     if (st.done) status = `${st.done.w.map(i => st.p[i].name).join(' & ')} win${st.done.w.length > 1 ? '' : 's'}!`;
