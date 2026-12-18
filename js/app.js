@@ -24,8 +24,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.24.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 16; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.25.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 17; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -76,7 +76,7 @@ function home() {
     backPicker(),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the home banner and app icon) made with ElevenLabs.'))));
+    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the home banner and app icon) made with ElevenLabs.'))));
   code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
 }
 
@@ -282,8 +282,8 @@ function startRealtime(game) {
   const key = S.gameId + '|' + S.players.map(p => p.name).join(',');
   if (S.series?.key !== key) S.series = { key, wins: {} };
   const mySeat = S.mode === 'local' ? S.players.findIndex(p => !p.bot) : S.players.findIndex(p => p.cid === me.cid);
-  // one device = one pair of hands: other people on a shared screen get steered by the computer
-  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat), level: p.level })), { options: { ...gameOpts(game), local: S.mode === 'local' } });
+  // one device = one pair of hands: other people on a shared screen get steered by the computer (couch games let everyone touch the same screen)
+  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat && !game.meta.couch), level: p.level })), { options: { ...gameOpts(game), local: S.mode === 'local' } });
   rs.rt = true; rs.round = (S.rtRound = (S.rtRound || 0) + 1);
   rs.onDone = d => { for (const w of [].concat(d.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; } };
   S.session = rs;
@@ -377,6 +377,7 @@ function drawGame() {
     S.rtView = game.mount(area, {
       seat: L.seat, host, mode: S.mode, players: L.players,
       input(i) { if (S.mode === 'client') S.net.send({ t: 'rtin', i }); else S.session?.input(L.seat, i); },
+      inputAs(seat, i) { if (S.mode === 'local') S.session?.input(seat, i); },   // couch games: another player on this screen
       again() { if (host) startGame(); },
       lobby() { if (host) { S.session.stop(); S.session = null; S.live = null; refresh(); } },
     });

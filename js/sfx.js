@@ -60,6 +60,9 @@ const SOUNDS = {
   },
   // Star Swarm: a short burst for small explosions, a rising chime for power-ups
   pop: c => { const t = c.currentTime, n = noise(c, 0.18), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(2400, t); f.frequency.exponentialRampToValueAtTime(200, t + 0.16); n.connect(f); env(c, f, t, 0.22, 0.003, 0.15); n.start(t); n.stop(t + 0.2); },
+  // Air Hockey: a hard plastic clack for mallet hits and a duller knock off the rails (louder for harder hits)
+  clack: (c, n = 3) => { const t = c.currentTime; tone(c, 1700 + n * 60, t, 0.035, 'square', 0.03 + n * 0.012); const s = noise(c, 0.05), f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2500; s.connect(f); env(c, f, t, 0.1 + n * 0.03, 0.001, 0.04); s.start(t); s.stop(t + 0.06); },
+  tock: (c, n = 2) => { const t = c.currentTime; tone(c, 420, t, 0.05, 'triangle', 0.05 + n * 0.02); },
   power: c => { const t = c.currentTime; [660, 990, 1320].forEach((f, k) => tone(c, f, t + k * 0.05, 0.12, 'square', 0.05)); },
   ping: c => { const t = c.currentTime; [0, 0.45].forEach((k, j) => tone(c, 1320, t + k, 0.9, 'sine', j ? 0.05 : 0.12)); },
   torpedo: c => { const t = c.currentTime, n = noise(c, 0.9), f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(400, t); f.frequency.linearRampToValueAtTime(1600, t + 0.8); n.connect(f); env(c, f, t, 0.25, 0.2, 0.7); n.start(t); n.stop(t + 0.95); },

@@ -6,7 +6,7 @@ Open the link on any phone, tablet or computer. No install, no account. To play 
 
 **Install it like an app:** on iPhone, Share → *Add to Home Screen*; on Android, menu → *Install app*; on a computer, the install icon in the address bar.
 
-37 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
+38 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
 
 ## Bot difficulty
 
@@ -14,7 +14,7 @@ Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlik
 
 ## The games
 
-**Arcade:** Star Swarm (co-op space shooter for 1–6: three sectors with bosses, power-ups, perks between waves, four ships to unlock, hangar upgrades, medals, a daily challenge and an endless mode), Snake Pit (real-time snake arena: eat, grow, cut people off).
+**Arcade:** Air Hockey (real-time 1v1 on five painted tables; two people can share one phone), Star Swarm (co-op space shooter for 1–6: three sectors with bosses, power-ups, perks between waves, four ships to unlock, hangar upgrades, medals, a daily challenge and an endless mode), Snake Pit (real-time snake arena: eat, grow, cut people off).
 
 **Party:** Sus Station (find the traitor: tasks, kills, meetings and votes), Sketchy (draw and guess), Spy Words, Trivia.
 
@@ -78,5 +78,5 @@ then open http://localhost:8000. (Opening index.html directly from disk won't wo
 - Playing card faces: [@letele/playing-cards](https://github.com/letele/playing-cards), public domain (CC0, `assets/cards/LICENSE-CC0.txt`). The card back is ours.
 - Sound effects in `assets/sfx/` were made with [ElevenLabs](https://elevenlabs.io) sound generation; any sound without a file is synthesized in the browser.
 - The Conquest map and the Sus Station art were made with [ElevenLabs](https://elevenlabs.io) image generation, painted over each game's own layout (`tools/art/`).
-- The card backs, casino chips and table felt, the chess and checkers woods and marble, the Mahjong table and tile backs, the Fleet ships and ocean, the Snake Pit arena, the cribbage maple, the carved chess set, all of Star Swarm's ships, aliens, bosses, power-ups and space backdrops, the home banner and the app icon were also made with ElevenLabs image generation.
+- The card backs, casino chips and table felt, the chess and checkers woods and marble, the Mahjong table and tile backs, the Fleet ships and ocean, the Snake Pit arena, the cribbage maple, the carved chess set, all of Star Swarm's ships, aliens, bosses, power-ups and space backdrops, the five Air Hockey tables, mallets, pucks and arcade, the home banner and the app icon were also made with ElevenLabs image generation.
 - Lake Superior shoreline (Cribbage board): [Natural Earth](https://www.naturalearthdata.com) 1:10m lakes, public domain. Its depth bands are artistic, not survey data.

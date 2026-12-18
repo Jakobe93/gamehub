@@ -1067,3 +1067,12 @@ select.inp { appearance: auto; }
 .ss-perk:hover { border-color: #c4b5fd; } .ss-perk b { font: 700 18px Rajdhani; color: #ddd6fe; } .ss-perk span { font-size: 13px; } .ss-perk small { color: #94a3b8; }
 .ss-table { display: grid; gap: 4px; text-align: left; } .ss-table div { display: flex; align-items: center; gap: 8px; } .ss-table div.me { font-weight: 700; } .ss-table i { width: 10px; height: 10px; border-radius: 50%; } .ss-table span { margin-left: auto; color: #94a3b8; font-size: 13px; }
 .ss-gain { display: grid; gap: 4px; color: #a5f3fc; font-weight: 600; } .ss-unlock { color: #fde68a; } .ss-newmedals { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .ss-newmedals span { color: #fde68a; font-size: 13px; }
+/* Air Hockey */
+.ah-wrap { position: relative; height: calc(100vh - 78px); height: calc(100dvh - 78px); min-height: 360px; border-radius: 10px; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #05060c; }
+.ah-cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.ah-top { position: absolute; left: 0; right: 0; top: 6px; display: flex; justify-content: center; align-items: baseline; gap: 10px; font: 600 16px Rajdhani, sans-serif; color: #e2e8f0; pointer-events: none; text-shadow: 0 1px 3px #000; }
+.ah-sc { font-size: 24px; color: #fff; } .ah-top small { color: #94a3b8; }
+.ah-pick { position: absolute; left: 10px; bottom: 10px; padding: 5px 10px; border-radius: 8px; border: 1px solid #ffffff33; background: #000a; color: #e2e8f0; font: 600 13px Rajdhani; z-index: 2; }
+.ah-over { position: absolute; inset: 0; display: none; place-items: center; background: #000a; z-index: 3; } .ah-over.on { display: grid; }
+.ah-card { background: #0d1222ee; border: 1px solid #ffffff22; border-radius: 14px; padding: 18px 24px; text-align: center; display: grid; gap: 8px; color: #e2e8f0; animation: pop .25s; }
+.ah-card h2 { margin: 0; font: 700 32px Rajdhani; letter-spacing: .1em; } .ah-final { font: 700 40px Rajdhani; margin: 0; }
