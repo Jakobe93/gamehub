@@ -225,7 +225,6 @@ function think(st, s) {
 
 // ---------- drawing ----------
 const NS = 'http://www.w3.org/2000/svg';
-const TEX = ['frost', 'sand', 'farm', 'peaks', 'dusk', 'ember'];            // continent order in MAP
 const BOX = MAP.land.map(d => { const n = d.match(/-?[\d.]+/g).map(Number), xs = n.filter((_, k) => k % 2 === 0), ys = n.filter((_, k) => k % 2); const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; });
 const sv = (tag, at = {}, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in at) if (at[k] != null && at[k] !== false) { if (k.startsWith('on')) e.addEventListener(k.slice(2), at[k]); else e.setAttribute(k, at[k]); } kids.flat().forEach(k => k != null && e.append(k)); return e; };
 const SYM_PATH = [ // simple marks for the card types
@@ -242,6 +241,7 @@ function renderConquest(el, st, ctx) {
   // drop a selection the board no longer supports (lost the armies, or the target is now ours)
   if (S.sel != null && (st.own[S.sel] !== me || (ph === 'attack' && st.arm[S.sel] < 2))) S.sel = S.tgt = null;
   if (S.tgt != null && ph === 'attack' && st.own[S.tgt] === me) S.tgt = null;
+  const flash = st.last && S.rollSeen !== st.last.id;            // flash the battle once, not on every redraw
   if (st.last && S.rollSeen !== st.last.id) { S.rollSeen = st.last.id; sfx('dice'); if (st.last.won) setTimeout(() => sfx('boom'), 300); }
   const mine = i => st.own[i] === me;
   const canFrom = i => myTurn && ph === 'attack' && mine(i) && st.arm[i] >= 2 && T[i].adj.some(j => !mine(j));
@@ -262,29 +262,20 @@ function renderConquest(el, st, ctx) {
   };
   if (ph === 'fortify') S.fort = true;
 
-  // --- the map: painted terrain per continent (made with ElevenLabs), owner colours tinted on top
+  // --- the map: one painted world (made with ElevenLabs from the map's own silhouettes), territories drawn lightly on top
   const svg = sv('svg', { viewBox: `0 0 ${MAP.w} ${MAP.h}`, class: 'cq-map', role: 'img', 'aria-label': 'World map' });
   const defs = sv('defs', {},
-    sv('radialGradient', { id: 'cq-vig', cx: '50%', cy: '48%', r: '70%' }, sv('stop', { offset: '.55', 'stop-color': '#000', 'stop-opacity': 0 }), sv('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': .55 })),
-    sv('filter', { id: 'cq-shadow', x: '-10%', y: '-10%', width: '120%', height: '125%' }, sv('feDropShadow', { dx: 0, dy: 6, stdDeviation: 7, 'flood-color': '#000', 'flood-opacity': .6 })),
-    sv('filter', { id: 'cq-glow', x: '-20%', y: '-20%', width: '140%', height: '140%' }, sv('feGaussianBlur', { stdDeviation: 5 })),
-    sv('pattern', { id: 'cq-sea', patternUnits: 'userSpaceOnUse', width: MAP.w, height: MAP.h }, sv('image', { href: asset('assets/conquest/sea.jpg'), width: MAP.w, height: MAP.h, preserveAspectRatio: 'xMidYMid slice' })));
-  BOX.forEach((b, ci) => defs.append(sv('pattern', { id: `cq-land${ci}`, patternUnits: 'userSpaceOnUse', x: b.x, y: b.y, width: b.w, height: b.h },
-    sv('image', { href: asset(`assets/conquest/${TEX[ci]}.jpg`), width: b.w, height: b.h, preserveAspectRatio: 'xMidYMid slice' }))));
+    sv('radialGradient', { id: 'cq-vig', cx: '50%', cy: '48%', r: '72%' }, sv('stop', { offset: '.6', 'stop-color': '#000', 'stop-opacity': 0 }), sv('stop', { offset: '1', 'stop-color': '#000', 'stop-opacity': .45 })));
   T.forEach((t, i) => defs.append(sv('clipPath', { id: `cq-c${i}` }, sv('path', { d: t.d }))));
-  svg.append(defs, sv('rect', { width: MAP.w, height: MAP.h, fill: 'url(#cq-sea)' }));
-  for (const [a, b, x1, y1, x2, y2] of MAP.sea) svg.append(sv('line', { x1, y1, x2, y2, stroke: '#e2e8f0', 'stroke-opacity': .7, 'stroke-width': 2.2, 'stroke-dasharray': '1 7', 'stroke-linecap': 'round' }));
-  const land = sv('g', { filter: 'url(#cq-shadow)' });
-  MAP.land.forEach((d, ci) => land.append(sv('path', { d, fill: `url(#cq-land${ci})`, stroke: '#f1e4c4', 'stroke-opacity': .55, 'stroke-width': 3 })));
-  svg.append(land);
-  MAP.land.forEach(d => svg.append(sv('path', { d, fill: 'none', stroke: '#0b0f17', 'stroke-width': 1.6 })));
+  svg.append(defs, sv('image', { href: asset('assets/conquest/world.jpg'), x: 0, y: 0, width: MAP.w, height: MAP.h, preserveAspectRatio: 'xMidYMid slice' }));
+  for (const [a, b, x1, y1, x2, y2] of MAP.sea) svg.append(sv('line', { x1, y1, x2, y2, stroke: '#f8fafc', 'stroke-opacity': .8, 'stroke-width': 2.2, 'stroke-dasharray': '1 7', 'stroke-linecap': 'round' }));
   T.forEach((t, i) => {
     const o = st.own[i], col = COLORS[o];
-    const cls = ['cq-t', mine(i) && myTurn && (ph === 'reinforce' || canFrom(i) || (ph === 'fortify' && st.arm[i] > 1)) ? 'can' : '', i === S.sel ? 'sel' : '', i === S.tgt ? 'tgt' : '', isTarget(i) || isFortTo(i) ? 'hint' : '', st.last && (st.last.to === i || st.last.from === i) ? 'fought' : ''].filter(Boolean).join(' ');
-    // a light wash of the owner's colour, and a bold band of it just inside the border
-    svg.append(sv('path', { d: t.d, class: cls, fill: col, 'fill-opacity': .28, onclick: () => click(i) }, sv('title', {}, `${t.name} (${C[t.cont].name})`)),
-      sv('path', { d: t.d, fill: 'none', stroke: col, 'stroke-width': 7, 'stroke-opacity': .85, 'clip-path': `url(#cq-c${i})`, 'pointer-events': 'none' }),
-      sv('path', { d: t.d, fill: 'none', stroke: '#0b0f17', 'stroke-width': 1.3, 'pointer-events': 'none' }));
+    const cls = ['cq-t', mine(i) && myTurn && (ph === 'reinforce' || canFrom(i) || (ph === 'fortify' && st.arm[i] > 1)) ? 'can' : '', i === S.sel ? 'sel' : '', i === S.tgt ? 'tgt' : '', isTarget(i) || isFortTo(i) ? 'hint' : '', flash && (st.last.to === i || st.last.from === i) ? 'fought' : ''].filter(Boolean).join(' ');
+    // a faint wash of the owner's colour and a soft band of it inside the border; the painting shows through
+    svg.append(sv('path', { d: t.d, class: cls, fill: col, 'fill-opacity': .16, onclick: () => click(i) }, sv('title', {}, `${t.name} (${C[t.cont].name})`)),
+      sv('path', { d: t.d, fill: 'none', stroke: col, 'stroke-width': 5, 'stroke-opacity': .7, 'clip-path': `url(#cq-c${i})`, 'pointer-events': 'none' }),
+      sv('path', { d: t.d, fill: 'none', stroke: '#0b0f17', 'stroke-opacity': .55, 'stroke-width': 1, 'pointer-events': 'none' }));
   });
   BOX.forEach((b, ci) => svg.append(sv('text', { x: b.x + b.w / 2, y: b.y - 8, 'text-anchor': 'middle', class: 'cq-cont' }, `${C[ci].name.toUpperCase()} +${C[ci].bonus}`)));
   svg.append(sv('rect', { width: MAP.w, height: MAP.h, fill: 'url(#cq-vig)', 'pointer-events': 'none' }));

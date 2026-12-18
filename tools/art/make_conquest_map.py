@@ -7,14 +7,14 @@ from shapely.geometry import Polygon, Point, MultiPolygon, LineString, box
 from shapely.ops import unary_union, nearest_points
 
 random.seed(11); np.random.seed(11)
-W, H = 1000, 620
+W, H = 1000, 562                                   # 16:9, the same shape as the painted map
 CONT = [  # name, centre, radius, territories, colour
-    ('Frostmark', (190, 160), 118, 7, '#7dd3fc'),
-    ('Sunreach', (200, 470), 98, 5, '#fbbf24'),
-    ('Heartlands', (500, 320), 118, 8, '#a3e635'),
-    ('Ironpeaks', (800, 135), 104, 6, '#cbd5e1'),
-    ('Duskwood', (830, 410), 92, 5, '#c084fc'),
-    ('Ember Coast', (540, 545), 76, 5, '#fb7185'),
+    ('Frostmark', (190, 140), 112, 7, '#7dd3fc'),
+    ('Sunreach', (195, 425), 92, 5, '#fbbf24'),
+    ('Heartlands', (495, 290), 112, 8, '#a3e635'),
+    ('Ironpeaks', (805, 125), 98, 6, '#cbd5e1'),
+    ('Duskwood', (835, 375), 88, 5, '#c084fc'),
+    ('Ember Coast', (540, 478), 66, 5, '#fb7185'),
 ]
 NAMES = {
     'Frostmark': ['Rimeholt', 'Glacier Gate', 'Wolfden', 'Pale Shore', 'Snowcrest', 'Hollow Fjord', 'Icewatch'],
@@ -26,11 +26,14 @@ NAMES = {
 }
 def blob(c, r, seed):
     rng = np.random.default_rng(seed)
-    ph = rng.uniform(0, 2 * np.pi, 5); am = [0.16, 0.10, 0.06, 0.04, 0.025]
+    freqs = [2, 3, 4, 5, 7, 9, 13, 17, 23, 31]; am = [0.15, 0.10, 0.07, 0.05, 0.035, 0.025, 0.018, 0.012, 0.008, 0.006]
+    ph = rng.uniform(0, 2 * np.pi, len(freqs))
+    bays = [(rng.uniform(0, 2 * np.pi), rng.uniform(0.2, 0.32), 0.2) for _ in range(3)] + [(rng.uniform(0, 2 * np.pi), -rng.uniform(0.18, 0.3), 0.11) for _ in range(2)]  # bays cut in, peninsulas stick out
     pts = []
-    for k in range(160):
-        t = 2 * np.pi * k / 160
-        rr = r * (1 + sum(a * np.sin((i + 2) * t + p) for i, (a, p) in enumerate(zip(am, ph))))
+    for k in range(360):
+        t = 2 * np.pi * k / 360
+        rr = r * (1 + sum(a * np.sin(f * t + p) for f, a, p in zip(freqs, am, ph)))
+        for bt, depth, wd in bays: rr *= 1 - depth * np.exp(-((np.angle(np.exp(1j * (t - bt)))) / wd) ** 2)
         pts.append((c[0] + rr * np.cos(t) * 1.15, c[1] + rr * np.sin(t) * 0.85))
     return Polygon(pts).buffer(0)
 lands = [blob(c, r, i * 7 + 3) for i, (_, c, r, _, _) in enumerate(CONT)]
@@ -99,7 +102,7 @@ for ci, (name, c, r, n, col) in enumerate(CONT):
     border = sum(1 for t in terrs if t['cont'] == ci and any(terrs[j]['cont'] != ci for j in t['adj']))
     conts.append(dict(name=name, color=col, bonus=max(2, round(n * 0.4 + border * 0.6 - 1))))
 def d_of(p):
-    return 'M' + 'L'.join(f'{x:.0f} {y:.0f}' for x, y in list(p.simplify(0.6).exterior.coords)[:-1]) + 'Z'
+    return 'M' + 'L'.join(f'{x:.1f} {y:.1f}' for x, y in list(p.simplify(0.35).exterior.coords)[:-1]) + 'Z'
 out = dict(w=W, h=H,
     continents=conts,
     land=[d_of(l) for l in lands],
