@@ -859,3 +859,5 @@ select.inp { appearance: auto; }
   .cq-dock .cq-dice { padding: 6px 8px; gap: 4px; }
   .cq-map { width: 720px; }
 }
+.cq-cont { font: 700 13px Rajdhani, sans-serif; letter-spacing: .22em; fill: #f8fafc; fill-opacity: .85; paint-order: stroke; stroke: #05080d; stroke-width: 3.5px; stroke-opacity: .8; pointer-events: none; }
+.cq-t.sel { fill-opacity: .5 !important; } .cq-t.tgt { fill-opacity: .5 !important; }
