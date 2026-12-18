@@ -1,4 +1,4 @@
-import { boardSkin, sqStyle, skinPicker } from '../boards.js';
+import { boardSkin, sqStyle, skinPicker, pieceSet, piecePicker } from '../boards.js';
 import { h, btn, COLORS } from '../ui.js';
 import { fail, say, humanSeats, rnd } from '../engine.js';
 import * as SF from '../sf.js';
@@ -161,7 +161,7 @@ function restore(st, sn) {
 }
 
 
-const PIECE = p => asset(`assets/pieces/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.svg`);
+const PIECE = p => pieceSet() === 'carved' ? asset(`assets/carved/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.png`) : asset(`assets/pieces/${isW(p) ? 'w' : 'b'}${p.toUpperCase()}.svg`);
 
 export default {
   meta: { levels: true, id: 'chess', name: 'Chess', min: 2, max: 2, blurb: 'Full rules, clocks, and a bot from beginner to grandmaster.',
@@ -169,7 +169,7 @@ export default {
       { key: 'clock', label: 'Clock', def: 'none', choices: [['None', 'none'], ['3+2', '3+2'], ['5+0', '5+0'], ['10+5', '10+5']] },
       { key: 'color', label: 'First player plays', def: 'white', choices: [['White', 'white'], ['Black', 'black'], ['Random', 'random']] },
       { key: 'help', label: 'Hints & takebacks', def: true, choices: [['On', true], ['Off', false]] }],
-    rules: 'Standard chess: castling, en passant and promotion included. Tap a piece to see its moves, then tap where to go. Checkmate wins. Stalemate, threefold repetition, the 50-move rule and insufficient material are draws. With a clock, running out of time loses. Colors swap each new game.<br><br><b>Bot strength:</b> Easy is a beginner. Medium, Hard and Max use the Stockfish engine at rising strength (Max is far beyond any human).<br><br><b>Hint</b> shows the engine\'s best move as an arrow, and <b>Takeback</b> undoes your last move (against a person, they have to accept). After the game, step through it with <b>Review</b> to see your mistakes.' },
+    rules: 'Standard chess: castling, en passant and promotion included. Tap a piece to see its moves, then tap where to go. Checkmate wins. Stalemate, threefold repetition, the 50-move rule and insufficient material are draws. With a clock, running out of time loses. Colors swap each new game.<br><br><b>Bot level:</b> pick it per bot in the lobby. Easy is a beginner; Normal, Hard and Expert use the Stockfish engine at rising strength, and Godlike is full-strength Stockfish thinking longer (far beyond any human).<br><br><b>Board and pieces:</b> under the board, pick wood, marble or classic squares, and carved or flat pieces.<br><br><b>Hint</b> shows the engine\'s best move as an arrow, and <b>Takeback</b> undoes your last move (against a person, they have to accept). After the game, step through it with <b>Review</b> to see your mistakes.' },
   setup(p, opts) {
     const tc = opts.clock && opts.clock !== 'none' ? opts.clock.split('+').map(Number).map((x, i) => i ? x : x * 60) : null;
     const white = opts.color === 'black' ? 1 : opts.color === 'random' ? rnd(2) : 0;
@@ -302,7 +302,7 @@ export default {
     el.append(bar(top));
     // board with eval bar
     const ids = trackPieces(S, shown.b);
-    const g = h('div', { class: 'board8 chess skin-' + boardSkin() });
+    const g = h('div', { class: 'board8 chess skin-' + boardSkin() + ' pcs-' + pieceSet() });
     for (let k = 0; k < 64; k++) {
       const i = flip ? 63 - k : k, r = i >> 3, c = i & 7, p = shown.b[i];
       const tgts = sel != null ? ms.filter(m => m.from === sel && m.to === i) : [];
@@ -345,7 +345,7 @@ export default {
     else if (st.undoReq != null) status = st.undoReq === ctx.seat ? 'Takeback asked…' : `${st.p[st.undoReq].name} asks for a takeback`;
     else status = (mine ? 'Your move' : `${st.p[seatOf(st, st.turn)].name} to move`) + (check ? ' · check' : '');
     el.append(h('div', { class: 'status' }, status));
-    el.append(skinPicker(ctx, S));
+    el.append(skinPicker(ctx, S), piecePicker(ctx, S));
     if (S.hint?.fen === f && S.hint.text) el.append(h('div', { class: 'center small hinttext' }, S.hint.text));
     // controls
     const ic = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.innerHTML = d; return s; };
