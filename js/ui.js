@@ -30,6 +30,7 @@ export const BACKS = {
   gold: { name: 'Midnight Gold', src: 'assets/backs/gold.jpg' },
   crimson: { name: 'Royal Crimson', src: 'assets/backs/crimson.jpg' },
   neon: { name: 'Neon Night', src: 'assets/backs/neon.jpg' },
+  pink: { name: 'Pink Glam', src: 'assets/backs/pink.jpg' },
   original: { name: 'Original', src: 'assets/cards/back.svg' },
 };
 export function cardBack() { try { const v = localStorage.getItem('gn.cardBack'); return BACKS[v] ? v : 'gold'; } catch { return 'gold'; } }

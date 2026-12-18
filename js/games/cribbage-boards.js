@@ -2,7 +2,8 @@
 // 'rail' (out along one row and back along the next, as the game draws it now) and 'loop' (one continuous racetrack).
 import { COLORS } from '../ui.js';
 import { LAKE, TRACK } from './cribbage-lake.js';
-import { UNI } from './cribbage-unicorn.js';
+import { BOARD as UNI } from './cribbage-unicorn.js';
+import { BOARD as PENGUIN } from './cribbage-penguin.js';
 import { asset } from '../assets.js';
 
 // ---------- geometry ----------
@@ -76,13 +77,16 @@ export const SKINS = {
   felt: { name: 'High Roller', layout: 'rail', blurb: 'Casino table: green felt panel in a black lacquer frame with gold trim.' },
   marble: { name: 'Marble & Gold', layout: 'rail', blurb: 'White marble, gold inlay lines and ivory pegs.' },
   maple: { name: 'Racetrack', layout: 'loop', blurb: 'One continuous track around a maple board, with ebony inlay lanes and a skunk line.' },
-  unicorn: { name: 'Unicorn Dream', layout: 'shape', blurb: 'The board is a sparkly pink unicorn: the track runs round its body, mane and tail, with pearly pegs and a heart at the finish.' },
+  penguin: { name: 'Penguin Pal', layout: 'shape', blurb: 'A chubby penguin in a red scarf, with the track running all the way round him, frosty pegs and a snowflake at the finish.' },
+  unicorn: { name: 'Unicorn Dream', layout: 'shape', blurb: 'A sparkly pink unicorn, with the track running all the way round her, pearly pegs and a heart at the finish.' },
   neon: { name: 'Neon Circuit', layout: 'loop', blurb: 'Game Night\'s own look: dark glass, and each lane lights up as you move.' },
 };
 
+// preview hook: draw a shaped board from given data (used to compare layouts)
+export function shapePreview(id, st, data, img) { SHAPES[id] = { ...SHAPES[id], B: data, img }; return shapeBoard(id, st, st.lanes.length); }
 export function board(id, st) {
   const n = st.score.length;
-  return id === 'classic' ? classicBoard(id, st, n) : id === 'river' ? lakeBoard(id, st, n) : id === 'unicorn' ? unicornBoard(id, st, n) : (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
+  return id === 'classic' ? classicBoard(id, st, n) : id === 'river' ? lakeBoard(id, st, n) : id === 'unicorn' || id === 'penguin' ? shapeBoard(id, st, n) : (id === 'maple' || id === 'neon') ? loopBoard(id, st, n) : railBoard(id, st, n);
 }
 
 function railBoard(id, st, n) {
@@ -335,25 +339,31 @@ function heart(x, y, s) {
   return `M${f(x)} ${f(y + s)} C${f(x - s * 1.6)} ${f(y)} ${f(x - s * 1.1)} ${f(y - s * 1.2)} ${f(x)} ${f(y - s * .45)} C${f(x + s * 1.1)} ${f(y - s * 1.2)} ${f(x + s * 1.6)} ${f(y)} ${f(x)} ${f(y + s)}Z`;
 }
 
-// ---------- the unicorn: the board is the unicorn itself (painted with ElevenLabs, outline traced by tools/art/make_unicorn.py)
-const uniXY = (lane, hole, n) => hole >= 121 ? UNI.track[n].fin : UNI.track[n].lanes[lane][Math.max(0, hole)];
-function unicornBoard(id, st, n) {
-  const W = UNI.w, H = UNI.h, T = UNI.track[n], [ix, iy, iw, ih] = UNI.img;
-  const defs = holeSym(`${id}-h`, 2.3, '#9d174d', '#fbcfe8', '#f9a8d4') +
-    `<clipPath id="${id}-clip"><path d="${UNI.outline}"/></clipPath>
-    <filter id="${id}-drop" x="-.1" y="-.1" width="1.2" height="1.25"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#be185d" flood-opacity=".5"/></filter>
+// ---------- shaped boards: the board is the animal itself (painted with ElevenLabs, outline traced by tools/art/make_shape.py)
+const SHAPES = {
+  unicorn: { B: UNI, img: 'assets/cribbage/unicorn-board.jpg', hole: ['#9d174d', '#fbcfe8', '#f9a8d4'], glow: '#be185d', rim: '#f9a8d4', edge: '#f472b6', sep: '#f9a8d4',
+    pearl: ['#ffffff', '#fdf2f8', '#e9d5ff'], skunk: '#db2777', shadow: '#9d174d', fin: (x, y, id) => `<path d="${heart(x, y, 8.5)}" fill="#ec4899" stroke="#fff" stroke-width="1.6" filter="url(#${id}-glow)"/><circle cx="${f(x)}" cy="${f(y - 1)}" r="2.3" fill="#831843"/>` },
+  penguin: { B: PENGUIN, img: 'assets/cribbage/penguin-board.jpg', hole: ['#0c2a4a', '#dbeafe', '#93c5fd'], glow: '#1d4ed8', rim: '#bae6fd', edge: '#38bdf8', sep: '#7dd3fc',
+    pearl: ['#ffffff', '#eff6ff', '#bfdbfe'], skunk: '#dc2626', shadow: '#0c4a6e', fin: (x, y, id) => `${star(x, y, 9.5, '#38bdf8', '#ffffff')}<circle cx="${f(x)}" cy="${f(y)}" r="2.3" fill="#0c2a4a"/>` },
+};
+function shapeBoard(id, st, n) {
+  const S = SHAPES[id], B = S.B, W = B.w, H = B.h, T = B.track[n], [ix, iy, iw, ih] = B.img;
+  const xy = (lane, hole, n) => hole >= 121 ? B.track[n].fin : B.track[n].lanes[lane][Math.max(0, hole)];
+  const defs = holeSym(`${id}-h`, 2.3, ...S.hole) +
+    `<clipPath id="${id}-clip"><path d="${B.outline}"/></clipPath>
+    <filter id="${id}-drop" x="-.1" y="-.1" width="1.2" height="1.25"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="${S.glow}" flood-opacity=".5"/></filter>
     <filter id="${id}-glow" x="-.3" y="-.3" width="1.6" height="1.6"><feGaussianBlur stdDeviation="1.8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-    <radialGradient id="${id}-pearl" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#fdf2f8"/><stop offset="1" stop-color="#e9d5ff"/></radialGradient>`;
-  const bg = `<path d="${UNI.outline}" fill="#fff" stroke="#fff" stroke-width="14" stroke-linejoin="round" filter="url(#${id}-drop)"/>` +
-    `<path d="${UNI.outline}" fill="none" stroke="#f9a8d4" stroke-width="16" stroke-linejoin="round" opacity=".55"/><path d="${UNI.outline}" fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round"/>` +
-    `<image href="${asset('assets/cribbage/unicorn-board.jpg')}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" preserveAspectRatio="none" clip-path="url(#${id}-clip)"/>` +
+    <radialGradient id="${id}-pearl" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="${S.pearl[0]}"/><stop offset=".55" stop-color="${S.pearl[1]}"/><stop offset="1" stop-color="${S.pearl[2]}"/></radialGradient>`;
+  const sk = B.sticker || B.outline;   // with the track round the outside, the sticker is wider than the animal
+  const bg = `<path d="${sk}" fill="#fff" stroke="#fff" stroke-width="14" stroke-linejoin="round" filter="url(#${id}-drop)"/>` +
+    `<path d="${sk}" fill="none" stroke="${S.rim}" stroke-width="16" stroke-linejoin="round" opacity=".55"/><path d="${sk}" fill="${B.sticker ? S.pearl[1] : '#fff'}" stroke="#fff" stroke-width="10" stroke-linejoin="round"/>` +
+    `<image href="${asset(S.img)}" x="${ix}" y="${iy}" width="${iw}" height="${ih}" preserveAspectRatio="none" clip-path="url(#${id}-clip)"/>` +
     `<path d="${T.outer}${T.inner}" fill="#fff" fill-opacity=".58" fill-rule="evenodd"/>` +
-    `<path d="${T.outer}" fill="none" stroke="#f472b6" stroke-width="1.6"/><path d="${T.inner}" fill="none" stroke="#f472b6" stroke-width="1.6"/>` +
-    T.seps.map(d => `<path d="${d}" fill="none" stroke="#f9a8d4" stroke-width=".8" stroke-dasharray="2 3"/>`).join('') +
-    st.lanes.map((s, l) => { const [x, y] = uniXY(l, 0, n); return `<circle cx="${f(x)}" cy="${f(y)}" r="4.6" fill="#fff" stroke="${COLORS[s]}" stroke-width="1.8"/>`; }).join('') +
-    skunk(n, '#db2777', 'Georgia, serif', uniXY, false).replace(/<text[^]*?<\/text>/, '');   // just the line: the label would sit on the face
+    `<path d="${T.outer}" fill="none" stroke="${S.edge}" stroke-width="1.6"/><path d="${T.inner}" fill="none" stroke="${S.edge}" stroke-width="1.6"/>` +
+    T.seps.map(d => `<path d="${d}" fill="none" stroke="${S.sep}" stroke-width=".8" stroke-dasharray="2 3"/>`).join('') +
+    st.lanes.map((s, l) => { const [x, y] = xy(l, 0, n); return `<circle cx="${f(x)}" cy="${f(y)}" r="4.6" fill="#fff" stroke="${COLORS[s]}" stroke-width="1.8"/>`; }).join('') +
+    skunk(n, S.skunk, 'Georgia, serif', xy, false).replace(/<text[^]*?<\/text>/, '');   // just the line: a label would sit on the animal's face
   const [fx, fy] = T.fin;
-  const top = `<path d="${heart(fx, fy, 8.5)}" fill="#ec4899" stroke="#fff" stroke-width="1.6" filter="url(#${id}-glow)"/><circle cx="${f(fx)}" cy="${f(fy - 1)}" r="2.3" fill="#831843"/>`;
-  const peg = (x, y, c, back) => `<g opacity="${back ? .6 : 1}"><ellipse cx="${f(x + 1.4)}" cy="${f(y + 2.2)}" rx="4.6" ry="3.6" fill="#9d174d" opacity=".3"/><circle cx="${f(x)}" cy="${f(y)}" r="5.4" fill="url(#${id}-pearl)" stroke="${c}" stroke-width="2"/><circle cx="${f(x - 1.6)}" cy="${f(y - 1.8)}" r="1.4" fill="#fff"/></g>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard unicorn"><defs>${defs}</defs>${bg}${holes(uniXY, n, `${id}-h`)}${top}${pegs(uniXY, st, peg)}</svg>`;
+  const peg = (x, y, c, back) => `<g opacity="${back ? .6 : 1}"><ellipse cx="${f(x + 1.4)}" cy="${f(y + 2.2)}" rx="4.6" ry="3.6" fill="${S.shadow}" opacity=".3"/><circle cx="${f(x)}" cy="${f(y)}" r="5.4" fill="url(#${id}-pearl)" stroke="${c}" stroke-width="2"/><circle cx="${f(x - 1.6)}" cy="${f(y - 1.8)}" r="1.4" fill="#fff"/></g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" class="cboard shaped ${id}"><defs>${defs}</defs>${bg}${holes(xy, n, `${id}-h`)}${S.fin(fx, fy, id)}${pegs(xy, st, peg)}</svg>`;
 }
