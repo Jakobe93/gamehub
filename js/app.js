@@ -1,7 +1,7 @@
 import { h, btn, toast, modal, COLORS, BACKS, cardBack, setCardBack } from './ui.js';
 import { Session } from './engine.js';
 import { hostRoom, joinRoom } from './net.js';
-import { GAMES, GAME_LIST, CATEGORIES } from './games/index.js';
+import { GAMES, GAME_LIST, CATEGORIES, FAMILY_OF, CARDS } from './games/index.js';
 import { iconEl, uiIcon } from './icons.js';
 import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 import { sfx, buzz, isMuted, setMuted } from './sfx.js';
@@ -24,8 +24,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.26.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 18; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.27.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 19; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -68,11 +68,11 @@ function home() {
       h('div', { class: 'or' }, 'OR'),
       btn('Play on this device', () => needName() && startLocal(), 'big')),
     resumePanel(),
-    h('div', { class: 'game-icons' }, GAME_LIST.map(g => h('button', { class: 'gi-btn', title: g.meta.name, 'aria-label': `Play ${g.meta.name}`, onclick: () => {
+    h('div', { class: 'game-icons' }, CARDS.map(g => { const f = FAMILY_OF[g.meta.id], name = f ? f.name : g.meta.name; return h('button', { class: 'gi-btn', title: name, 'aria-label': `Play ${name}`, onclick: () => {
       if (!needName()) return;
       // tap a game: pick how to play it, then land in the lobby with it already chosen
-      modal(g.meta.name, h('p', null, g.meta.blurb), [['Play on this device', () => { pendingGame = g.meta.id; startLocal(); }, 'primary'], ['Host online room', () => { pendingGame = g.meta.id; startHost(); }], ['Cancel', null]]);
-    } }, iconEl(g.meta.id)))),
+      modal(name, h('p', null, f ? f.blurb : g.meta.blurb), [['Play on this device', () => { pendingGame = g.meta.id; startLocal(); }, 'primary'], ['Host online room', () => { pendingGame = g.meta.id; startHost(); }], ['Cancel', null]]);
+    } }, iconEl(g.meta.id)); })),
     backPicker(),
     installHint(),
     h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
@@ -201,12 +201,19 @@ function lobby() {
   }
   const cat = S.cat || 'all';
   const chips = h('div', { class: 'chips' }, [['all', 'All'], ...CATEGORIES].map(([k, l]) => h('button', { class: 'chip-f' + (cat === k ? ' on' : ''), onclick: () => { S.cat = k; lobby(); } }, l)));
-  const grid = h('div', { class: 'game-grid' }, GAME_LIST.filter(g => cat === 'all' || g.meta.cat === cat).map(g => {
-    const fits = n >= g.meta.min && n <= g.meta.max && !(g.meta.bots === false && S.players.some(p => p.bot));
-    return h('div', { class: 'gcard' + (S.gameId === g.meta.id ? ' on' : '') + (fits ? '' : ' nofit') + (host ? ' clickable' : ''), onclick: host ? () => { S.gameId = g.meta.id; S.scrollPick = true; refresh(); } : null },
-      iconEl(g.meta.id), h('div', { class: 'gname' }, g.meta.name),
-      h('div', { class: 'gplayers' }, g.meta.min === g.meta.max ? `${g.meta.min} players` : `${g.meta.min}–${g.meta.max} players`, g.meta.bots === false ? ' · humans' : ''));
+  const grid = h('div', { class: 'game-grid' }, CARDS.filter(g => cat === 'all' || g.meta.cat === cat).map(g0 => {
+    // a family card stands for all its variants: it shows (and picks) the variant chosen last
+    const f = FAMILY_OF[g0.meta.id], members = f ? f.games.map(([id]) => GAMES[id]) : [g0];
+    const g = f ? (members.find(m => m.meta.id === S.gameId) || GAMES[(S.famPick ||= {})[f.id]] || g0) : g0;
+    const min = Math.min(...members.map(m => m.meta.min)), max = Math.max(...members.map(m => m.meta.max));
+    const fits = members.some(m => n >= m.meta.min && n <= m.meta.max && !(m.meta.bots === false && S.players.some(p => p.bot)));
+    return h('div', { class: 'gcard' + (members.some(m => m.meta.id === S.gameId) ? ' on' : '') + (fits ? '' : ' nofit') + (host ? ' clickable' : ''), onclick: host ? () => { S.gameId = g.meta.id; S.scrollPick = true; refresh(); } : null },
+      iconEl(g.meta.id), h('div', { class: 'gname' }, f ? f.name : g.meta.name),
+      h('div', { class: 'gplayers' }, min === max ? `${min} players` : `${min}–${max} players`, f ? ` · ${members.length} variants` : g.meta.bots === false ? ' · humans' : ''));
   }));
+  const fam = game && FAMILY_OF[game.meta.id];
+  const variantEl = fam ? h('div', { class: 'opt' }, h('span', null, 'Variant'), h('div', { class: 'seg' }, fam.games.map(([id, label]) =>
+    h('button', { class: game.meta.id === id ? 'on' : '', disabled: !host, onclick: host ? () => { S.gameId = id; (S.famPick ||= {})[fam.id] = id; refresh(); } : null }, label)))) : null;
   let problem = null;
   if (game) {
     if (n < game.meta.min) problem = `Needs at least ${game.meta.min} players` + (game.meta.bots === false ? '' : ': add a bot or a friend');
@@ -223,7 +230,7 @@ function lobby() {
     h('h3', null, 'Players ', h('small', { class: 'muted' }, `${n} / ${MAX_SEATS}`)), list, addRow,
     h('h3', null, host ? 'Pick a game' : 'Games'), chips, grid,
     game ? h('div', { class: 'pick-info' }, h('h2', null, iconEl(game.meta.id), game.meta.name), h('p', null, game.meta.blurb),
-      optionsEl(game, host),
+      variantEl, optionsEl(game, host),
       h('details', null, h('summary', null, 'How to play'), h('div', { html: game.meta.rules })),
       host ? (problem ? h('p', { class: 'bad' }, problem, game.meta.bots !== false && n < game.meta.min ? btn('Fill with bots', () => { while (S.players.length < game.meta.min) S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small') : null)
         : btn(`Start ${game.meta.name}`, startGame, 'primary big')) : null) : null));

@@ -37,10 +37,11 @@ import megacheckers from './megacheckers.js';
 import starswarm from './starswarm.js';
 import airhockey from './airhockey.js';
 import pinball from './pinball.js';
+import solitaire from './solitaire.js';
 
 export const CATEGORIES = [['cards', 'Cards'], ['casino', 'Casino'], ['board', 'Board'], ['dice', 'Dice'], ['arcade', 'Arcade'], ['party', 'Party']];
 const CAT = {
-  cards: [clash, stackup, cribbage, euchre, hearts, spades, durak, liars],
+  cards: [solitaire, clash, stackup, cribbage, euchre, hearts, spades, durak, liars],
   casino: [slots, roulette, craps, holdem, blackjack, drawpoker, baccarat],
   board: [chinesecheckers, megacheckers, mahjong, conquest, fleet, backgammon, dominoes, landlord, wordsmith, chess, checkers, ludo, connect4, tictactoe],
   dice: [fivedice, farkle],
@@ -49,5 +50,14 @@ const CAT = {
 };
 for (const [cat, games] of Object.entries(CAT)) for (const g of games) g.meta.cat = cat;
 
-export const GAME_LIST = [pinball, airhockey, starswarm, chinesecheckers, megacheckers, mahjong, susstation, conquest, snakepit, fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, slots, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
+export const GAME_LIST = [solitaire, pinball, airhockey, starswarm, chinesecheckers, megacheckers, mahjong, susstation, conquest, snakepit, fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, slots, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
 export const GAMES = Object.fromEntries(GAME_LIST.map(g => [g.meta.id, g]));
+
+// Variants of one game share a single card in the lobby (and on the home screen), with a picker for the variant
+export const FAMILIES = [
+  { id: 'checkers', name: 'Checkers', blurb: 'Classic checkers, a 4-player free-for-all, or the Chinese star.', games: [['checkers', 'Classic'], ['megacheckers', 'Mega (2–4)'], ['chinesecheckers', 'Chinese (2–6)']] },
+  { id: 'poker', name: 'Poker', blurb: "Texas Hold'em or Five Card Draw, with play chips.", games: [['holdem', "Texas Hold'em"], ['drawpoker', 'Five Card Draw']] },
+];
+export const FAMILY_OF = Object.fromEntries(FAMILIES.flatMap(f => f.games.map(([id]) => [id, f])));
+// one entry per card: plain games, and each family once (where its first member sits in GAME_LIST)
+export const CARDS = GAME_LIST.filter(g => { const f = FAMILY_OF[g.meta.id]; return !f || GAME_LIST.find(x => FAMILY_OF[x.meta.id] === f) === g; });

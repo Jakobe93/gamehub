@@ -6,7 +6,7 @@ Open the link on any phone, tablet or computer. No install, no account. To play 
 
 **Install it like an app:** on iPhone, Share → *Add to Home Screen*; on Android, menu → *Install app*; on a computer, the install icon in the address bar.
 
-39 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
+40 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
 
 ## Bot difficulty
 
@@ -18,11 +18,11 @@ Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlik
 
 **Party:** Sus Station (find the traitor: tasks, kills, meetings and votes), Sketchy (draw and guess), Spy Words, Trivia.
 
-**Board:** Chinese Checkers (the 121-hole star for 2–6, chain jumps), Mega Checkers (free-for-all for 2–4 on a giant cross board), Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Checkers, Ludo, Connect Four, Tic Tac Toe.
+**Board:** Checkers (one card with three variants: Classic, Mega free-for-all for 2–4 on a giant cross board, and Chinese Checkers on the 121-hole star for 2–6), Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Ludo, Connect Four, Tic Tac Toe.
 
-**Cards:** Color Clash (match colours, shed your hand), Stack Up (build piles 1 to 12, race to empty your stock), Cribbage (six boards, including a Lake Superior depth map), Euchre, Hearts, Spades, Durak, Liar's Table.
+**Cards:** Solitaire (Klondike draw 1 or 3, Spider 1, 2 or 4 suits; alone or a race on the same deal), Color Clash (match colours, shed your hand), Stack Up (build piles 1 to 12, race to empty your stock), Cribbage (six boards, including a Lake Superior depth map), Euchre, Hearts, Spades, Durak, Liar's Table.
 
-**Casino:** Slots (5 reels, 10 lines, free spins), Roulette, Craps (with a beginner's guide), Texas Hold'em, Blackjack, Five Card Draw, Baccarat.
+**Casino:** Slots (5 reels, 10 lines, free spins), Roulette, Craps (with a beginner's guide), Poker (Texas Hold'em or Five Card Draw, one card), Blackjack, Baccarat.
 
 **Dice:** Five Dice, Farkle.
 
