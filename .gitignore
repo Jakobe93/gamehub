@@ -2,3 +2,6 @@ node_modules/
 package-lock.json
 *.png
 !icons/*.png
+
+# game art is committed even though screenshots (*.png) are ignored
+!assets/**/*.png
