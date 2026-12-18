@@ -209,17 +209,20 @@ function botShot(st, seat) {
   const pw = Math.min(1, choice.shot.pw * (1 + (Math.random() - 0.5) * cfg.err * 0.04));
   return { type: 'shoot', d: [ux, uy], pw, sp: choice.shot.sp, cue: st.inHand ? cue : undefined, call };
 }
+// how long each screen shows the cue lining up and striking before the balls move
+const preRoll = (st, viewerSeat, local) => { const by = st.shot.by; return st.p[by].bot ? 1.2 : (by === viewerSeat || local) ? 0.14 : 0.45; };
 function bot(st, seat) {
   // wait for the last shot to finish rolling on screen, think a moment, then shoot
-  const wait = st.shot ? Math.max(0, st.shot.at + st.shot.dur * 1000 - Date.now()) : 0;
-  return new Promise(res => setTimeout(() => res(botShot(st, seat)), wait + 500 + Math.random() * 600));
+  const wait = st.shot ? Math.max(0, st.shot.at + (st.shot.dur + 1.2) * 1000 - Date.now()) : 0;
+  return new Promise(res => setTimeout(() => res(botShot(st, seat)), wait + 900 + Math.random() * 900));
 }
 
 // ---------- the screen ----------
+// rect: the cushion noses in the picture (pixels); edge: the outside of the rails, which is where the picture is cut
 const TABLES = [
-  { id: 'classic', name: 'Classic', img: 'assets/pool/table1.jpg', rect: [80, 80, 1200, 615], rim: ['#c9a45c', '#c9a45c'] },
-  { id: 'tour', name: 'Tournament', img: 'assets/pool/table2.jpg', rect: [69, 72, 1211, 637], rim: ['#d1d5db', '#d1d5db'] },
-  { id: 'neon', name: 'Neon Lounge', img: 'assets/pool/table3.jpg', rect: [72, 70, 1207, 622], rim: ['#f0abfc', '#67e8f9'], glow: true }];
+  { id: 'classic', name: 'Classic', img: 'assets/pool/table1.jpg', rect: [80, 80, 1200, 615], edge: [15, 17, 1267, 678], rim: ['#c9a45c', '#c9a45c'] },
+  { id: 'tour', name: 'Tournament', img: 'assets/pool/table2.jpg', rect: [69, 72, 1211, 637], edge: [5, 5, 1276, 713], rim: ['#d1d5db', '#d1d5db'] },
+  { id: 'neon', name: 'Neon Lounge', img: 'assets/pool/table3.jpg', rect: [72, 70, 1207, 622], edge: [3, 2, 1278, 713], rim: ['#f0abfc', '#67e8f9'], glow: true }];
 const CUES = [['Standard', 'cue0'], ['Maple', 'cue1'], ['Carbon', 'cue2'], ['Flame', 'cue3'], ['Neon', 'cue4']];
 const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
@@ -227,37 +230,39 @@ const IMG = {};
 const img = p => { if (!IMG[p]) { const i = new Image(); i.src = asset(p); IMG[p] = i; } return IMG[p]; };
 const ok = i => i && i.complete && i.naturalWidth > 0;
 const ballDot = n => { const e = h('i', { class: 'pl-b' + (n > 8 ? ' st' : '') }, String(n)); e.style.setProperty('--c', ballColor(n)); return e; };
+const AIM_PER_PX = 0.0032, FINE_PER_PX = 0.00035; // radians of turn per pixel dragged: on the table, and on the FINE strip
 
 function makeView(ctx) {
-  const V = { ctx, st: null, shotSeen: null, anim: null, rot: Array.from({ length: 16 }, () => rotate(rotIdentity(), 1, 0.3, 0, Math.random() * 6)), pos: [], sunk: new Map(),
-    aim: 0, power: 0, spin: [0, 0], place: null, call: null, dragging: null, sent: false, remote: null, lastInk: 0, raf: 0, gone: 0 };
+  const V = { ctx, st: null, shotSeen: null, anim: null, rot: Array.from({ length: 16 }, () => rotate(rotIdentity(), 1, 0.3, 0, Math.random() * 6)), cache: Array.from({ length: 16 }, () => ({})),
+    pos: [], sunk: new Map(), aim: 0, oppAim: 0, power: 0, spin: [0, 0], place: null, call: null, sent: false, remote: null, lastInk: 0, raf: 0, gone: 0, layer: null };
   V.table = TABLES.find(t => t.id === pref('gn.poolTable', 'classic')) || TABLES[0];
   V.cue = CUES.find(c => c[1] === pref('gn.poolCue', 'cue0')) || CUES[0];
-  const wrap = V.wrap = h('div', { class: 'pl-wrap' });
+  V.wrap = h('div', { class: 'pl-wrap' });
   V.hud = h('div', { class: 'pl-hud' });
   V.stage = h('div', { class: 'pl-stage' });
   V.cv = h('canvas', { class: 'pl-cv' });
-  V.powerBar = h('div', { class: 'pl-power' }, h('div', { class: 'pl-pfill' }), h('div', { class: 'pl-plab' }, 'PULL'));
-  V.fine = h('div', { class: 'pl-fine' }, h('span', null, '▲'), h('span', null, 'FINE'), h('span', null, '▼'));
+  V.powerBar = h('div', { class: 'pl-power' }, h('div', { class: 'pl-pfill' }), h('div', { class: 'pl-ptick' }), h('div', { class: 'pl-plab' }, 'POWER'));
+  V.pct = h('div', { class: 'pl-pct' });
+  V.fine = h('div', { class: 'pl-fine' }, h('span', null, '▲'), h('span', null, 'FINE AIM'), h('span', null, '▼'));
   V.spinBtn = h('button', { class: 'pl-spinbtn', title: 'Spin' }, h('i'));
   V.banner = h('div', { class: 'pl-banner' });
   V.picker = h('div', { class: 'pl-picker' });
   V.opts = h('div', { class: 'pl-opts' },
-    h('button', { onclick: () => { const i = (TABLES.indexOf(V.table) + 1) % TABLES.length; V.table = TABLES[i]; setPref('gn.poolTable', V.table.id); V.optsLabel(); } }, ''),
-    h('button', { onclick: () => { const i = (CUES.indexOf(V.cue) + 1) % CUES.length; V.cue = CUES[i]; setPref('gn.poolCue', V.cue[1]); V.optsLabel(); } }, ''));
+    h('button', { onclick: () => { V.table = TABLES[(TABLES.indexOf(V.table) + 1) % TABLES.length]; setPref('gn.poolTable', V.table.id); V.layer = null; V.optsLabel(); } }, ''),
+    h('button', { onclick: () => { V.cue = CUES[(CUES.indexOf(V.cue) + 1) % CUES.length]; setPref('gn.poolCue', V.cue[1]); V.optsLabel(); } }, ''));
   V.optsLabel = () => { V.opts.children[0].textContent = 'Table: ' + V.table.name; V.opts.children[1].textContent = 'Cue: ' + V.cue[0]; };
   V.optsLabel();
-  V.stage.append(V.cv, V.powerBar, V.fine, V.spinBtn, V.opts, V.banner, V.picker);
-  wrap.append(V.hud, V.stage);
-  const g = V.g = V.cv.getContext('2d');
-  const resize = fitCanvas(V.cv, V.stage, g, 2.6e6);
-  V.ro = new ResizeObserver(resize); V.ro.observe(V.stage); resize();
+  V.stage.append(V.cv, V.powerBar, V.pct, V.fine, V.spinBtn, V.opts, V.banner, V.picker);
+  V.wrap.append(V.hud, V.stage);
+  V.g = V.cv.getContext('2d');
+  const resize = fitCanvas(V.cv, V.stage, V.g, 2.6e6);
+  V.ro = new ResizeObserver(() => { resize(); V.layer = null; }); V.ro.observe(V.stage); resize();
   for (const t of TABLES) img(t.img); for (const c of CUES) img(`assets/pool/${c[1]}.png`);
   bindInput(V);
   const loop = () => {
     if (!V.cv.isConnected) { if (++V.gone > 120) { V.ro.disconnect(); window.removeEventListener('keydown', V.kd); return; } } else V.gone = 0;
     V.raf = requestAnimationFrame(loop);
-    if (V.st && V.cv.isConnected) frame(V);
+    if (V.st && V.cv.isConnected && V.cv.width > 2 && V.stage.clientWidth > 2) frame(V);
   };
   V.raf = requestAnimationFrame(loop);
   return V;
@@ -265,20 +270,20 @@ function makeView(ctx) {
 
 // layout: the table fills the stage; on a tall screen it stands on end with the break end at the bottom
 function layout(V) {
-  const w = V.stage.clientWidth, hh = V.stage.clientHeight, t = V.table, [x0, y0, x1, y1] = t.rect;
+  const w = V.stage.clientWidth, hh = V.stage.clientHeight, t = V.table, [x0, y0, x1, y1] = t.rect, [e0, f0, e1, f1] = t.edge;
   const sx = (x1 - x0) / TW, sy = (y1 - y0) / TH;
-  const ext = [-x0 / sx, -y0 / sy, (1280 - x0) / sx, (720 - y0) / sy]; // the whole picture, in table units
-  const ew = ext[2] - ext[0], eh = ext[3] - ext[1], portrait = hh > w * 1.05;
-  const padL = portrait ? 4 : 58, padR = portrait ? 4 : 40;
-  const aw = w - padL - padR, ah = hh - 8;
+  const ext = [-x0 / sx, -y0 / sy, (1280 - x0) / sx, (720 - y0) / sy];            // the whole picture, in table units
+  const edge = [(e0 - x0) / sx, (f0 - y0) / sy, (e1 - x0) / sx, (f1 - y0) / sy];   // the outside of the rails
+  const ew = edge[2] - edge[0], eh = edge[3] - edge[1], portrait = hh > w * 1.05;
+  const padL = portrait ? 6 : 58, padR = portrait ? 6 : 44;
+  const aw = w - padL - padR, ah = hh - 12;
   const U = portrait ? Math.min(aw / eh, ah / ew) : Math.min(aw / ew, ah / eh);
-  return { w, hh, U, portrait, cx: padL + aw / 2, cy: hh / 2, ux: (ext[0] + ext[2]) / 2, uy: (ext[1] + ext[3]) / 2, ext, sx, sy };
+  return { w, hh, U, portrait, cx: padL + aw / 2, cy: hh / 2, ux: (edge[0] + edge[2]) / 2, uy: (edge[1] + edge[3]) / 2, ext, edge, sx };
 }
-const toScreen = (Ly, x, y) => { const dx = (x - Ly.ux) * Ly.U, dy = (y - Ly.uy) * Ly.U; return Ly.portrait ? [Ly.cx + dy, Ly.cy - dx] : [Ly.cx + dx, Ly.cy + dy]; };
 const toTable = (Ly, X, Y) => { const a = (X - Ly.cx) / Ly.U, b = (Y - Ly.cy) / Ly.U; return Ly.portrait ? [Ly.ux - b, Ly.uy + a] : [Ly.ux + a, Ly.uy + b]; };
+const tableSpace = (g, Ly) => { g.translate(Ly.cx, Ly.cy); if (Ly.portrait) g.rotate(-Math.PI / 2); g.scale(Ly.U, Ly.U); g.translate(-Ly.ux, -Ly.uy); };
 
 function myTurn(V) { const st = V.st, c = V.ctx; return st && !st.done && st.turn === c.seat && !st.p[st.turn].bot && !V.anim && !V.sent; }
-function cuePos(V) { const st = V.st; return st.inHand && myTurn(V) ? V.place : V.anim ? null : st.balls[0] || (st.inHand ? V.place : null); }
 
 function defaultPlace(st) {
   const k = st.inHand === 'kitchen', want = st.balls[0] || [k ? 20 : 25, 25];
@@ -286,10 +291,9 @@ function defaultPlace(st) {
   for (let r = 1; r < 40; r += 1) for (let a = 0; a < 12; a++) { const x = want[0] + Math.cos(a / 12 * 6.283) * r, y = want[1] + Math.sin(a / 12 * 6.283) * r; if (canPlace(st.balls, x, y, k)) return [x, y]; }
   return [20, 25];
 }
-function aimAtNearest(V) {
-  const st = V.st, c = cuePos(V) || st.balls[0]; if (!c) return;
-  let best = null; for (const n of targets(st, st.turn)) { const b = st.balls[n], d = (b[0] - c[0]) ** 2 + (b[1] - c[1]) ** 2; if (!best || d < best.d) best = { d, b }; }
-  if (best) V.aim = Math.atan2(best.b[1] - c[1], best.b[0] - c[0]);
+function nearestAim(st, c) {
+  let best = null; for (const n of targets(st, st.turn)) { const b = st.balls[n]; if (!b) continue; const d = (b[0] - c[0]) ** 2 + (b[1] - c[1]) ** 2; if (!best || d < best.d) best = { d, b }; }
+  return best ? Math.atan2(best.b[1] - c[1], best.b[0] - c[0]) : 0;
 }
 
 function update(V, st) {
@@ -297,13 +301,16 @@ function update(V, st) {
   if (V.shotSeen === null) V.shotSeen = st.shot?.id ?? 0; // joining: show where things are now
   if (st.shot && st.shot.id !== V.shotSeen) {
     V.shotSeen = st.shot.id;
-    const res = simulate(st.shot.pre, st.shot, true);
-    V.anim = { res, t0: performance.now(), ev: 0, by: st.shot.by };
-    V.sunk = new Map(); V.sent = false; V.remote = null; V.power = 0;
-    sfx('tock', 3 + st.shot.pw * 3);
+    const res = simulate(st.shot.pre, st.shot, true), pre = preRoll(st, V.ctx.seat, V.ctx.mode === 'local'), now = performance.now();
+    const from = st.shot.by === V.ctx.seat || V.ctx.mode === 'local' ? V.aim : V.remote?.a ?? V.oppAim;
+    V.anim = { res, start: now, t0: now + pre * 1000, pre, ev: 0, by: st.shot.by, from, to: Math.atan2(st.shot.d[1], st.shot.d[0]), pw: st.shot.pw, struck: false, cue: st.shot.pre[0], cueFrom: V.pos[0] || st.shot.pre[0] };
+    V.sunk = new Map(); V.sent = false; V.remote = null;
   }
   const turnChanged = !prev || prev.turn !== st.turn || prev.shotN !== st.shotN || prev.done !== st.done;
-  if (turnChanged) { V.place = st.inHand ? defaultPlace(st) : null; V.call = null; V.spin = [0, 0]; V.sent = false; if (!V.anim) aimAtNearest(V); }
+  if (turnChanged) {
+    V.place = st.inHand ? defaultPlace(st) : null; V.call = null; V.spin = [0, 0]; V.sent = false; V.power = 0; V.remote = null;
+    if (!V.anim) { const c = st.balls[0] || V.place || [25, 25]; V.aim = V.oppAim = nearestAim(st, c); }
+  }
 }
 
 function hud(V) {
@@ -318,11 +325,14 @@ function hud(V) {
   };
   let status = st.msg;
   if (!st.done && !V.anim) {
-    if (myTurn(V)) status = st.inHand ? (st.inHand === 'kitchen' ? 'Drag the cue ball behind the line, then shoot' : 'Ball in hand: drag the cue ball anywhere') : onEight(st, st.turn) && V.call === null ? 'You\'re on the 8: tap a pocket to call it' : ((st.shot && st.msg.replace(/(^|[.,] )[^.,]*'s turn$/, '').trim()) ? st.msg.replace(/(^|[.,] )[^.,]*'s turn$/, '').trim() + ' · ' : '') + 'Your shot';
-    if (/Shoot again · Your shot$/.test(status)) status = status.replace(' · Your shot', '');
-    else if (st.p[st.turn].bot) status = `${st.p[st.turn].name} is lining up a shot…`;
+    const trimmed = st.shot ? st.msg.replace(/(^|[.,] )[^.,]*'s turn$/, '').trim() : '';
+    if (myTurn(V)) {
+      status = st.inHand ? (st.inHand === 'kitchen' ? 'Drag the cue ball behind the line, then shoot' : 'Ball in hand: drag the cue ball anywhere')
+        : onEight(st, st.turn) && V.call === null ? 'You\'re on the 8: tap a pocket to call it'
+        : /Shoot again$/.test(trimmed) ? trimmed : (trimmed ? trimmed + ' · ' : '') + 'Your shot';
+    } else if (st.p[st.turn].bot) status = `${trimmed ? trimmed + ' · ' : ''}${st.p[st.turn].name} is lining up a shot…`;
   }
-  const key = JSON.stringify([status, st.turn, st.groups, st.balls.map(b => !!b), [...V.sunk.keys()], st.done && st.done.why]);
+  const key = JSON.stringify([status, st.turn, st.groups, st.balls.map(b => !!b), [...V.sunk.keys()], st.done && st.done.why, !!V.anim]);
   if (key === V.hudKey) return; V.hudKey = key;
   V.hud.replaceChildren(side(0), h('div', { class: 'status pl-status' }, status), side(1));
   V.banner.replaceChildren(); V.banner.classList.toggle('on', !!st.done && !V.anim);
@@ -334,7 +344,6 @@ function drawPockets(g, t) {
   POCKETS.forEach((p, i) => {
     const side = i === 1 || i === 4, r = side ? 2.55 : 2.85, rim = t.rim[side ? 1 : 0];
     g.save();
-    if (t.glow) { g.shadowColor = rim; g.shadowBlur = 0; }
     g.fillStyle = '#050505'; g.beginPath(); g.arc(p.x, p.y, r + 0.45, 0, 7); g.fill();
     const gr = g.createRadialGradient(p.x - r * 0.25, p.y - r * 0.25, r * 0.1, p.x, p.y, r);
     gr.addColorStop(0, '#000'); gr.addColorStop(0.75, '#060606'); gr.addColorStop(1, '#1c1c1c');
@@ -343,9 +352,25 @@ function drawPockets(g, t) {
     g.restore();
   });
 }
+// the table, cut out along its rails, with a soft shadow under it; drawn once per size and reused every frame
+function tableLayer(V, Ly, d) {
+  const key = [V.table.id, Ly.w, Ly.hh, d, Ly.portrait].join();
+  if (V.layer && V.layer.key === key) return V.layer.cv;
+  const tim = img(V.table.img); if (!ok(tim)) return null;
+  const cv = document.createElement('canvas'); cv.width = V.cv.width; cv.height = V.cv.height;
+  const g = cv.getContext('2d');
+  g.setTransform(d, 0, 0, d, 0, 0); tableSpace(g, Ly);
+  const [a, b, c, e] = Ly.edge, rad = 34 / Ly.sx;
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 26 * d; g.shadowOffsetY = (Ly.portrait ? 0 : 8) * d;
+  g.fillStyle = '#000'; g.beginPath(); g.roundRect(a, b, c - a, e - b, rad); g.fill(); g.restore();
+  g.save(); g.beginPath(); g.roundRect(a, b, c - a, e - b, rad); g.clip();
+  g.drawImage(tim, Ly.ext[0], Ly.ext[1], Ly.ext[2] - Ly.ext[0], Ly.ext[3] - Ly.ext[1]);
+  drawPockets(g, V.table); g.restore();
+  V.layer = { key, cv }; return cv;
+}
 
 // where the aim line meets the first ball or cushion
-function trace(balls, c, ux, uy, skipCue = true) {
+function trace(balls, c, ux, uy) {
   let best = { t: 1e9, n: -1 };
   for (let i = 1; i < 16; i++) {
     const b = balls[i]; if (!b) continue;
@@ -354,101 +379,124 @@ function trace(balls, c, ux, uy, skipCue = true) {
     const t = along - Math.sqrt(4 * R * R - perp2); if (t < best.t) best = { t, n: i };
   }
   for (const [lim, comp, s] of [[R, ux, c[0]], [TW - R, ux, c[0]], [R, uy, c[1]], [TH - R, uy, c[1]]]) {
-    if (comp === 0) continue; const t = (lim - s) / comp; if (t > 0 && t < best.t) best = { t, n: -1, rail: true };
+    if (comp === 0) continue; const t = (lim - s) / comp; if (t > 0 && t < best.t) best = { t, n: -1 };
   }
   return best;
 }
+function drawCue(V, g, c, a, back, px) {
+  const cim = img(`assets/pool/${V.cue[1]}.png`), len = 62, ht = ok(cim) ? cim.naturalHeight * len / cim.naturalWidth : 1.6;
+  g.save(); g.translate(c[0], c[1]); g.rotate(a);
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 1.4 * px; g.shadowOffsetX = 0.6 * px; g.shadowOffsetY = 0.9 * px;
+  if (ok(cim)) g.drawImage(cim, -back - len, -ht / 2, len, ht); else { g.fillStyle = '#d6b37a'; g.fillRect(-back - len, -0.6, len, 1.2); }
+  g.restore();
+}
+function drawGuide(V, g, st, c, a) {
+  const ux = Math.cos(a), uy = Math.sin(a), bl = st.balls.map((b, i) => i === 0 ? null : b), hit = trace(bl, c, ux, uy);
+  const gx = c[0] + ux * hit.t, gy = c[1] + uy * hit.t, longG = st.guide === 'long';
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 0.16; g.beginPath(); g.moveTo(c[0] + ux * R, c[1] + uy * R); g.lineTo(gx, gy); g.stroke();
+  g.beginPath(); g.arc(gx, gy, R, 0, 7); g.stroke();
+  if (hit.n > 0) {
+    const b = bl[hit.n], nx = (b[0] - gx) / (2 * R), ny = (b[1] - gy) / (2 * R), legal = targets(st, st.turn).includes(hit.n);
+    if (!legal) { g.strokeStyle = '#ef4444'; g.lineWidth = 0.32; g.beginPath(); g.moveTo(gx - 1, gy - 1); g.lineTo(gx + 1, gy + 1); g.moveTo(gx + 1, gy - 1); g.lineTo(gx - 1, gy + 1); g.stroke(); }
+    const cut = ux * nx + uy * ny, ol = (longG ? 18 : 7) * cut;
+    g.strokeStyle = legal ? '#fde047' : 'rgba(255,255,255,.35)'; g.lineWidth = 0.18; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + nx * ol, b[1] + ny * ol); g.stroke();
+    const tx = ux - cut * nx, ty = uy - cut * ny, tl = (longG ? 10 : 4) * Math.sqrt(Math.max(0, 1 - cut * cut));
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + tx * tl, gy + ty * tl); g.stroke();
+  }
+}
 
 function frame(V) {
-  const st = V.st, g = V.g, cv = V.cv, d = cv.width / Math.max(1, V.stage.clientWidth), Ly = V.Ly = layout(V), U = Ly.U;
-  // animation playback
-  let balls = st.balls;
+  const st = V.st, g = V.g, cv = V.cv, d = cv.width / Math.max(1, V.stage.clientWidth), Ly = V.Ly = layout(V), U = Ly.U, now = performance.now();
+  // shot playback: the cue lines up and strikes, then the balls run
+  let balls = st.balls, cueShow = null;
   if (V.anim) {
-    const A = V.anim, fi = Math.floor((performance.now() - A.t0) / 1000 * 60), fr = A.res.frames;
-    // sounds for what happened up to now
-    const tNow = fi / 60; let n = 0;
-    while (A.ev < A.res.events.length && A.res.events[A.ev][1] <= tNow) {
-      const e = A.res.events[A.ev++];
-      if (n++ > 4) continue;
-      if (e[0] === 'hit') sfx('clack', Math.min(5, 1 + e[4] / 50)); else if (e[0] === 'rail' && e[3] > 15) sfx('tock', Math.min(4, e[3] / 60));
-      else if (e[0] === 'pot') { sfx('pop'); V.sunk.set(e[2], { k: e[3], t: performance.now() }); if (e[2] && st.groups[A.by] && groupOf(e[2]) === st.groups[A.by]) buzz(20); }
+    const A = V.anim;
+    if (now < A.t0) {
+      balls = A.res.frames[0].reduce((o, [i, x, y]) => (o[i] = [x, y], o), Array(16).fill(null));
+      const f = (now - A.start) / (A.t0 - A.start), turn = Math.min(1, f / 0.55), ease = 1 - (1 - turn) ** 3;
+      let da = A.to - A.from; da = Math.atan2(Math.sin(da), Math.cos(da));
+      const pull = f < 0.55 ? 0 : f < 0.86 ? (f - 0.55) / 0.31 : 1 - (f - 0.86) / 0.14;
+      // a placed cue ball slides to where the shooter put it
+      const m = Math.min(1, f / 0.3), cpos = [A.cueFrom[0] + (A.cue[0] - A.cueFrom[0]) * m, A.cueFrom[1] + (A.cue[1] - A.cueFrom[1]) * m];
+      balls[0] = cpos;
+      cueShow = { c: cpos, a: A.from + da * ease, back: R + 0.4 + Math.max(0, pull) * (2 + A.pw * 14) };
+    } else {
+      if (!A.struck) { A.struck = true; sfx('tock', 3 + A.pw * 3); }
+      const fi = Math.floor((now - A.t0) / 1000 * 60), fr = A.res.frames, tNow = fi / 60;
+      let n = 0;
+      while (A.ev < A.res.events.length && A.res.events[A.ev][1] <= tNow) {
+        const e = A.res.events[A.ev++];
+        if (n++ > 4) continue;
+        if (e[0] === 'hit') sfx('clack', Math.min(5, 1 + e[4] / 50)); else if (e[0] === 'rail' && e[3] > 15) sfx('tock', Math.min(4, e[3] / 60));
+        else if (e[0] === 'pot') { sfx('pop'); V.sunk.set(e[2], { k: e[3], t: now }); if (e[2] && st.groups[A.by] && groupOf(e[2]) === st.groups[A.by]) buzz(20); }
+      }
+      if (fi >= fr.length - 1) { V.anim = null; const c = st.balls[0] || defaultPlace(st); V.aim = V.oppAim = nearestAim(st, c); if (st.inHand) V.place = defaultPlace(st); }
+      else { balls = Array(16).fill(null); for (const [i, x, y] of fr[fi]) balls[i] = [x, y]; }
+      if (V.anim && fi < 8) cueShow = { c: A.cue, a: A.to, back: R + 0.2 + fi * 0.5 };
     }
-    if (fi >= fr.length - 1) { V.anim = null; aimAtNearest(V); }
-    else { balls = Array(16).fill(null); for (const [i, x, y] of fr[fi]) balls[i] = [x, y]; }
   }
-  // roll the balls by how far each moved
-  for (let i = 0; i < 16; i++) { const b = balls[i], p = V.pos[i]; if (b && p) { const dx = b[0] - p[0], dy = b[1] - p[1]; if (dx * dx + dy * dy > 1e-6 && dx * dx + dy * dy < 25) V.rot[i] = roll(V.rot[i], dx, dy, R); } V.pos[i] = b ? [b[0], b[1]] : null; }
+  for (let i = 0; i < 16; i++) { const b = balls[i], p = V.pos[i]; if (b && p) { const dx = b[0] - p[0], dy = b[1] - p[1], q = dx * dx + dy * dy; if (q > 1e-6 && q < 25) V.rot[i] = roll(V.rot[i], dx, dy, R); } V.pos[i] = b ? [b[0], b[1]] : null; }
   hud(V);
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#07090f'; g.fillRect(0, 0, Ly.w, Ly.hh);
-  // into table space
-  g.save(); g.translate(Ly.cx, Ly.cy); if (Ly.portrait) g.rotate(-Math.PI / 2); g.scale(U, U); g.translate(-Ly.ux, -Ly.uy);
-  const tim = img(V.table.img);
-  if (ok(tim)) g.drawImage(tim, Ly.ext[0], Ly.ext[1], Ly.ext[2] - Ly.ext[0], Ly.ext[3] - Ly.ext[1]);
-  else { g.fillStyle = '#0b5d3b'; g.fillRect(0, 0, TW, TH); }
-  drawPockets(g, V.table);
-  const mine = myTurn(V), cueAt = mine && st.inHand ? V.place : balls[0];
-  // head string when placing behind it
-  if (mine && st.inHand === 'kitchen') { g.strokeStyle = '#ffffff55'; g.lineWidth = 0.25; g.setLineDash([1, 1]); g.beginPath(); g.moveTo(KITCHEN, 0); g.lineTo(KITCHEN, TH); g.stroke(); g.setLineDash([]); }
-  // the called pocket / pockets to call
+  const layer = tableLayer(V, Ly, d);
+  if (layer) { g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(layer, 0, 0); g.setTransform(d, 0, 0, d, 0, 0); }
+  g.save(); tableSpace(g, Ly);
+  if (!layer) { g.fillStyle = '#0b5d3b'; g.fillRect(0, 0, TW, TH); }
+  const mine = myTurn(V), oppTurn = !st.done && !V.anim && !mine && !V.sent;
+  const placingRemote = oppTurn && st.inHand ? (V.remote?.c || st.balls[0] || defaultPlace(st)) : null;
+  const cueAt = V.anim ? balls[0] : mine && st.inHand ? V.place : placingRemote || balls[0];
+  if (mine && st.inHand === 'kitchen') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 0.25; g.setLineDash([1, 1]); g.beginPath(); g.moveTo(KITCHEN, 0); g.lineTo(KITCHEN, TH); g.stroke(); g.setLineDash([]); }
   if (!st.done && !V.anim && onEight(st, st.turn)) {
-    const k = mine ? V.call : st.shot?.call ?? V.remote?.k;
+    const k = mine ? V.call : V.remote?.k;
     POCKETS.forEach((p, i) => {
-      if (mine && V.call === null) { g.strokeStyle = `rgba(253,224,71,${0.5 + 0.4 * Math.sin(performance.now() / 200)})`; g.lineWidth = 0.4; g.beginPath(); g.arc(p.x, p.y, 2.6, 0, 7); g.stroke(); }
-      if (i === k) { g.strokeStyle = '#fde047'; g.lineWidth = 0.55; g.beginPath(); g.arc(p.x, p.y, 2.8, 0, 7); g.stroke(); }
+      if (mine && V.call === null) { g.strokeStyle = `rgba(253,224,71,${0.5 + 0.4 * Math.sin(now / 200)})`; g.lineWidth = 0.4; g.beginPath(); g.arc(p.x, p.y, 3.4, 0, 7); g.stroke(); }
+      if (i === k) { g.strokeStyle = '#fde047'; g.lineWidth = 0.55; g.beginPath(); g.arc(p.x, p.y, 3.5, 0, 7); g.stroke(); }
     });
   }
-  // shadows then balls (sunk ones shrink into their pocket)
-  const now = performance.now(), px = U * d;
-  const drawList = [];
+  // who is aiming, and where: guides go under the balls, the cue over them
+  let aimer = null;
+  if (!cueShow && mine && cueAt) aimer = { a: V.aim, back: R + 0.5 + V.power * 16 };
+  else if (!cueShow && oppTurn && cueAt) {
+    const r = V.remote && V.remote.s === st.turn ? V.remote : null;
+    let a = r ? r.a : V.oppAim;
+    if (!r && st.p[st.turn].bot) a += Math.sin(now / 650) * 0.05; // a bot "thinking" sways its cue a little
+    aimer = { a, back: R + 0.5 + (r ? r.p : 0) * 16 };
+  }
+  if (aimer) drawGuide(V, g, st, cueAt, aimer.a);
+  // shadows, then balls (sunk ones shrink into their pocket)
+  const px = U * d, list = [];
   for (let i = 0; i < 16; i++) {
     let b = i === 0 ? cueAt : balls[i], s = 1;
-    if (!b && V.sunk.has(i)) { const k = V.sunk.get(i), f = (now - k.t) / 220; if (f < 1) { const p = POCKETS[k.k], from = V.pos[i] || [p.x, p.y]; b = [p.x, p.y]; s = 1 - f * 0.6; } }
-    if (b) drawList.push([i, b, s]);
+    if (!b && V.sunk.has(i)) { const k = V.sunk.get(i), f = (now - k.t) / 240; if (f < 1) { const p = POCKETS[k.k]; b = [p.x, p.y]; s = 1 - f * 0.55; } }
+    if (b) list.push([i, b, s]);
   }
-  g.fillStyle = 'rgba(0,0,0,0.38)';
-  for (const [, b, s] of drawList) { g.beginPath(); g.ellipse(b[0] + 0.35, b[1] + 0.45, R * 1.02 * s, R * 0.92 * s, 0, 0, 7); g.fill(); }
-  const placing = mine && st.inHand;
-  for (const [i, b, s] of drawList) {
-    if (i === 0 && placing) { g.globalAlpha = 0.85; drawBall(g, b[0], b[1], R, 0, V.rot[0], px); g.globalAlpha = 1; const okp = canPlace(st.balls, b[0], b[1], st.inHand === 'kitchen'); g.strokeStyle = okp ? '#ffffffaa' : '#ef4444'; g.lineWidth = 0.25; g.beginPath(); g.arc(b[0], b[1], R + 0.8, 0, 7); g.stroke(); }
-    else drawBall(g, b[0], b[1], R * s, i, V.rot[i], px);
+  for (const [, b, s] of list) {
+    const gr = g.createRadialGradient(b[0] + 0.45, b[1] + 0.6, 0, b[0] + 0.45, b[1] + 0.6, R * 1.25 * s);
+    gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.7, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(b[0] + 0.45, b[1] + 0.6, R * 1.25 * s, 0, 7); g.fill();
   }
-  // aim guide and cue: mine, or the other player's as they line it up
-  const aimer = !st.done && !V.anim ? (mine ? { a: V.aim, p: V.power, c: cueAt, local: true } : V.remote && V.remote.s === st.turn && performance.now() - V.remote.at < 4000 ? { a: V.remote.a, p: V.remote.p || 0, c: V.remote.c || balls[0] } : null) : null;
-  if (aimer && aimer.c) {
-    const c = aimer.c, ux = Math.cos(aimer.a), uy = Math.sin(aimer.a);
-    if (aimer.local || st.p[st.turn]) {
-      const bl = st.balls.map((b, i) => i === 0 ? null : b), hit = trace(bl, c, ux, uy);
-      const gx = c[0] + ux * hit.t, gy = c[1] + uy * hit.t, longG = st.guide === 'long';
-      g.strokeStyle = '#ffffffd0'; g.lineWidth = 0.18; g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(gx, gy); g.stroke();
-      g.beginPath(); g.arc(gx, gy, R, 0, 7); g.stroke();
-      if (hit.n > 0) {
-        const b = bl[hit.n], nx = (b[0] - gx) / (2 * R), ny = (b[1] - gy) / (2 * R);
-        const legal = targets(st, st.turn).includes(hit.n);
-        if (!legal) { g.strokeStyle = '#ef4444'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(gx - 1, gy - 1); g.lineTo(gx + 1, gy + 1); g.moveTo(gx + 1, gy - 1); g.lineTo(gx - 1, gy + 1); g.stroke(); }
-        const cut = ux * nx + uy * ny, ol = (longG ? 18 : 7) * cut;
-        g.strokeStyle = legal ? '#fde047' : '#ffffff55'; g.lineWidth = 0.18; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + nx * ol, b[1] + ny * ol); g.stroke();
-        const tx = ux - cut * nx, ty = uy - cut * ny, tl = (longG ? 10 : 4) * Math.sqrt(Math.max(0, 1 - cut * cut));
-        g.strokeStyle = '#ffffff80'; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + tx * tl, gy + ty * tl); g.stroke();
-      }
-    }
-    const cim = img(`assets/pool/${V.cue[1]}.png`), len = 62, ht = ok(cim) ? cim.naturalHeight * len / cim.naturalWidth : 1.6;
-    g.save(); g.translate(c[0], c[1]); g.rotate(aimer.a);
-    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 1.2 * px; g.shadowOffsetY = 0.8 * px;
-    const back = R + 0.5 + aimer.p * 16;
-    if (ok(cim)) g.drawImage(cim, -back - len, -ht / 2, len, ht); else { g.fillStyle = '#d6b37a'; g.fillRect(-back - len, -0.6, len, 1.2); }
-    g.restore();
+  for (const [i, b, s] of list) {
+    if (i === 0 && ((mine && st.inHand) || placingRemote)) {
+      g.globalAlpha = 0.9; drawBall(g, b[0], b[1], R, 0, V.rot[0], px, V.cache[0]); g.globalAlpha = 1;
+      if (mine) { const okp = canPlace(st.balls, b[0], b[1], st.inHand === 'kitchen'); g.strokeStyle = okp ? 'rgba(255,255,255,.7)' : '#ef4444'; g.lineWidth = 0.25; g.setLineDash([0.8, 0.6]); g.beginPath(); g.arc(b[0], b[1], R + 0.9, 0, 7); g.stroke(); g.setLineDash([]); }
+    } else drawBall(g, b[0], b[1], R * s, i, V.rot[i], px, V.cache[i]);
   }
+  // cue and guide: mine while I aim; the other player's (or the bot's) while they line up; the stroke itself in playback
+  if (cueShow) drawCue(V, g, cueShow.c, cueShow.a, cueShow.back, px);
+  else if (aimer) drawCue(V, g, cueAt, aimer.a, aimer.back, px);
   g.restore();
-  // controls state
-  const shooting = mine && !V.anim, need8 = shooting && onEight(st, st.turn) && V.call === null;
-  V.powerBar.classList.toggle('on', shooting && !need8); V.fine.classList.toggle('on', shooting); V.spinBtn.classList.toggle('on', shooting);
+  // controls
+  const need8 = mine && onEight(st, st.turn) && V.call === null;
+  V.powerBar.classList.toggle('on', mine); V.powerBar.classList.toggle('locked', need8);
+  V.fine.classList.toggle('on', mine); V.spinBtn.classList.toggle('on', mine);
   V.powerBar.firstChild.style.height = `${(V.power * 100).toFixed(1)}%`;
+  V.pct.classList.toggle('on', mine && V.power > 0); V.pct.textContent = `${Math.round(V.power * 100)}%`;
   V.spinBtn.firstChild.style.transform = `translate(${V.spin[0] * 9}px, ${-V.spin[1] * 9}px)`;
   // stream my aim to the others
-  if (mine && V.ctx.mode !== 'local' && performance.now() - V.lastInk > 80) {
-    const sig = [V.aim.toFixed(3), V.power.toFixed(2), cueAt && cueAt.map(v => v.toFixed(1)).join(), V.call].join('|');
-    if (sig !== V.lastSig) { V.lastSig = sig; V.lastInk = performance.now(); V.ctx.ink({ a: +V.aim.toFixed(4), p: +V.power.toFixed(3), c: st.inHand ? cueAt.map(v => +v.toFixed(2)) : null, k: V.call }); }
+  if (mine && V.ctx.mode !== 'local' && now - V.lastInk > 70) {
+    const sig = [V.aim.toFixed(3), V.power.toFixed(2), st.inHand && cueAt ? cueAt.map(v => v.toFixed(1)).join() : '', V.call].join('|');
+    if (sig !== V.lastSig) { V.lastSig = sig; V.lastInk = now; V.ctx.ink({ a: +V.aim.toFixed(4), p: +V.power.toFixed(3), c: st.inHand && cueAt ? cueAt.map(v => +v.toFixed(2)) : null, k: V.call }); }
   }
 }
 
@@ -459,7 +507,7 @@ function fire(V) {
   const a = { type: 'shoot', d: [Math.cos(V.aim), Math.sin(V.aim)], pw: Math.round(V.power * 1000) / 1000, sp: V.spin, call: V.call };
   if (st.inHand) a.cue = V.place;
   V.sent = true; V.ctx.send(a);
-  setTimeout(() => { if (V.sent && V.st === st) { V.sent = false; V.power = 0; } }, 2500); // never get stuck if the host refused it
+  setTimeout(() => { if (V.sent && V.st === st) { V.sent = false; V.power = 0; } }, 2500); // never stuck if the host refused it
 }
 
 function bindInput(V) {
@@ -470,51 +518,55 @@ function bindInput(V) {
   cv.addEventListener('pointerdown', e => {
     if (!V.Ly || !myTurn(V)) return;
     e.preventDefault(); cv.setPointerCapture(e.pointerId);
-    const p = tpos(e), c = c0();
-    // call the 8: tap near a pocket
+    const p = tpos(e), c = c0(); if (!c) return;
     if (onEight(V.st, V.st.turn)) { const k = POCKETS.findIndex(q => (q.x - p[0]) ** 2 + (q.y - p[1]) ** 2 < 25); if (k >= 0) { V.call = k; sfx('tick'); return; } }
-    if (V.st.inHand && c && (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 < (R * 2.6) ** 2) { drag = { kind: 'place', id: e.pointerId }; return; }
-    if (e.pointerType === 'mouse') { V.aim = Math.atan2(p[1] - c[1], p[0] - c[0]); drag = { kind: 'pull', id: e.pointerId, sx: p[0], sy: p[1] }; return; }
-    drag = { kind: 'touch', id: e.pointerId, p, t: performance.now(), moved: 0, last: Math.atan2(p[1] - c[1], p[0] - c[0]) };
+    if (V.st.inHand && (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 < (R * 2.8) ** 2) { drag = { kind: 'place', id: e.pointerId }; return; }
+    // grabbing the cue itself (behind the ball, along the stick) pulls it back for power
+    const ux = Math.cos(V.aim), uy = Math.sin(V.aim), rx = p[0] - c[0], ry = p[1] - c[1], along = -(rx * ux + ry * uy), across = Math.abs(rx * uy - ry * ux);
+    if (along > R && along < R + 55 && across < 2.6) { drag = { kind: 'pull', id: e.pointerId, sx: p[0], sy: p[1] }; return; }
+    drag = { kind: 'turn', id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, p };
   });
   cv.addEventListener('pointermove', e => {
-    if (!V.Ly) return;
-    const p = tpos(e), c = V.st && c0();
-    if (!drag) { if (e.pointerType === 'mouse' && myTurn(V) && c) V.aim = Math.atan2(p[1] - c[1], p[0] - c[0]); return; }
-    if (e.pointerId !== drag.id) return;
+    if (!drag || e.pointerId !== drag.id || !V.Ly) return;
+    const p = tpos(e);
     if (drag.kind === 'place') { const k = V.st.inHand === 'kitchen'; V.place = [Math.min(k ? KITCHEN : TW - R, Math.max(R, p[0])), Math.min(TH - R, Math.max(R, p[1]))]; }
-    else if (drag.kind === 'pull') { const ux = Math.cos(V.aim), uy = Math.sin(V.aim); V.power = Math.max(0, Math.min(1, -((p[0] - drag.sx) * ux + (p[1] - drag.sy) * uy) / 28)); }
-    else if (drag.kind === 'touch') {
-      // swipe: turn the cue around the ball, gently so you can be precise
-      const a = Math.atan2(p[1] - c[1], p[0] - c[0]); let da = a - drag.last; da = Math.atan2(Math.sin(da), Math.cos(da)); drag.last = a;
-      drag.moved += Math.abs(da); V.aim += da * 0.5;
+    else if (drag.kind === 'pull') { const ux = Math.cos(V.aim), uy = Math.sin(V.aim); V.power = Math.max(0, Math.min(1, -((p[0] - drag.sx) * ux + (p[1] - drag.sy) * uy) / 26)); }
+    else {
+      // drag across the cue to turn it: a steady amount per pixel, the same anywhere on the table
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
+      let ax = Math.cos(V.aim), ay = Math.sin(V.aim); if (V.Ly.portrait) [ax, ay] = [ay, -ax]; // the aim as it looks on screen
+      if (drag.moved > 4) V.aim += (ax * dy - ay * dx) * AIM_PER_PX * (e.shiftKey ? 0.25 : 1);
     }
   });
   const up = e => {
     if (!drag || e.pointerId !== drag.id) return;
     if (drag.kind === 'pull') fire(V);
-    else if (drag.kind === 'touch' && drag.moved < 0.03 && performance.now() - drag.t < 350) { const c = c0(), p = drag.p; V.aim = Math.atan2(p[1] - c[1], p[0] - c[0]); }
+    else if (drag.kind === 'turn' && drag.moved <= 6 && performance.now() - drag.t < 400) { const c = c0(); if (c) V.aim = Math.atan2(drag.p[1] - c[1], drag.p[0] - c[0]); }
     drag = null;
   };
-  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  // the power bar: pull down, let go to shoot (slide back to the top to cancel)
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', e => { if (drag && drag.kind === 'pull') V.power = 0; drag = null; });
+  cv.addEventListener('wheel', e => { if (!myTurn(V)) return; e.preventDefault(); V.aim += Math.sign(e.deltaY) * (e.shiftKey ? 0.6 : 0.08) * Math.PI / 180; }, { passive: false });
+  // the power bar: drag down for more, up for less, as long as you like; let go to shoot (at the very top it cancels)
   let pb = null;
-  V.powerBar.addEventListener('pointerdown', e => { if (!myTurn(V)) return; e.preventDefault(); V.powerBar.setPointerCapture(e.pointerId); pb = { id: e.pointerId, y: e.clientY }; });
-  V.powerBar.addEventListener('pointermove', e => { if (!pb || e.pointerId !== pb.id) return; V.power = Math.max(0, Math.min(1, (e.clientY - pb.y) / (V.powerBar.clientHeight * 0.9))); });
-  const pbUp = e => { if (!pb || e.pointerId !== pb.id) return; pb = null; fire(V); };
-  V.powerBar.addEventListener('pointerup', pbUp); V.powerBar.addEventListener('pointercancel', () => { pb = null; V.power = 0; });
-  // fine aim strip
+  V.powerBar.addEventListener('pointerdown', e => { if (!myTurn(V) || V.powerBar.classList.contains('locked')) return; e.preventDefault(); V.powerBar.setPointerCapture(e.pointerId); pb = { id: e.pointerId, top: V.powerBar.getBoundingClientRect().top, h: V.powerBar.clientHeight }; });
+  V.powerBar.addEventListener('pointermove', e => { if (!pb || e.pointerId !== pb.id) return; V.power = Math.max(0, Math.min(1, (e.clientY - pb.top - 6) / (pb.h - 12))); });
+  V.powerBar.addEventListener('pointerup', e => { if (!pb || e.pointerId !== pb.id) return; pb = null; fire(V); });
+  V.powerBar.addEventListener('pointercancel', () => { pb = null; V.power = 0; });
+  // fine aim strip: a slow, precise turn
   let fn = null;
   V.fine.addEventListener('pointerdown', e => { if (!myTurn(V)) return; e.preventDefault(); V.fine.setPointerCapture(e.pointerId); fn = { id: e.pointerId, y: e.clientY }; });
-  V.fine.addEventListener('pointermove', e => { if (!fn || e.pointerId !== fn.id) return; V.aim += (e.clientY - fn.y) * 0.0009; fn.y = e.clientY; });
-  V.fine.addEventListener('pointerup', () => { fn = null; });
-  // spin
-  V.spinBtn.addEventListener('click', () => { if (!myTurn(V)) return; openSpin(V); });
-  // keys: arrows nudge the aim (Shift for bigger steps)
+  V.fine.addEventListener('pointermove', e => { if (!fn || e.pointerId !== fn.id) return; V.aim += (e.clientY - fn.y) * FINE_PER_PX; fn.y = e.clientY; });
+  V.fine.addEventListener('pointerup', () => { fn = null; }); V.fine.addEventListener('pointercancel', () => { fn = null; });
+  V.spinBtn.addEventListener('click', () => { if (myTurn(V)) openSpin(V); });
+  // keys: ← → turn the cue (Shift for bigger steps), ↑ ↓ set power, Space shoots
   V.kd = e => {
-    if (!V.cv.isConnected || !myTurn(V)) return;
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { V.aim -= (e.shiftKey ? 1 : 0.1) * Math.PI / 180; e.preventDefault(); }
-    if (e.code === 'ArrowRight' || e.code === 'ArrowDown') { V.aim += (e.shiftKey ? 1 : 0.1) * Math.PI / 180; e.preventDefault(); }
+    if (!V.cv.isConnected || !myTurn(V) || V.picker.classList.contains('on')) return;
+    const step = (e.shiftKey ? 1 : 0.1) * Math.PI / 180;
+    if (e.code === 'ArrowLeft') { V.aim -= step; e.preventDefault(); }
+    else if (e.code === 'ArrowRight') { V.aim += step; e.preventDefault(); }
+    else if (e.code === 'ArrowDown') { V.power = Math.min(1, V.power + 0.05); e.preventDefault(); }
+    else if (e.code === 'ArrowUp') { V.power = Math.max(0, V.power - 0.05); e.preventDefault(); }
+    else if (e.code === 'Space' && V.power > 0) { e.preventDefault(); fire(V); }
   };
   window.addEventListener('keydown', V.kd);
 }
@@ -533,7 +585,7 @@ function openSpin(V) {
 
 function render(el, st, ctx) {
   let V = ctx.store.pool;
-  if (!V || !V.cv.isConnected && V.gone > 100) V = ctx.store.pool = makeView(ctx);
+  if (!V || (!V.cv.isConnected && V.gone > 100)) V = ctx.store.pool = makeView(ctx);
   V.ctx = ctx;
   update(V, st);
   ctx.onInk(d => { if (d && d.s !== undefined && !(d.s === ctx.seat && ctx.mode !== 'local')) V.remote = { ...d, at: performance.now() }; });
@@ -542,8 +594,8 @@ function render(el, st, ctx) {
 
 export default {
   meta: { id: 'pool', name: '8-Ball Pool', min: 2, max: 2, levels: true, wide: true, botDelay: 400,
-    blurb: 'Solids or stripes, then call the 8. Drag back to shoot.',
-    rules: 'Break, then claim a group: the first ball you sink after the break makes you <b>solids</b> (1–7) or <b>stripes</b> (9–15). Sink your own balls to keep shooting. Clear them all, then sink the <b>8</b> in the pocket you call to win.<br><br><b>Aiming.</b> Mouse: the cue follows the pointer; press and pull back, then let go to shoot. Arrow keys nudge the aim. Touch: tap where to aim, or swipe around the ball to turn the cue; the <b>FINE</b> strip on the right turns it slowly. Pull the power bar on the left down and let go to shoot.<br><b>Spin:</b> the small white ball sets where the cue strikes: top to follow through, bottom to screw back, sides to change the angle off the cushion.<br><br><b>Fouls</b> give the other player ball in hand (they can put the cue ball anywhere): sinking the cue ball, hitting nothing, hitting the other group (or the 8) first, or no ball touching a cushion after contact. Sinking the 8 early, in the wrong pocket, or with a foul loses the game. The 8 on the break just goes back on its spot.<br><br><b>Table</b> and <b>Cue</b> buttons change the look on your screen only.',
+    blurb: 'Solids or stripes, then call the 8. Pull the cue back to shoot.',
+    rules: 'Break, then claim a group: the first ball you sink after the break makes you <b>solids</b> (1–7) or <b>stripes</b> (9–15). Sink your own balls to keep shooting. Clear them all, then sink the <b>8</b> in the pocket you call to win.<br><br><b>Aim:</b> drag anywhere on the table to turn the cue (it only moves while you drag), or tap where you want it to point. The <b>FINE AIM</b> strip on the right turns it slowly for exact shots; on a computer the mouse wheel and ← → do the same.<br><b>Power:</b> pull the <b>POWER</b> bar down; slide it up and down until it feels right, then let go to shoot (let go at the very top to cancel). You can also grab the cue itself and pull it back, or use ↓ ↑ and Space on a keyboard.<br><b>Spin:</b> the small white ball sets where the cue strikes: top to follow through, bottom to screw back, sides to change the angle off the cushion.<br><br><b>Fouls</b> give the other player ball in hand (they can put the cue ball anywhere): sinking the cue ball, hitting nothing, hitting the other group (or the 8) first, or no ball touching a cushion after contact. Sinking the 8 early, in the wrong pocket, or with a foul loses the game. The 8 on the break just goes back on its spot.<br><br><b>Table</b> and <b>Cue</b> buttons change the look on your screen only.',
     options: [{ key: 'guide', label: 'Aim guide', def: 'long', choices: [['Long', 'long'], ['Short', 'short']] }] },
   setup, act, bot, botSync: botShot,
   turn: st => st.done ? [] : [st.turn],

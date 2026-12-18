@@ -1146,3 +1146,7 @@ select.inp { appearance: auto; }
 .sol-idx { position: absolute; left: 0; top: 0; padding: 1px 0 2px 3px; background: #fff; border-radius: 0 0 6px 0; font: 700 calc(var(--cw) * .3) / 1 Rajdhani, sans-serif; color: #111; pointer-events: none; display: flex; gap: 1px; }
 .sol-idx.r { color: #c81e1e; }
 @media (orientation: portrait) { .pl-spinbtn { right: auto; left: 50%; top: 4px; transform: translateX(-50%); } .pl-opts { right: auto; left: 50%; bottom: 4px; transform: translateX(-50%); } .pl-opts button { white-space: nowrap; padding: 3px 7px; font-size: 11px; } .pl-power { width: 34px; left: 4px; top: 56%; height: 38%; background: #0b0f1a99; } .pl-fine { right: 4px; top: 12%; height: 32%; width: 26px; background: repeating-linear-gradient(#0b0f1a99 0 6px, #1e293b99 6px 8px); } }
+.pl-ptick { position: absolute; inset: 6px 0; background: repeating-linear-gradient(transparent 0 calc(10% - 1px), #ffffff30 calc(10% - 1px) 10%); pointer-events: none; }
+.pl-power.locked { opacity: .35; }
+.pl-pct { position: absolute; left: 56px; top: 12%; padding: 2px 8px; border-radius: 6px; background: #000c; color: #fde047; font: 700 15px Rajdhani; display: none; z-index: 2; pointer-events: none; } .pl-pct.on { display: block; }
+@media (orientation: portrait) { .pl-pct { left: 44px; top: 56%; } }
