@@ -41,7 +41,7 @@ const PERS = {
 };
 
 export default {
-  meta: { id: 'liars', name: "Liar's Table", min: 2, max: 4, hidden: true, blurb: 'Bluff your cards. Get caught and spin the revolver.',
+  meta: { levels: true, id: 'liars', name: "Liar's Table", min: 2, max: 4, hidden: true, blurb: 'Bluff your cards. Get caught and spin the revolver.',
     rules: 'The deck is 6 Kings, 6 Queens, 6 Aces and 2 Jokers (wild). Each round a <b>table card</b> is chosen and everyone gets 5 cards.<br><br>On your turn, play 1–3 cards face down and claim they\'re all the table card. The next player either plays their own cards or calls <b>"Liar!"</b> to flip the last play.<br><br>If any flipped card isn\'t the table card or a Joker, the liar pulls the trigger. If they were honest, the caller does. Every revolver has 1 bullet in 6 chambers and the odds get worse each pull. A new round starts after every call. Last player alive wins.<br><br>Bots each get a personality, shown by their name: the <b>hothead</b> calls Liar a lot, the <b>bluffer</b> lies freely, the <b>careful</b> one plays one card at a time, and the <b>cold reader</b> plays the odds.' },
   setup(p) {
     const kinds = shuffle(Object.keys(PERS));
@@ -84,7 +84,16 @@ export default {
   },
   bot(st, seat) {
     if (st.reveal) return { type: 'next' };
-    const hand = st.hands[seat], T = st.table;
+    const hand = st.hands[seat], T = st.table, lv = st.p[seat].level || 2;
+    if (lv === 1) {   // Easy: calls at random, plays at random
+      if (st.last && st.last.seat !== seat && (Math.random() < 0.3 || !hand.length)) return { type: 'liar' };
+      return { type: 'play', idx: [...hand.keys()].sort(() => Math.random() - .5).slice(0, 1 + rnd(Math.min(3, hand.length))) };
+    }
+    if (lv === 5) {   // Godlike sees the cards: calls every lie and never a true claim, and only lies when it has to
+      if (st.last && st.last.seat !== seat && (!hand.length || st.last.cards.some(c => !ok(c, T)))) return { type: 'liar' };
+      const good = hand.map((c, i) => ok(c, T) ? i : -1).filter(i => i >= 0);
+      return { type: 'play', idx: good.length ? good.slice(0, 3) : [rnd(hand.length)] };
+    }
     if (st.last && st.last.seat !== seat) {
       const claimed = st.last.cards.length;
       const mineGood = hand.filter(c => ok(c, T)).length;
@@ -95,7 +104,7 @@ export default {
       if (!hand.length) return { type: 'liar' };
       const risk = st.shots[seat] / 6;
       const P = PERS[st.pers?.[seat]] || PERS.cold;
-      if (p < 0.25 + P.call + risk * 0.2 + Math.random() * 0.15) return { type: 'liar' };
+      if (p < 0.25 + P.call + risk * 0.2 + Math.random() * ({ 2: 0.4, 3: 0.15, 4: 0.03 }[lv] ?? 0.15) - (lv === 2 ? 0.1 : 0)) return { type: 'liar' };
     }
     const good = hand.map((c, i) => ok(c, T) ? i : -1).filter(i => i >= 0);
     const bad = hand.map((c, i) => ok(c, T) ? -1 : i).filter(i => i >= 0);

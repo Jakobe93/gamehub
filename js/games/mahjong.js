@@ -155,7 +155,7 @@ function resolveClaims(st) {
 }
 
 export default {
-  meta: { id: 'mahjong', name: 'Mahjong', min: 4, max: 4, wide: true, botDelay: 700,
+  meta: { levels: true, id: 'mahjong', name: 'Mahjong', min: 4, max: 4, wide: true, botDelay: 700,
     blurb: 'Hong Kong style: draw, discard, claim, and build four sets and a pair.',
     rules: `Each player holds 13 tiles. On your turn you draw one, then discard one. Your goal is a winning hand of <b>14 tiles: four sets and a pair</b>. A set is a <b>pung</b> (three alike) or a <b>chow</b> (a run of three in one suit, like 3-4-5 Bamboo). A <b>kong</b> (four alike) counts as a set and gives you an extra draw.<br><br>
       When someone discards, you can grab it: <b>Pung</b> or <b>Kong</b> any time, <b>Chow</b> only off the player right before you, and <b>Win</b> beats everything. Claimed sets sit face up. Seven pairs and Thirteen Orphans (one of every 1, 9, wind and dragon, plus a pair) also win.<br><br>
@@ -213,11 +213,42 @@ export default {
     }
     fail('Unknown move');
   },
-  bot(st, seat) { return think(st, seat); },
+  // levels: Easy throws at random, Normal is sloppy, Hard is the old bot, Expert also plays safe tiles,
+  // Godlike sees every hand and never throws a tile someone else could win on
+  bot(st, seat) {
+    const lv = st.p[seat].level || 2, a = think(st, seat);
+    if (a.type === 'discard') {
+      const hd = st.hands[seat];
+      if (lv === 1) return { type: 'discard', id: hd[Math.floor(Math.random() * hd.length)] };
+      if (lv === 2 && Math.random() < 0.3) return { type: 'discard', id: hd[Math.floor(Math.random() * hd.length)] };
+      if (lv >= 4) return { type: 'discard', id: safeDiscard(st, seat, lv === 5) };
+    }
+    if (lv === 1 && st.phase === 'claim' && a.type !== 'pass' && Math.random() < 0.5) return { type: 'pass' };
+    return a;
+  },
   render(el, st, ctx) { renderMahjong(el, st, ctx); },
 };
 
 // ---------- bots ----------
+// Expert: among the discards that keep the hand just as close to winning, prefer ones already thrown by others (safe),
+// and avoid fresh honours late. Godlike: same, but it checks every other hand and never throws a winning tile.
+function safeDiscard(st, s, sees) {
+  const hd = st.hands[s], m = st.melds[s].length;
+  const cand = [...new Set(hd.map(ty))].map(t => { const id = hd.find(x => ty(x) === t); return { id, t, sh: shanten(counts(hd.filter(x => x !== id)), m) }; });
+  const bestSh = Math.min(...cand.map(c => c.sh));
+  const thrown = new Set(st.river.flatMap((r, i) => i === s ? [] : r.map(ty)));
+  const deals = c => sees && st.p.some((_, o) => o !== s && Array.isArray(st.hands[o]) && isWin(st, o, [...st.hands[o], c.id]));
+  const pool = cand.filter(c => !deals(c));
+  if (sees) {
+    // Godlike also reads the wall: its next few draws come every fourth tile (if nobody claims), so it keeps what those draws will complete
+    const n = st.p.length, mine = [0, 1, 2].map(k => st.wall[n - 1 + k * n]).filter(x => x != null);
+    const ahead = id => { let h = hd.filter(x => x !== id), sh = 9; for (const d of mine) { h = [...h, d]; let bb = 9, keep = h; for (const x of new Set(h.map(ty))) { const y = h.find(z => ty(z) === x), v = shanten(counts(h.filter(z => z !== y)), m); if (v < bb) { bb = v; keep = h.filter(z => z !== y); } } h = keep; sh = bb; } return sh; };
+    const scored = (pool.length ? pool : cand).map(c => ({ ...c, v: ahead(c.id) * 10 + c.sh - (thrown.has(c.t) ? 0.5 : 0) })).sort((a, b) => a.v - b.v);
+    return scored[0].id;
+  }
+  const pick = (pool.length ? pool : cand).map(c => ({ ...c, v: (c.sh - bestSh) * 10 - (thrown.has(c.t) ? 3 : 0) + (c.t >= 27 && !thrown.has(c.t) && (st.wall?.length ?? st.wall) < 40 ? 2 : 0) })).sort((a, b) => a.v - b.v)[0];
+  return pick.id;
+}
 function think(st, s) {
   if (st.done || st.phase === 'scored') return { type: 'next' };
   const hd = st.hands[s], m = st.melds[s].length;

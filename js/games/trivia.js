@@ -36,7 +36,7 @@ function advance(st, now) {
 }
 
 export default {
-  meta: { id: 'trivia', name: 'Trivia', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
+  meta: { levels: true, id: 'trivia', name: 'Trivia', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
     rules: 'Everyone answers the same multiple-choice question at once. A correct answer is worth 100, plus up to 100 more for speed when playing online. Bots know about 60% of the answers. On one device, players answer in turn without peeking. Pick a category and 12 or 20 questions in the options.',
     options: [{ key: 'cat', label: 'Category', def: 'all', choices: [['Everything', 'all'], ['Geography', 'geo'], ['History', 'hist'], ['Science & tech', 'sci'], ['Pop culture', 'pop'], ['Sports', 'sport'], ['Food & words', 'food']] },
       { key: 'n', label: 'Questions', def: 12, choices: [['12', 12], ['20', 20]] }] },
@@ -74,7 +74,9 @@ export default {
   },
   bot(st, seat) {
     if (st.phase === 'reveal') return { type: 'next' };
-    return { choice: Math.random() < 0.6 ? st.correct : rnd(4) };
+    // how often a bot knows the answer, by level (Godlike always does)
+    const know = { 1: 0.15, 2: 0.45, 3: 0.6, 4: 0.8, 5: 1 }[st.p[seat].level || 2] ?? 0.6;
+    return { choice: Math.random() < know ? st.correct : rnd(4) };
   },
   render(el, st, ctx) {
     const me = ctx.seat;

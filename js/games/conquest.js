@@ -3,6 +3,7 @@ import { fail, say, shuffle, humanSeats, rnd } from '../engine.js';
 import { sfx } from '../sfx.js';
 import { MAP } from './conquest-map.js';
 import { asset } from '../assets.js';
+import { die } from '../botkit.js';
 
 // Conquest: world domination on an original six-continent map. Reinforce, attack with dice, fortify, trade cards.
 const T = MAP.territories, N = T.length, C = MAP.continents;
@@ -61,7 +62,7 @@ function endTurn(st) {
 }
 function roll(st, from, to) {
   const ad = Math.min(3, st.arm[from] - 1), dd = Math.min(2, st.arm[to]);
-  const a = Array.from({ length: ad }, () => 1 + rnd(6)).sort((x, y) => y - x), d = Array.from({ length: dd }, () => 1 + rnd(6)).sort((x, y) => y - x);
+  const a = Array.from({ length: ad }, () => die(st)).sort((x, y) => y - x), d = Array.from({ length: dd }, () => die(st)).sort((x, y) => y - x);   // dice from the hidden queue (Godlike reads it)
   let al = 0, dl = 0;
   for (let k = 0; k < Math.min(ad, dd); k++) { if (a[k] > d[k]) dl++; else al++; }
   st.arm[from] -= al; st.arm[to] -= dl;
@@ -69,7 +70,7 @@ function roll(st, from, to) {
 }
 
 export default {
-  meta: { id: 'conquest', name: 'Conquest', min: 2, max: 6, wide: true, botDelay: 850,
+  meta: { levels: true, id: 'conquest', name: 'Conquest', min: 2, max: 6, wide: true, botDelay: 850,
     blurb: 'Take over the world, one dice battle at a time.',
     rules: `Six continents, 36 territories, and everyone starts spread across them. On your turn:<br><br>
       <b>1. Reinforce.</b> You get armies: your territories ÷ 3 (at least 3), plus a bonus for every whole continent you hold. Tap your territories to place them.<br>
@@ -99,7 +100,7 @@ export default {
     startTurn(st);
     return st;
   },
-  view(st, seat) { return { ...st, deck: st.deck.length, cards: st.cards.map((c, i) => i === seat || st.done ? c : c.length) }; },
+  view(st, seat) { return { ...st, future: undefined, deck: st.deck.length, cards: st.cards.map((c, i) => i === seat || st.done ? c : c.length) }; },
   turn: st => st.done ? humanSeats(st) : [st.turn],
   act(st, seat, a) {
     if (st.done) fail('Game over');
@@ -170,11 +171,39 @@ export default {
     if (a.type === 'end') { if (st.phase !== 'attack' && st.phase !== 'fortify') fail('Finish placing first'); endTurn(st); return; }
     fail('Unknown move');
   },
-  bot(st, seat) { return think(st, seat); },
+  // levels: Easy attacks on a whim, Normal only with a clear edge, Hard is the old bot, Expert works out the odds of each attack,
+  // Godlike reads the dice that are coming and only attacks when it will win
+  bot(st, seat) {
+    const lv = st.p[seat].level || 2, a = think(st, seat);
+    if (st.phase === 'reinforce' && a.type === 'place' && (lv === 1 || (lv === 2 && Math.random() < 0.5))) { const mine = st.own.map((o, i) => o === seat ? i : -1).filter(i => i >= 0); return { ...a, id: mine[rnd(mine.length)] }; }
+    if (st.phase !== 'attack' || lv === 3) return a;
+    const opts = [];
+    for (let i = 0; i < st.own.length; i++) if (st.own[i] === seat && st.arm[i] >= 2) for (const j of T[i].adj) if (st.own[j] !== seat) opts.push({ from: i, to: j, edge: st.arm[i] - 1 - st.arm[j] });
+    if (lv === 1) { const o = opts.filter(x => x.edge >= -1); return o.length && Math.random() < 0.6 ? { type: 'attack', from: o[0].from, to: o[0].to, blitz: true } : { type: 'endAttack' }; }
+    if (lv === 2) return a.type === 'attack' && st.arm[a.from] - 1 - st.arm[a.to] < 2 ? { type: 'endAttack' } : a;
+    const pull = contPull(st, seat), worth = o => (o.edge + 3) * 0.3 + pull[contOf(o.to)] * 2 + (owned(st, st.own[o.to]).length === 1 ? 4 : 0);
+    let best = null, bv = -1e9;
+    for (const o of opts) {
+      if (o.edge < -1) continue;
+      let p;
+      if (lv === 5) {   // play the blitz out on a copy with the real coming dice
+        const w = structuredClone(st); w.log = []; try { this.act(w, seat, { type: 'attack', from: o.from, to: o.to, blitz: true }); } catch { continue; }
+        p = w.own[o.to] === seat || w.phase === 'occupy' ? 1 : 0;
+      } else {           // Expert: estimate the chance with 60 imaginary blitzes
+        let won = 0; for (let k = 0; k < 60; k++) { let A = st.arm[o.from], D = st.arm[o.to]; while (A > 1 && D > 0) { const ad = Math.min(3, A - 1), dd = Math.min(2, D); const x = Array.from({ length: ad }, () => 1 + rnd(6)).sort((m, n) => n - m), y = Array.from({ length: dd }, () => 1 + rnd(6)).sort((m, n) => n - m); for (let q = 0; q < Math.min(ad, dd); q++) x[q] > y[q] ? D-- : A--; } if (!D) won++; }
+        p = won / 60;
+      }
+      const v = p * worth(o) - (1 - p) * 2;
+      if (p >= (lv === 5 ? 1 : CQ.p) && v > bv) { bv = v; best = o; }
+    }
+    return best ? { type: 'attack', from: best.from, to: best.to, blitz: true } : { type: 'endAttack' };
+  },
   render(el, st, ctx) { renderConquest(el, st, ctx); },
 };
 
 // ---------- bots ----------
+let CQ = { p: 0.45 };   // Expert's minimum chance to attack (tuned by bot matches)
+export const _tune = v => { CQ = v; };
 function contPull(st, s) {                                   // how keen we are on each continent: closer to whole = keener
   return C.map((c, ci) => { const ids = T.map((t, i) => i).filter(i => T[i].cont === ci), mine = ids.filter(i => st.own[i] === s).length; return mine === ids.length ? 0.6 : (mine / ids.length) * 2 + 3 / ids.length; });
 }
