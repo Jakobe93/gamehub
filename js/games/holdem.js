@@ -43,6 +43,17 @@ function nextStreet(st) {
   startRound(st, nextSeat(st, st.button, s => canAct(st, s)));
 }
 function runOut(st) { while (st.street !== 'river' && live(st).length > 1) { st.street = STREETS[STREETS.indexOf(st.street) + 1]; st.deck.pop(); const n = st.street === 'flop' ? 3 : 1; for (let k = 0; k < n; k++) st.board.push(st.deck.pop()); } showdown(st); }
+const cmpRank = (a, b) => { for (let k = 0; k < Math.max(a.length, b.length); k++) { const d = (a[k] || 0) - (b[k] || 0); if (d) return d; } return 0; };
+// Godlike: deal the rest of the board from the real deck order and see who actually wins
+function godSees(st, seat) {
+  const d = st.deck.slice(), b = st.board.slice();
+  while (b.length < 5) { d.pop(); const n = b.length === 0 ? 3 : 1; for (let k = 0; k < n; k++) b.push(d.pop()); }
+  const mine = best([...st.hole[seat], ...b]).rank;
+  return live(st).every(i => i === seat || cmpRank(mine, best([...st.hole[i], ...b]).rank) >= 0);
+}
+// Expert: tight on calls, firm with strong hands (tuned by bot-vs-bot matches)
+let EXPERT = { big: 0.78, mid: 0.65, often: 0.5, bluff: 0.02, slack: 0.25 };
+export const _tune = v => { EXPERT = v; };
 function showdown(st) {
   const players = live(st);
   const shown = players.length > 1 ? players : [];
@@ -58,7 +69,7 @@ function showdown(st) {
 }
 
 export default {
-  meta: { id: 'holdem', name: "Texas Hold'em", min: 2, max: 6, hidden: true, blurb: 'No-limit poker with blinds and side pots. Play chips only.',
+  meta: { levels: true, id: 'holdem', name: "Texas Hold'em", min: 2, max: 6, hidden: true, blurb: 'No-limit poker with blinds and side pots. Play chips only.',
     options: [{ key: 'chips', label: 'Starting chips', def: 1000, choices: [['1,000', 1000], ['5,000', 5000], ['10,000', 10000]] },
       { key: 'blinds', label: 'Blinds', def: 10, choices: [['5/10', 10], ['10/20', 20], ['25/50', 50]] },
       { key: 'rebuys', label: 'Rebuys', def: true, choices: [['On', true], ['Off', false]] },
@@ -85,18 +96,26 @@ export default {
   bot(st, seat) {
     if (st.street === 'result') return { type: 'next' };
     const toCall = st.cur - st.bet[seat], pot = st.put.reduce((a, b) => a + b, 0);
-    const opp = live(st).length - 1;
-    let e = st.board.length ? equity(st.hole[seat], st.board, Math.min(opp, 3), 120) : Math.max(0.05, preflopStrength(st.hole[seat]) - 0.08 * (opp - 1));
-    e += (Math.random() - 0.5) * 0.12;
-    const odds = toCall / (pot + toCall || 1);
+    const opp = live(st).length - 1, lv = st.p[seat].level || 2;
     const stack = st.stacks[seat];
     const raiseTo = mult => Math.min(st.bet[seat] + stack, Math.max(st.cur + st.minRaise, st.cur + Math.round((pot * mult) / st.bigBlind) * st.bigBlind));
     const raise = mult => { const to = raiseTo(mult); return to >= st.bet[seat] + stack ? { type: 'allin' } : { type: 'raise', to }; };
     const canRaise = st.bet[seat] + stack > st.cur;
-    if (e > 0.8 && canRaise) return raise(1);
-    if (e > 0.62 && canRaise && Math.random() < 0.6) return raise(0.6);
-    if (toCall === 0) return Math.random() < 0.06 && stack > st.bigBlind * 4 ? raise(0.5) : { type: 'check' };
-    if (e > odds + 0.05 || (toCall <= st.bigBlind && e > 0.3)) return toCall >= stack ? { type: 'allin' } : { type: 'call' };
+    const callOrAll = () => toCall >= stack ? { type: 'allin' } : { type: 'call' };
+    if (lv === 1) { const r = Math.random(); return toCall === 0 ? (r < 0.15 && canRaise ? raise(0.5) : { type: 'check' }) : r < 0.12 ? { type: 'fold' } : r < 0.25 && canRaise ? raise(0.5) : callOrAll(); }
+    if (lv === 5) {   // Godlike knows how the hand ends
+      if (godSees(st, seat)) return canRaise ? (st.street === 'river' || Math.random() < 0.4 ? raise(1.2) : raise(0.7)) : toCall ? callOrAll() : { type: 'check' };
+      return toCall === 0 ? { type: 'check' } : { type: 'fold' };
+    }
+    let e = st.board.length ? equity(st.hole[seat], st.board, Math.min(opp, 3), lv === 4 ? 400 : 120) : Math.max(0.05, preflopStrength(st.hole[seat]) - 0.08 * (opp - 1));
+    e += (Math.random() - 0.5) * ({ 2: 0.3, 3: 0.12, 4: 0.04 }[lv] ?? 0.12);
+    const odds = toCall / (pot + toCall || 1);
+    // style by level: Normal is timid (calls less, rarely raises); Hard is the old bot; Expert presses its edges and bluffs
+    const S = { 2: { big: 0.9, mid: 0.78, often: 0.2, bluff: 0, slack: -0.12 }, 3: { big: 0.8, mid: 0.62, often: 0.6, bluff: 0.06, slack: 0.05 }, 4: EXPERT }[lv] || { big: 0.8, mid: 0.62, often: 0.6, bluff: 0.06, slack: 0.05 };
+    if (e > S.big && canRaise) return raise(1);
+    if (e > S.mid && canRaise && Math.random() < S.often) return raise(0.6);
+    if (toCall === 0) return Math.random() < S.bluff && stack > st.bigBlind * 4 && canRaise ? raise(0.5) : { type: 'check' };
+    if (e > odds + S.slack || (toCall <= st.bigBlind && e > 0.3)) return toCall >= stack ? { type: 'allin' } : { type: 'call' };
     return { type: 'fold' };
   },
   render(el, st, ctx) {

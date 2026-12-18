@@ -95,13 +95,14 @@ function winGame(st, w, why) {
 }
 
 export default {
-  meta: { id: 'backgammon', name: 'Backgammon', min: 2, max: 2, botDelay: 900,
+  meta: { levels: true, id: 'backgammon', name: 'Backgammon', min: 2, max: 2, botDelay: 900,
     blurb: 'Race your fifteen home, hit blots, play the cube.',
     rules: 'Move all 15 of your checkers around the board into your home board, then bear them off. Roll two dice and move one checker per die (doubles play four times). You can land on any point that has fewer than two enemy checkers. Landing on a lone enemy checker (a <b>blot</b>) <b>hits</b> it to the bar, and it has to re-enter in your home board before its owner can move anything else. You must use both dice if you can, or the larger one if only one fits.<br><br>Once all your checkers are home you <b>bear off</b>. First to bear off all 15 wins: 1 point, a <b>gammon</b> (2) if the loser bore off none, a <b>backgammon</b> (3) if the loser also still has a checker on the bar or in your home board.<br><br><b>Doubling cube</b> (option): before rolling you may offer to double the stakes. Your opponent accepts and takes the cube, or declines and loses the current value.',
     options: [
       { key: 'match', label: 'Match to', def: 1, choices: [['1 point', 1], ['3 points', 3], ['5 points', 5]] },
       { key: 'cube', label: 'Doubling cube', def: true, choices: [['On', true], ['Off', false]] },
     ] },
+  view(st) { const { future, ...v } = st; return v; },   // the pre-rolled dice stay on the host
   setup(p, o = {}) {
     const st = { p, match: o.match || 1, useCube: o.cube !== false, score: [0, 0], rollId: 0, log: [], done: null };
     newGame(st);
@@ -131,7 +132,7 @@ export default {
     }
     if (a.type === 'roll') {
       if (st.phase !== 'roll') fail('Move first');
-      const d1 = rnd(6) + 1, d2 = rnd(6) + 1;
+      const [d1, d2] = nextRoll(st);
       st.dice = [d1, d2]; st.left = d1 === d2 ? [d1, d1, d1, d1] : [d1, d2]; st.phase = 'move'; st.rollId++; st.lastMove = [];
       st.start = { b: clone(st.b), left: st.left.slice() };
       checkStuck(st); return;
@@ -156,16 +157,18 @@ export default {
   },
   bot(st, seat) {
     if (st.phase === 'over') return { type: 'next' };
-    if (st.offer != null) return { type: winChance(st, seat) >= 0.25 ? 'take' : 'drop' };
+    if (st.offer != null) return { type: (st.p[seat].level || 2) === 1 || winChance(st, seat) >= 0.25 ? 'take' : 'drop' };
     if (st.phase === 'roll') {
       if (st.useCube && (st.cubeOwner == null || st.cubeOwner === seat) && st.cube < 64 && st.score[seat] + st.cube < st.match) {
         const p = winChance(st, seat); if (p > 0.7 && p < 0.9) return { type: 'double' };
       }
       return { type: 'roll' };
     }
-    const seqs = sequences(st.b, seat, st.left);
+    const seqs = sequences(st.b, seat, st.left), lv = st.p[seat].level || 2;
     let best = -1e9, pick = seqs[0];
-    for (const x of seqs) { const v = evaluate(x.b, seat) + Math.random() * 0.5; if (v > best) { best = v; pick = x; } }
+    if (lv === 1) pick = seqs[rnd(seqs.length)];
+    else if (lv >= 4) pick = lookahead(st, seat, seqs, lv);
+    else for (const x of seqs) { const v = evaluate(x.b, seat) + Math.random() * (lv === 2 ? 12 : 0.5); if (v > best) { best = v; pick = x; } }
     const s0 = pick.seq[0];
     return { type: 'move', from: s0.from, to: s0.to };
   },
@@ -201,6 +204,32 @@ function evaluate(b, s) {
   }
   v += prime * prime * 0.8;
   return v;
+}
+// Dice come from a short queue rolled one throw ahead, so Godlike can see the next roll (players never do: view hides it)
+function nextRoll(st) {
+  if (!Array.isArray(st.future)) st.future = [];
+  while (st.future.length < 2) st.future.push([rnd(6) + 1, rnd(6) + 1]);
+  const r = st.future.shift(); st.future.push([rnd(6) + 1, rnd(6) + 1]); return r;
+}
+const ROLLS = []; for (let a = 1; a <= 6; a++) for (let b = a; b <= 6; b++) ROLLS.push([a, b, a === b ? 1 : 2]);
+// the opponent's best answer to a position with a given roll, scored from my side
+function reply(b, seat, [d1, d2]) {
+  const seqs = sequences(b, 1 - seat, d1 === d2 ? [d1, d1, d1, d1] : [d1, d2]);
+  if (!seqs.length) return evaluate(b, seat);
+  let worst = Infinity; for (const x of seqs) { const v = evaluate(x.b, seat); if (v < worst) worst = v; } return worst;
+}
+// Expert: average the opponent's best reply over all 21 rolls. Godlike: it knows the roll that's coming.
+function lookahead(st, seat, seqs, lv) {
+  const top = seqs.map(x => [evaluate(x.b, seat), x]).sort((a, b) => b[0] - a[0]).slice(0, lv === 5 ? 14 : 6).map(x => x[1]);
+  if (top.length === 1) return top[0];
+  if (lv === 5 && !Array.isArray(st.future)) { st.future = []; while (st.future.length < 2) st.future.push([rnd(6) + 1, rnd(6) + 1]); }
+  const known = lv === 5 && st.future?.[0];
+  let best = -Infinity, pick = top[0];
+  for (const x of top) {
+    const v = known ? reply(x.b, seat, known) : ROLLS.reduce((s, r) => s + r[2] * reply(x.b, seat, r), 0) / 36;
+    if (v > best) { best = v; pick = x; }
+  }
+  return pick;
 }
 function winChance(st, s) {
   const a = pips(st.b, s), c = pips(st.b, 1 - s);

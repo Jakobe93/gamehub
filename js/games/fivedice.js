@@ -1,3 +1,4 @@
+import { level, pickRandom, mcPick, die, freshDice, hideFuture } from '../botkit.js';
 import { h, dieEl, scoreStrip } from '../ui.js';
 import { fail, say, rnd } from '../engine.js';
 
@@ -24,6 +25,14 @@ export function scoreFor(cat, d, card) {
     case 'ch': return sum(d);
   }
 }
+// how good a scorecard is: points against what each box usually scores, plus progress to the upper bonus
+const BASE = { ones: 2.1, twos: 5.3, threes: 8.6, fours: 12.2, fives: 15.7, sixes: 19.2, k3: 21.7, k4: 13.1, fh: 22.6, sm: 29.5, lg: 32.7, five: 16.9, ch: 22 };
+const hardPick = (g, st, seat) => g.bot({ ...st, p: st.p.map((p, i) => i === seat ? { ...p, level: 3 } : p) }, seat);
+function cardValue(card) {
+  let v = card.extra || 0, up = 0, par = 0;
+  for (const [c] of CATS) if (card[c] != null) { v += card[c] - (BASE[c] ?? 10); const ui = UPPER.indexOf(c); if (ui >= 0) { up += card[c]; par += 3 * (ui + 1); } }
+  return v + (up >= 63 ? 35 : Math.max(-10, Math.min(15, (up - par) * 0.8)));
+}
 export function totals(card) {
   const up = UPPER.reduce((a, c) => a + (card[c] || 0), 0);
   const bonus = up >= 63 ? 35 : 0;
@@ -46,8 +55,9 @@ function bestBox(card, d) {
 const EXPECT = { ones: 2, twos: 5, threes: 8, fours: 11, fives: 14, sixes: 17, k3: 21, k4: 13, fh: 22, sm: 26, lg: 30, five: 16, ch: 22 };
 
 export default {
-  meta: { id: 'fivedice', name: 'Five Dice', min: 1, max: 6, blurb: 'Roll, hold, and fill your score card.',
+  meta: { levels: true, id: 'fivedice', name: 'Five Dice', min: 1, max: 6, blurb: 'Roll, hold, and fill your score card.',
     rules: 'Each turn you get up to 3 rolls. Tap dice to hold them between rolls, then pick a box on your card to score. Every box gets used once, so sometimes you have to scratch a 0. Upper section 63+ earns a 35 bonus. FIVE DICE (five of a kind) is 50, and each extra one earns +100 and works as a joker.' },
+  view: st => hideFuture(st),
   setup(p) { return { p, cards: p.map(() => ({})), turn: 0, dice: [1, 2, 3, 4, 5], held: [0, 0, 0, 0, 0], rolls: 0, round: 1, done: null, log: [], rollId: 0 }; },
   turn: st => st.done ? [] : [st.turn],
   act(st, seat, a) {
@@ -58,7 +68,7 @@ export default {
       if (st.rolls >= 3) fail('No rolls left');
       if (a.held) st.held = a.held.map(x => x ? 1 : 0);
       if (!st.rolls) st.held = [0, 0, 0, 0, 0];
-      st.dice = st.dice.map((v, i) => st.held[i] ? v : rnd(6) + 1);
+      st.dice = st.dice.map((v, i) => st.held[i] ? v : die(st));
       st.rolls++; st.rollId++;
       return;
     }
@@ -84,9 +94,18 @@ export default {
     fail('Unknown action');
   },
   bot(st, seat) {
-    const card = st.cards[seat], d = st.dice;
+    const card = st.cards[seat], d = st.dice, lv = level(st, seat);
     if (!st.rolls) return { type: 'roll' };
     const open = CATS.map(c => c[0]).filter(c => card[c] == null);
+    if (lv === 1) return st.rolls >= 3 || Math.random() < 0.3 ? { type: 'score', cat: pickRandom(open) } : { type: 'roll', held: d.map(() => Math.random() < 0.5 ? 1 : 0) };
+    if ((lv === 2 || lv === 3) && st.rolls < 3 && Math.random() < (lv === 2 ? 0.25 : 0.1)) return { type: 'roll', held: d.map(() => Math.random() < 0.4 ? 1 : 0) };
+    if (lv >= 4) {
+      // Expert: try every hold and every box, finish the turn many times; Godlike knows the dice that are coming
+      const acts = lv === 5 || st.rolls >= 3 ? open.map(cat => ({ type: 'score', cat })) : [hardPick(this, st, seat)];
+      if (st.rolls < 3) for (let m = 0; m < 32; m++) acts.push({ type: 'roll', held: [0, 1, 2, 3, 4].map(i => m >> i & 1) });
+      if (lv === 4 && st.rolls >= 3) return hardPick(this, st, seat);
+      return mcPick(this, st, seat, acts, { rollouts: lv === 4 ? 30 : 1, peek: lv === 5, redeal: freshDice, rolloutLevel: 3, over: w => w.turn !== seat || !!w.done, score: (w, s) => cardValue(w.cards[s]) });
+    }
     const pickScore = () => ({ type: 'score', cat: bestBox(card, d) || open[0] });
     if (st.rolls >= 3) return pickScore();
     const n = counts(d), mx = Math.max(...n);

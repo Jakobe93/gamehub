@@ -1,3 +1,4 @@
+import { level, pickRandom, mcPick } from '../botkit.js';
 import { h, btn, logEl, scoreStrip, COLORS } from '../ui.js';
 import { fail, say, shuffle, humanSeats } from '../engine.js';
 
@@ -36,7 +37,7 @@ function endHand(st, w, blocked) {
 function nextTurn(st) { st.turn = (st.turn + 1) % st.p.length; }
 
 export default {
-  meta: { id: 'dominoes', name: 'Dominoes', min: 2, max: 4, hidden: true, botDelay: 900,
+  meta: { levels: true, id: 'dominoes', name: 'Dominoes', min: 2, max: 4, hidden: true, botDelay: 900,
     blurb: 'Match the ends, empty your hand, count the pips.',
     rules: 'A double-six set. Everyone draws 7 tiles (5 each with 3 or 4 players). The highest double opens the first hand. On your turn, play a tile that matches either open end of the line. Doubles sit crossways.<br><br><b>Draw game:</b> can\'t play? Draw from the boneyard until you can; pass once it\'s empty. <b>Block game:</b> can\'t play? Pass.<br><br>First to play their last tile scores the pips left in everyone else\'s hands. If nobody can move, the lightest hand wins and scores the difference. The previous winner leads the next hand. First to the target wins.',
     options: [
@@ -93,13 +94,22 @@ export default {
   },
   bot(st, seat) {
     if (st.phase === 'scored') return { type: 'next' };
-    const hand = st.hands[seat];
+    const hand = st.hands[seat], lv = level(st, seat);
+    if (lv === 1 || lv >= 4) {
+      const acts = [];
+      for (const t of hand) for (const side of sides(st, t)) if (st.mustLead == null || t.id === st.mustLead) acts.push({ type: 'play', id: t.id, side });
+      if (!acts.length) acts.push(st.mode === 'draw' && st.bone.length ? { type: 'draw' } : { type: 'pass' });
+      if (lv === 1 || acts.length === 1) return pickRandom(acts);
+      // Expert: shuffle the tiles it can't see (other hands and the boneyard) and play each option out; Godlike plays out the real deal
+      const mix = (w, s) => { const pool = w.hands.flatMap((hd, i) => i === s ? [] : hd).concat(w.bone).sort(() => Math.random() - .5); let k = 0; w.hands = w.hands.map((hd, i) => i === s ? hd : pool.slice(k, k += hd.length)); w.bone = pool.slice(k); };
+      return mcPick(this, st, seat, acts, { rollouts: lv === 4 ? 24 : 32, peek: lv === 5, redeal: mix, over: w => w.phase === 'scored', score: (w, s) => w.scores[s] - Math.max(...w.scores.filter((_, i) => i !== s)) * 0.5 });
+    }
     let best = -1e9, pick = null;
     for (const t of hand) for (const side of sides(st, t)) {
       if (st.mustLead != null && t.id !== st.mustLead) continue;
       const e = ends(st), open = !e ? [t.a, t.b] : side === 'L' ? [t.a === e[0] ? t.b : t.a, e[1]] : [e[0], t.a === e[1] ? t.b : t.a];
       const follow = hand.filter(x => x.id !== t.id && (open.includes(x.a) || open.includes(x.b))).length;
-      const v = pipsOf(t) + (t.a === t.b ? 6 : 0) + follow * 3 + Math.random();
+      const v = pipsOf(t) + (t.a === t.b ? 6 : 0) + follow * 3 + Math.random() * (lv === 2 ? 10 : 1);
       if (v > best) { best = v; pick = { type: 'play', id: t.id, side }; }
     }
     if (pick) return pick;

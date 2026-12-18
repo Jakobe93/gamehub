@@ -31,6 +31,9 @@ function begin(st) {
   if (st.p.filter((_, i) => canAct(st, i)).length < 2) return st.phase === 'bet1' ? (st.phase = 'draw') : showdown(st);
   startRound(st, nextSeat(st, st.button, s => canAct(st, s)));
 }
+let TIGHT = -0.9;   // Expert plays tighter than Hard (tuned by bot-vs-bot matches)
+export const _tune = v => { TIGHT = v; };
+const cmpRank = (a, b) => { for (let k = 0; k < Math.max(a.length, b.length); k++) { const d = (a[k] || 0) - (b[k] || 0); if (d) return d; } return 0; };
 function showdown(st) {
   const players = live(st), shown = players.length > 1 ? players : [];
   const ranks = {}; for (const i of players) ranks[i] = rank5(st.hand[i]);
@@ -42,7 +45,7 @@ function showdown(st) {
 const maxDraw = hand => hand.some(c => c.r === 14) ? 4 : 3;
 
 export default {
-  meta: { id: 'drawpoker', name: 'Five Card Draw', min: 2, max: 6, hidden: true, blurb: 'Classic poker: bet, swap cards once, bet again. Play chips only.',
+  meta: { levels: true, id: 'drawpoker', name: 'Five Card Draw', min: 2, max: 6, hidden: true, blurb: 'Classic poker: bet, swap cards once, bet again. Play chips only.',
     options: [{ key: 'chips', label: 'Starting chips', def: 1000, choices: [['1,000', 1000], ['5,000', 5000]] },
       { key: 'ante', label: 'Ante', def: 10, choices: [['5', 5], ['10', 10], ['25', 25]] },
       { key: 'rebuys', label: 'Rebuys', def: true, choices: [['On', true], ['Off', false]] }],
@@ -87,7 +90,23 @@ export default {
   },
   bot(st, seat) {
     if (st.phase === 'result') return { type: 'next' };
-    const hand = st.hand[seat], r = rank5(hand);
+    const hand = st.hand[seat], r = rank5(hand), lv = st.p[seat].level || 2;
+    if (lv === 5) {   // Godlike knows the deck order: it draws the best possible hand and knows who wins
+      if (st.phase === 'draw') {
+        let bestR = null, pick = [];
+        for (let m = 0; m < 32; m++) {
+          const idx = [0, 1, 2, 3, 4].filter(i => m & 1 << i); if (idx.length > maxDraw(hand)) continue;
+          const w = structuredClone(st); w.log = []; try { this.act(w, seat, { type: 'draw', idx }); } catch { continue; }
+          const rr = rank5(w.hand[seat]); if (!bestR || cmpRank(rr, bestR) > 0) { bestR = rr; pick = idx; }
+        }
+        return { type: 'draw', idx: pick };
+      }
+      const toCall = st.cur - st.bet[seat], stack = st.stacks[seat], pot = st.put.reduce((a, b) => a + b, 0), canRaise = st.bet[seat] + stack > st.cur;
+      const wins = live(st).every(i => i === seat || cmpRank(r, rank5(st.hand[i])) >= 0);
+      if (wins) { if (canRaise) { const to = st.cur + Math.max(st.minRaise, pot); return to >= st.bet[seat] + stack ? { type: 'allin' } : { type: 'raise', to }; } return toCall ? (toCall >= stack ? { type: 'allin' } : { type: 'call' }) : { type: 'check' }; }
+      return toCall === 0 ? { type: 'check' } : st.phase === 'bet1' && toCall <= st.ante * 2 ? { type: 'call' } : { type: 'fold' };
+    }
+    if (lv === 1 && st.phase === 'draw') return { type: 'draw', idx: [0, 1, 2, 3, 4].filter(() => Math.random() < 0.4).slice(0, maxDraw(hand)) };
     if (st.phase === 'draw') {
       const counts = {}; hand.forEach(c => counts[c.r] = (counts[c.r] || 0) + 1);
       if (r[0] >= 4 && r[0] !== 7) return { type: 'draw', idx: [] };
@@ -98,9 +117,11 @@ export default {
       return { type: 'draw', idx: hand.length === 5 && hand[0].r === 14 ? [1, 2, 3, 4] : [2, 3, 4] };
     }
     const toCall = st.cur - st.bet[seat], stack = st.stacks[seat], pot = st.put.reduce((a, b) => a + b, 0);
-    const strength = r[0] + (r[1] || 0) / 15 + (Math.random() - 0.5) * 0.6 + (st.phase === 'bet1' ? 0.4 : 0);
+    // Normal is timid, Hard is the old bot, Expert bets its good hands harder and bluffs now and then
+    const strength = r[0] + (r[1] || 0) / 15 + (Math.random() - 0.5) * 0.6 + (st.phase === 'bet1' ? 0.4 : 0) + ({ 1: (Math.random() - 0.5) * 3, 4: TIGHT }[lv] ?? 0);
     const canRaise = st.bet[seat] + stack > st.cur;
     const raise = () => { const to = st.cur + Math.max(st.minRaise, Math.round(pot / 2)); return to >= st.bet[seat] + stack ? { type: 'allin' } : { type: 'raise', to }; };
+    if (lv === 2 && Math.random() < 0.3) return [{ type: 'check' }, { type: 'call' }, { type: 'fold' }][Math.floor(Math.random() * 3)].type === 'fold' && toCall ? { type: 'fold' } : toCall ? (toCall >= stack ? { type: 'allin' } : { type: 'call' }) : { type: 'check' };   // Normal: a careless call or fold now and then
     if (strength >= 2.4 && canRaise) return raise();
     if (toCall === 0) return strength >= 1.6 && canRaise && Math.random() < 0.5 ? raise() : { type: 'check' };
     if (strength >= 1.2 || (toCall <= st.ante * 2 && strength > 0.7)) return toCall >= stack ? { type: 'allin' } : { type: 'call' };

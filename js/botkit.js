@@ -14,12 +14,12 @@ function redeal(st, seat, key) {
 
 // game: the game module (act, turn, bot). actions: what this seat could do now.
 // over(st): the hand is finished. score(st, seat): how good the finished hand was for this seat (higher is better).
-export function mcPick(game, st, seat, actions, { rollouts = 24, peek = false, hand = 'hands', over, score, maxSteps = 400 }) {
+export function mcPick(game, st, seat, actions, { rollouts = 24, peek = false, hand = 'hands', over, score, maxSteps = 400, redeal: custom, rolloutLevel = 2 }) {
   if (actions.length < 2) return actions[0];
   // the same sampled deals for every option, so options are compared fairly
   const worlds = Array.from({ length: rollouts }, () => {
-    const w = structuredClone(st); w.p = w.p.map(p => ({ ...p, level: 2 })); w.log = [];
-    if (!peek) redeal(w, seat, hand);
+    const w = structuredClone(st); w.p = w.p.map(p => ({ ...p, level: rolloutLevel })); w.log = [];
+    if (!peek) custom ? custom(w, seat) : redeal(w, seat, hand);
     return w;
   });
   let best = -Infinity, pick = actions[0];
@@ -38,3 +38,30 @@ export function mcPick(game, st, seat, actions, { rollouts = 24, peek = false, h
   }
   return pick;
 }
+
+// Poker (Hold'em and Draw): the betting options this seat has now
+export function betOptions(st, seat) {
+  const toCall = st.cur - st.bet[seat], stack = st.stacks[seat], pot = st.put.reduce((a, b) => a + b, 0), max = st.bet[seat] + stack;
+  const o = toCall > 0 ? [{ type: 'fold' }, toCall >= stack ? { type: 'allin' } : { type: 'call' }] : [{ type: 'check' }];
+  if (max > st.cur) for (const m of [0.5, 1]) { const to = Math.max(st.cur + st.minRaise, st.cur + Math.round(pot * m)); o.push(to >= max ? { type: 'allin' } : { type: 'raise', to }); }
+  return o.filter((a, i) => o.findIndex(b => b.type === a.type && b.to === a.to) === i);
+}
+// Expert poker: guess everyone else's cards from what it can't see, play each option to the end of the hand, keep the most chips
+export function pokerMC(game, st, seat, holeKey, overFn, rollouts = 20) {
+  const mix = (w, s) => {
+    const pool = w[holeKey].flatMap((hd, i) => i === s || !Array.isArray(hd) ? [] : hd).concat(w.deck);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    let k = 0; w[holeKey] = w[holeKey].map((hd, i) => i === s || !Array.isArray(hd) ? hd : pool.slice(k, k += hd.length)); w.deck = pool.slice(k);
+  };
+  return mcPick(game, st, seat, betOptions(st, seat), { rollouts, redeal: mix, rolloutLevel: 3, over: overFn, score: (w, s) => w.stacks[s] });
+}
+
+// Dice games: faces come from a hidden queue rolled ahead of time, so Godlike can see what's coming
+// (view() strips st.future, so players never get it). Expert gets a fresh random queue in its playouts.
+export function die(st) {
+  if (!Array.isArray(st.future)) st.future = [];
+  while (st.future.length < 40) st.future.push(1 + Math.floor(Math.random() * 6));
+  return st.future.shift();
+}
+export const freshDice = w => { w.future = []; };
+export const hideFuture = st => { const { future, ...v } = st; return v; };

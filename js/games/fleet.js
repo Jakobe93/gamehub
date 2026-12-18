@@ -87,13 +87,12 @@ function afterShot(st, seat, hit) {
 }
 
 export default {
-  meta: { id: 'fleet', name: 'Fleet', min: 2, max: 4, hidden: true, botDelay: 1300,
+  meta: { levels: true, id: 'fleet', name: 'Fleet', min: 2, max: 4, hidden: true, botDelay: 1300,
     blurb: 'Hide your ships, hunt theirs. Sonar, torpedoes and barrages.',
     rules: 'Everyone secretly places five ships on their own 10×10 sea: Carrier (5), Battleship (4), Cruiser (3), Submarine (3) and Destroyer (2). Ships can\'t overlap and must run straight across or down. Then take turns firing at a square of an enemy sea. <b>Splash</b> is a miss, <b>fire</b> is a hit, and when every square of a ship is hit it <b>sinks</b>. Lose your whole fleet and you\'re out; the last admiral afloat wins. With 3 or 4 players, pick which enemy to aim at each turn.<br><br><b>Arsenal</b> (on by default), one of each per game, each uses a shot: <b>Sonar</b> pings a 3×3 area and tells you how many ship squares hide there. <b>Torpedo</b> runs along a row from the left and hits the first ship it meets, marking the water it passes. <b>Barrage</b> hits five squares in a plus shape.<br><br><b>Modes:</b> <b>Classic</b>, one shot a turn. <b>Hit again</b>: a hit earns another shot. <b>Salvo</b>: one shot for each of your ships still afloat.',
     options: [
       { key: 'mode', label: 'Mode', def: 'classic', choices: [['Classic', 'classic'], ['Hit again', 'chain'], ['Salvo', 'salvo']] },
       { key: 'arsenal', label: 'Arsenal (sonar, torpedo, barrage)', def: true, choices: [['On', true], ['Off', false]] },
-      { key: 'level', label: 'Bot level', def: 'hard', choices: [['Easy', 'easy'], ['Normal', 'normal'], ['Hard', 'hard']] },
     ] },
   setup(p, o = {}) {
     const n = p.length;
@@ -190,10 +189,12 @@ function density(st, t, hunt) {
   return { heat, hits };
 }
 function botMove(st, seat) {
-  const level = st.level || 'hard', opts = enemies(st, seat);
+  const lv = st.p[seat].level, level = { 1: 'easy', 2: 'normal', 3: 'hard', 4: 'hard', 5: 'hard' }[lv] || st.level || 'hard', opts = enemies(st, seat);
   // choose the enemy: one we've wounded, else the strongest fleet
   let t = opts.find(e => density(st, e).hits.length) ?? [...opts].sort((a, b) => afloat(st, b) - afloat(st, a))[0];
   const { heat, hits } = density(st, t);
+  // Godlike peeks: half its shots go straight at a ship it hasn't hit yet
+  if (lv === 5 && Math.random() < 0.5) { const live = st.ships[t].filter(x => !x.sunk).flatMap(x => x.cells).filter(c => !st.boards[t][c]); if (live.length) return { type: 'fire', target: t, cell: live[rnd(live.length)] }; }
   const free = heat.map((v, i) => st.boards[t][i] ? -1 : i).filter(i => i >= 0);
   if (level === 'easy' && (!hits.length || Math.random() < 0.4)) return { type: 'fire', target: t, cell: free[rnd(free.length)] };
   let best = -1, cell = free[0];
@@ -201,7 +202,7 @@ function botMove(st, seat) {
     if (st.boards[t][i]) return;
     let score = v;
     if (level === 'normal' && !hits.length) score = ((Math.floor(i / N) + i) % 2 === 0 ? 1 : 0.2) * (1 + Math.random());
-    score *= 1 + Math.random() * 0.15;
+    if (lv !== 4 && lv !== 5) score *= 1 + Math.random() * 0.15;   // Expert and Godlike aim at the likeliest square every time
     if (score > best) { best = score; cell = i; }
   });
   const kit = st.kit[seat];
