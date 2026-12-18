@@ -1,6 +1,6 @@
 // Offline cache. Network first, so an update always arrives whole (a mix of old and new files breaks the app);
 // the cache is only used when there is no connection.
-const CACHE = 'gamenight-v18';
+const CACHE = 'gamenight-v19';
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', 'index.html', 'css/style.css', 'vendor/peerjs.min.js', 'manifest.webmanifest', 'icons/icon-192.png'])));
   self.skipWaiting();

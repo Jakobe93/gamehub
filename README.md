@@ -1,28 +1,36 @@
 # Game Night
 
-33 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats.
+## ▶ [Play now: jakobe93.github.io/gamehub](https://jakobe93.github.io/gamehub/)
 
-Sus Station (find the traitor: tasks, kills, meetings and votes in real time), Conquest (world conquest with dice battles, cards and bots, on an original map), Snake Pit (real-time snake arena: eat, grow, cut people off), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Stack Up (build piles 1 to 12, race to empty your stock), Landlord (property trading), Wordsmith (crossword tiles), Texas Hold'em, Blackjack, Five Card Draw, Baccarat, Roulette, Craps, Slots (5 reels, 10 lines, free spins), Sketchy (draw & guess), Five Dice, Color Clash (match colours, shed your hand), Cribbage, Euchre, Hearts, Spades, Durak, Liar's Table, Spy Words, Trivia, Chess (with Stockfish), Checkers, Ludo, Farkle, Connect Four, Tic Tac Toe.
+Open the link on any phone, tablet or computer. No install, no account. To play together, one person taps *Host an online room* and sends the 4-letter code (or the invite link); everyone else opens the site, types the code and taps *Join*.
 
-Casino games use play chips only. Nothing is real money.
+**Install it like an app:** on iPhone, Share → *Add to Home Screen*; on Android, menu → *Install app*; on a computer, the install icon in the address bar.
 
-## Download and play
+34 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
 
-**[Download GameNight.html](https://github.com/Jakobe93/gamehub/blob/main/GameNight.html)**: on that page, tap the download button (the arrow icon, or *⋯ → Download*). Then double-click the file. No install, no account.
+## The games
 
-- Works on any computer: Windows, Mac, Linux, Chromebook, in Chrome, Edge, Firefox or Safari.
-- **Play together:** one person taps *Host an online room* and sends the 4-letter code. Everyone else opens their copy, types the code and taps *Join*. Everyone needs an internet connection and the same version of the file.
-- **Phones** won't run a downloaded web file. On a phone, use the web link below once it is switched on, and *Add to Home Screen*.
+**Party and real-time:** Sus Station (find the traitor: tasks, kills, meetings and votes), Snake Pit (real-time snake arena: eat, grow, cut people off), Sketchy (draw and guess), Spy Words, Trivia.
 
-## The web link (for phones)
+**Board:** Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Checkers, Ludo, Connect Four, Tic Tac Toe.
 
-It's a static site: no server, no build step. Any static host works.
+**Cards:** Color Clash (match colours, shed your hand), Stack Up (build piles 1 to 12, race to empty your stock), Cribbage (six boards, including a Lake Superior depth map), Euchre, Hearts, Spades, Durak, Liar's Table.
 
-**GitHub Pages:** create a repo, upload everything in this folder, then Settings → Pages → Deploy from branch → `main` / root. Your link will be `https://<you>.github.io/<repo>/`.
+**Casino:** Slots (5 reels, 10 lines, free spins), Roulette, Craps (with a beginner's guide), Texas Hold'em, Blackjack, Five Card Draw, Baccarat.
 
-**Netlify Drop:** go to app.netlify.com/drop and drag this folder onto the page.
+**Dice:** Five Dice, Farkle.
 
-Then send friends the link. On a phone: Share → *Add to Home Screen* (iPhone) or menu → *Install app* (Android). On PC: the install icon in the address bar. It then opens like a normal app.
+## Updates
+
+The site checks for a newer version each time it opens and reloads itself if there is one. The version number is at the bottom of the home screen. Everyone in an online room needs the same version, so if a friend can't join, have everyone refresh.
+
+## Offline download
+
+**[Download GameNight.html](https://github.com/Jakobe93/gamehub/blob/main/GameNight.html)**: on that page, tap the download button (the arrow icon, or *⋯ → Download*), then double-click the file. It works without the site on Windows, Mac, Linux and Chromebook, in Chrome, Edge, Firefox or Safari. Phones won't run a downloaded web file, so on a phone use the link at the top.
+
+## Hosting your own copy
+
+It's a static site: no server, no build step. This repo is served by GitHub Pages from `main` (root). To host a copy elsewhere, upload the folder to any static host (for example, drag it onto app.netlify.com/drop).
 
 ## How online play works
 
@@ -63,3 +71,5 @@ then open http://localhost:8000. (Opening index.html directly from disk won't wo
 - Game and board icons: [game-icons.net](https://game-icons.net) by Lorc, Delapouite and contributors, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Placed on our own colour tiles.
 - Playing card faces: [@letele/playing-cards](https://github.com/letele/playing-cards), public domain (CC0, `assets/cards/LICENSE-CC0.txt`). The card back is ours.
 - Sound effects in `assets/sfx/` were made with [ElevenLabs](https://elevenlabs.io) sound generation; any sound without a file is synthesized in the browser.
+- The Conquest map and the Sus Station art were made with [ElevenLabs](https://elevenlabs.io) image generation, painted over each game's own layout (`tools/art/`).
+- Lake Superior shoreline (Cribbage board): [Natural Earth](https://www.naturalearthdata.com) 1:10m lakes, public domain. Its depth bands are artistic, not survey data.
