@@ -105,6 +105,8 @@ export default {
     st.t += dt; st.events = [];
     // wild snakes come back after a while
     for (const s of st.snakes) if (!s.alive && (s.seat < 0 || st.p[s.seat]?.bot) && st.t - s.deathAt > 3) { const n = makeSnake(st, s.seat, s.name, s.color); Object.assign(s, n, { id: s.id, kills: s.kills, best: s.best }); if (s.seat < 0) s.mass = BASE + rnd(40); }
+    // wild snakes steer themselves (bots in player seats get the same brain through botInput)
+    for (const s of st.snakes) if (s.alive && s.seat < 0) { const i = think(st, s); s.tgt = i.a; s.boost = !!i.b; }
     // move
     for (const s of st.snakes) {
       if (!s.alive) continue;
