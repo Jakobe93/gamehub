@@ -1,0 +1,553 @@
+// 8-Ball Pool for two: solids against stripes, then the 8 into a called pocket. The host simulates each shot to the
+// end (pool-sim.js) and keeps the result; every screen replays the same shot to animate it. While someone aims,
+// their cue is streamed to the others through the room's live channel, so you can watch them line it up.
+import { h, btn, COLORS } from '../ui.js';
+import { fail, say } from '../engine.js';
+import { sfx, buzz } from '../sfx.js';
+import { asset } from '../assets.js';
+import { fitCanvas } from '../rt.js';
+import { simulate, rack, canPlace, spot, TW, TH, R, POCKETS, KITCHEN } from './pool-sim.js';
+import { drawBall, rotIdentity, roll, rotate, ballColor } from './pool-balls.js';
+
+const groupOf = n => n === 8 ? 'eight' : n < 8 ? 'solids' : 'stripes';
+const other = g => g === 'solids' ? 'stripes' : 'solids';
+const left = (st, g) => st.balls.filter((b, n) => b && n && n !== 8 && groupOf(n) === g).length;
+const onEight = (st, seat) => !!st.groups[seat] && left(st, st.groups[seat]) === 0;
+function targets(st, seat) {
+  const g = st.groups[seat];
+  if (g && !left(st, g)) return [8];
+  return st.balls.map((b, n) => b && n && n !== 8 && (!g || groupOf(n) === g) ? n : -1).filter(n => n > 0);
+}
+function seedRand(seed) { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function setup(p, o = {}) {
+  const st = { p, balls: [], groups: [null, null], turn: 0, breaker: 0, phase: 'break', inHand: 'kitchen', shot: null, shotN: 0, msg: '', done: null, log: [], guide: o.guide === 'short' ? 'short' : 'long' };
+  newRack(st, Math.random() < 0.5 ? 0 : 1);
+  return st;
+}
+function newRack(st, breaker) {
+  st.balls = rack(seedRand((Math.random() * 2 ** 31) | 0));
+  st.balls[0] = null; st.groups = [null, null]; st.breaker = breaker; st.turn = breaker; st.phase = 'break'; st.inHand = 'kitchen';
+  st.shot = null; st.done = null; st.msg = `${st.p[breaker].name} breaks`;
+}
+
+function shoot(st, seat, a) {
+  if (st.done) fail('Game over');
+  if (seat !== st.turn) fail('Not your turn');
+  let [dx, dy] = Array.isArray(a.d) ? a.d.map(Number) : [NaN, NaN];
+  const L = Math.sqrt(dx * dx + dy * dy); if (!(L > 0.5 && L < 2)) fail('Bad aim');
+  dx /= L; dy /= L;
+  const pw = Math.min(1, Math.max(0.02, +a.pw || 0));
+  let [sx, sy] = Array.isArray(a.sp) ? a.sp.map(v => +v || 0) : [0, 0];
+  const sl = Math.sqrt(sx * sx + sy * sy); if (sl > 0.8) { sx *= 0.8 / sl; sy *= 0.8 / sl; }
+  const balls = st.balls.map(b => b && [b[0], b[1]]);
+  if (st.inHand) {
+    const c = Array.isArray(a.cue) ? [+a.cue[0], +a.cue[1]] : balls[0];
+    if (!c || !canPlace(balls, c[0], c[1], st.inHand === 'kitchen')) fail(st.inHand === 'kitchen' ? 'Put the cue ball behind the line' : 'The cue ball can\'t go there');
+    balls[0] = c;
+  }
+  if (!balls[0]) fail('Place the cue ball');
+  const on8 = onEight(st, seat), call = Number.isInteger(a.call) && a.call >= 0 && a.call < 6 ? a.call : null;
+  if (on8 && call === null) fail('Call a pocket for the 8');
+  const res = simulate(balls, { d: [dx, dy], pw, sp: [sx, sy] });
+  st.shot = { id: ++st.shotN, pre: balls, d: [dx, dy], pw, sp: [sx, sy], by: seat, at: Date.now(), dur: res.t, call: on8 ? call : null };
+  st.balls = res.balls;
+  judge(st, seat, res, on8, call);
+}
+
+function judge(st, seat, res, on8, call) {
+  const opp = 1 - seat, brk = st.phase === 'break', g = st.groups[seat], me = st.p[seat].name, them = st.p[opp].name;
+  let foul = null;
+  if (res.cuePot) foul = 'the cue ball went in';
+  else if (res.first === null) foul = 'no ball was hit';
+  else if (!brk) {
+    if (!g) { if (res.first === 8) foul = 'the 8 was hit first'; }
+    else if (on8) { if (res.first !== 8) foul = 'another ball was hit before the 8'; }
+    else if (groupOf(res.first) !== g) foul = res.first === 8 ? 'the 8 was hit first' : `a ${other(g).slice(0, -1)} was hit first`;
+    if (!foul && !res.pots.length && !res.rail) foul = 'no ball touched a cushion after contact';
+  }
+  const pots = res.pots.map(p => p[0]), eight = res.pots.find(p => p[0] === 8);
+  if (eight && !brk) {
+    const won = on8 && !foul && eight[1] === call;
+    const why = won ? `${me} sinks the 8 in the called pocket!` : !on8 ? `${me} sank the 8 too early` : foul ? `${me} sank the 8 but fouled (${foul})` : `${me} sank the 8 in the wrong pocket`;
+    st.done = { w: won ? seat : opp, why }; st.msg = why; say(st, why); return;
+  }
+  if (eight && brk) { spot(st.balls, 8); }
+  if (!g && !brk && !foul) {
+    const fp = pots.find(n => n !== 8);
+    if (fp) { st.groups[seat] = groupOf(fp); st.groups[opp] = other(groupOf(fp)); }
+  }
+  const g2 = st.groups[seat], own = pots.filter(n => n !== 8 && (!g2 || groupOf(n) === g2)).length;
+  const sunk = pots.length ? `${me} sank ${pots.map(n => n).join(', ')}` : '';
+  st.phase = 'play';
+  if (foul) {
+    st.turn = opp; st.inHand = 'any';
+    st.msg = `Foul: ${foul}. ${them} has ball in hand`;
+  } else if (brk ? pots.length : own) {
+    st.inHand = null;
+    st.msg = `${sunk}${!g && g2 ? ` and takes ${g2}` : ''}${eight && brk ? ' (the 8 goes back on the spot)' : ''}. Shoot again`;
+  } else {
+    st.turn = opp; st.inHand = null;
+    st.msg = sunk ? `${sunk}, not their own. ${them}'s turn` : `${them}'s turn`;
+  }
+  if (eight && brk && !foul && !pots.some(n => n !== 8)) st.msg = `The 8 went in on the break and goes back on the spot. ${st.p[st.turn].name}'s turn`;
+  say(st, st.msg);
+}
+
+function act(st, seat, a) {
+  if (!a || typeof a !== 'object') fail('Bad move');
+  if (a.type === 'shoot') return shoot(st, seat, a);
+  fail('Unknown move');
+}
+
+// ---------- bots ----------
+const LV = { 1: { err: 2.4, verify: 2, pos: false }, 2: { err: 1.3, verify: 5, pos: false }, 3: { err: 0.65, verify: 8, pos: false }, 4: { err: 0.28, verify: 12, pos: true }, 5: { err: 0.08, verify: 18, pos: true } };
+const clearPath = (balls, ax, ay, bx, by, skip, rad = 2 * R) => {
+  const ex = bx - ax, ey = by - ay, L2 = ex * ex + ey * ey;
+  for (let i = 0; i < 16; i++) {
+    const b = balls[i]; if (!b || skip.includes(i)) continue;
+    let u = ((b[0] - ax) * ex + (b[1] - ay) * ey) / L2; if (u < 0 || u > 1) continue;
+    const cx = ax + ex * u - b[0], cy = ay + ey * u - b[1]; if (cx * cx + cy * cy < rad * rad * 0.97) return false;
+  }
+  return true;
+};
+// every pottable (ball, pocket) from cue position c, best first
+function plans(st, seat, balls, c) {
+  const out = [];
+  for (const n of targets(st, seat)) {
+    const b = balls[n]; if (!b) continue;
+    POCKETS.forEach((pk, k) => {
+      let px = pk.ax - b[0], py = pk.ay - b[1]; const d2 = Math.sqrt(px * px + py * py); px /= d2; py /= d2;
+      const gx = b[0] - px * 2 * R, gy = b[1] - py * 2 * R;
+      let ux = gx - c[0], uy = gy - c[1]; const d1 = Math.sqrt(ux * ux + uy * uy); if (d1 < 0.5) return; ux /= d1; uy /= d1;
+      const cut = ux * px + uy * py; if (cut < 0.2) return;
+      // side pockets refuse shallow approaches
+      if (k === 1 || k === 4) { if (Math.abs(py) < 0.45) return; }
+      if (!clearPath(balls, c[0], c[1], gx, gy, [0, n])) return;
+      if (!clearPath(balls, b[0], b[1], pk.ax, pk.ay, [0, n])) return;
+      out.push({ n, k, d: [ux, uy], score: cut * cut / (1 + d1 / 70 + d2 / 45), d1, d2, cut });
+    });
+  }
+  return out.sort((a, b) => b.score - a.score);
+}
+function legalResult(st, seat, res, on8, call, n) {
+  if (res.cuePot || res.first === null) return false;
+  const g = st.groups[seat];
+  if (on8 ? res.first !== 8 : g ? groupOf(res.first) !== g : res.first === 8) return false;
+  if (res.pots.some(p => p[0] === 8)) return on8 && res.pots.find(p => p[0] === 8)[1] === call;
+  return res.pots.length > 0 || res.rail;
+}
+function tryShots(st, seat, balls, lv) {
+  const on8 = onEight(st, seat), cfg = LV[lv];
+  const c = balls[0], list = plans(st, seat, balls, c).slice(0, cfg.verify);
+  let best = null;
+  for (const p of list) {
+    for (const pw of powerFor(p)) for (const sy of cfg.pos ? [0, 0.5, -0.5] : [0]) {
+      const shot = { d: p.d, pw, sp: [0, sy] }, res = simulate(balls, shot);
+      const sank = res.pots.some(q => q[0] === p.n && (!on8 || q[1] === p.k));
+      if (!sank || !legalResult(st, seat, res, on8, p.k, p.n)) continue;
+      // position: how good is the next shot from where the cue ball stops?
+      let v = p.score + 0.6;
+      if (cfg.pos && res.balls[0]) { const tmp = { ...st, balls: res.balls }; const nx = plans(tmp, seat, res.balls, res.balls[0]); v += (nx[0]?.score || 0) * 0.8 + Math.min(3, nx.length) * 0.05; }
+      if (!best || v > best.v) best = { v, shot, call: on8 ? p.k : null };
+    }
+  }
+  return best;
+}
+function powerFor(p) { const need = 0.1 + (p.d1 + p.d2 / Math.max(0.25, p.cut)) / 260; return [Math.min(1, need), Math.min(1, need * 1.5), Math.min(1, need * 2.2)]; }
+function safety(st, seat, balls) {
+  const c = balls[0]; let best = null;
+  for (const n of targets(st, seat)) {
+    const b = balls[n]; let ux = b[0] - c[0], uy = b[1] - c[1]; const L = Math.sqrt(ux * ux + uy * uy); ux /= L; uy /= L;
+    if (!clearPath(balls, c[0], c[1], b[0], b[1], [0, n])) continue;
+    for (const pw of [0.12, 0.2, 0.32]) {
+      const res = simulate(balls, { d: [ux, uy], pw, sp: [0, 0] });
+      if (legalResult(st, seat, res, onEight(st, seat), null, n)) { const v = -pw; if (!best || v > best.v) best = { v, shot: { d: [ux, uy], pw, sp: [0, 0] } }; }
+    }
+  }
+  if (best) return best;
+  const n = targets(st, seat)[0], b = balls[n]; let ux = b[0] - c[0], uy = b[1] - c[1]; const L = Math.sqrt(ux * ux + uy * uy) || 1;
+  return { shot: { d: [ux / L, uy / L], pw: 0.35, sp: [0, 0] } };
+}
+function freeSpots(st, kitchen) {
+  const out = [];
+  for (let x = R + 0.5; x < (kitchen ? KITCHEN : TW - R); x += kitchen ? 3 : 6) for (let y = R + 0.5; y < TH - R; y += 4.5) if (canPlace(st.balls, x, y, kitchen)) out.push([x, y]);
+  return out;
+}
+function botShot(st, seat) {
+  const lv = st.p[seat].level || 2, cfg = LV[lv];
+  let balls = st.balls.map(b => b && [b[0], b[1]]), cue = null, choice = null;
+  if (st.phase === 'break') {
+    cue = [18 + Math.random() * 4, 25 + (Math.random() - 0.5) * 8];
+    const dx = 75 - cue[0], dy = 25 - cue[1], L = Math.sqrt(dx * dx + dy * dy);
+    choice = { shot: { d: [dx / L, dy / L], pw: lv === 1 ? 0.75 : 0.95 + Math.random() * 0.05, sp: [0, 0] } };
+  } else if (st.inHand) {
+    // ball in hand: put the cue ball behind an easy pot
+    const spots = [];
+    for (const n of targets(st, seat)) for (const pk of POCKETS) {
+      const b = balls[n]; let px = pk.ax - b[0], py = pk.ay - b[1]; const L = Math.sqrt(px * px + py * py); px /= L; py /= L;
+      for (const back of [8, 14]) spots.push([b[0] - px * (2 * R + back), b[1] - py * (2 * R + back)]);
+    }
+    for (const s of [...spots, ...freeSpots(st, st.inHand === 'kitchen')]) {
+      if (!canPlace(balls, s[0], s[1], st.inHand === 'kitchen')) continue;
+      const b2 = balls.slice(); b2[0] = s;
+      const p = plans(st, seat, b2, s)[0]; if (!p) continue;
+      if (!cue || p.score > cue.score) cue = { pos: s, score: p.score };
+      if (spots.length > 40 && cue.score > 0.7) break;
+    }
+    cue = cue ? cue.pos : freeSpots(st, st.inHand === 'kitchen')[0];
+    balls[0] = cue;
+    choice = tryShots(st, seat, balls, lv) || safety(st, seat, balls);
+  } else {
+    choice = tryShots(st, seat, balls, lv) || safety(st, seat, balls);
+  }
+  let [ux, uy] = choice.shot.d;
+  const e = (Math.random() + Math.random() + Math.random() - 1.5) * cfg.err * Math.PI / 180 * 1.4, ca = Math.cos(e), sa = Math.sin(e);
+  [ux, uy] = [ux * ca - uy * sa, ux * sa + uy * ca];
+  let call = choice.call ?? null;
+  if (onEight(st, seat) && call === null) { const b = balls[8]; let bk = 0, bd = 1e9; POCKETS.forEach((p, k) => { const d = (p.ax - b[0]) ** 2 + (p.ay - b[1]) ** 2; if (d < bd) { bd = d; bk = k; } }); call = bk; }
+  const pw = Math.min(1, choice.shot.pw * (1 + (Math.random() - 0.5) * cfg.err * 0.04));
+  return { type: 'shoot', d: [ux, uy], pw, sp: choice.shot.sp, cue: st.inHand ? cue : undefined, call };
+}
+function bot(st, seat) {
+  // wait for the last shot to finish rolling on screen, think a moment, then shoot
+  const wait = st.shot ? Math.max(0, st.shot.at + st.shot.dur * 1000 - Date.now()) : 0;
+  return new Promise(res => setTimeout(() => res(botShot(st, seat)), wait + 500 + Math.random() * 600));
+}
+
+// ---------- the screen ----------
+const TABLES = [
+  { id: 'classic', name: 'Classic', img: 'assets/pool/table1.jpg', rect: [80, 80, 1200, 615], rim: ['#c9a45c', '#c9a45c'] },
+  { id: 'tour', name: 'Tournament', img: 'assets/pool/table2.jpg', rect: [69, 72, 1211, 637], rim: ['#d1d5db', '#d1d5db'] },
+  { id: 'neon', name: 'Neon Lounge', img: 'assets/pool/table3.jpg', rect: [72, 70, 1207, 622], rim: ['#f0abfc', '#67e8f9'], glow: true }];
+const CUES = [['Standard', 'cue0'], ['Maple', 'cue1'], ['Carbon', 'cue2'], ['Flame', 'cue3'], ['Neon', 'cue4']];
+const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
+const IMG = {};
+const img = p => { if (!IMG[p]) { const i = new Image(); i.src = asset(p); IMG[p] = i; } return IMG[p]; };
+const ok = i => i && i.complete && i.naturalWidth > 0;
+const ballDot = n => { const e = h('i', { class: 'pl-b' + (n > 8 ? ' st' : '') }, String(n)); e.style.setProperty('--c', ballColor(n)); return e; };
+
+function makeView(ctx) {
+  const V = { ctx, st: null, shotSeen: null, anim: null, rot: Array.from({ length: 16 }, () => rotate(rotIdentity(), 1, 0.3, 0, Math.random() * 6)), pos: [], sunk: new Map(),
+    aim: 0, power: 0, spin: [0, 0], place: null, call: null, dragging: null, sent: false, remote: null, lastInk: 0, raf: 0, gone: 0 };
+  V.table = TABLES.find(t => t.id === pref('gn.poolTable', 'classic')) || TABLES[0];
+  V.cue = CUES.find(c => c[1] === pref('gn.poolCue', 'cue0')) || CUES[0];
+  const wrap = V.wrap = h('div', { class: 'pl-wrap' });
+  V.hud = h('div', { class: 'pl-hud' });
+  V.stage = h('div', { class: 'pl-stage' });
+  V.cv = h('canvas', { class: 'pl-cv' });
+  V.powerBar = h('div', { class: 'pl-power' }, h('div', { class: 'pl-pfill' }), h('div', { class: 'pl-plab' }, 'PULL'));
+  V.fine = h('div', { class: 'pl-fine' }, h('span', null, '▲'), h('span', null, 'FINE'), h('span', null, '▼'));
+  V.spinBtn = h('button', { class: 'pl-spinbtn', title: 'Spin' }, h('i'));
+  V.banner = h('div', { class: 'pl-banner' });
+  V.picker = h('div', { class: 'pl-picker' });
+  V.opts = h('div', { class: 'pl-opts' },
+    h('button', { onclick: () => { const i = (TABLES.indexOf(V.table) + 1) % TABLES.length; V.table = TABLES[i]; setPref('gn.poolTable', V.table.id); V.optsLabel(); } }, ''),
+    h('button', { onclick: () => { const i = (CUES.indexOf(V.cue) + 1) % CUES.length; V.cue = CUES[i]; setPref('gn.poolCue', V.cue[1]); V.optsLabel(); } }, ''));
+  V.optsLabel = () => { V.opts.children[0].textContent = 'Table: ' + V.table.name; V.opts.children[1].textContent = 'Cue: ' + V.cue[0]; };
+  V.optsLabel();
+  V.stage.append(V.cv, V.powerBar, V.fine, V.spinBtn, V.opts, V.banner, V.picker);
+  wrap.append(V.hud, V.stage);
+  const g = V.g = V.cv.getContext('2d');
+  const resize = fitCanvas(V.cv, V.stage, g, 2.6e6);
+  V.ro = new ResizeObserver(resize); V.ro.observe(V.stage); resize();
+  for (const t of TABLES) img(t.img); for (const c of CUES) img(`assets/pool/${c[1]}.png`);
+  bindInput(V);
+  const loop = () => {
+    if (!V.cv.isConnected) { if (++V.gone > 120) { V.ro.disconnect(); window.removeEventListener('keydown', V.kd); return; } } else V.gone = 0;
+    V.raf = requestAnimationFrame(loop);
+    if (V.st && V.cv.isConnected) frame(V);
+  };
+  V.raf = requestAnimationFrame(loop);
+  return V;
+}
+
+// layout: the table fills the stage; on a tall screen it stands on end with the break end at the bottom
+function layout(V) {
+  const w = V.stage.clientWidth, hh = V.stage.clientHeight, t = V.table, [x0, y0, x1, y1] = t.rect;
+  const sx = (x1 - x0) / TW, sy = (y1 - y0) / TH;
+  const ext = [-x0 / sx, -y0 / sy, (1280 - x0) / sx, (720 - y0) / sy]; // the whole picture, in table units
+  const ew = ext[2] - ext[0], eh = ext[3] - ext[1], portrait = hh > w * 1.05;
+  const padL = portrait ? 4 : 58, padR = portrait ? 4 : 40;
+  const aw = w - padL - padR, ah = hh - 8;
+  const U = portrait ? Math.min(aw / eh, ah / ew) : Math.min(aw / ew, ah / eh);
+  return { w, hh, U, portrait, cx: padL + aw / 2, cy: hh / 2, ux: (ext[0] + ext[2]) / 2, uy: (ext[1] + ext[3]) / 2, ext, sx, sy };
+}
+const toScreen = (Ly, x, y) => { const dx = (x - Ly.ux) * Ly.U, dy = (y - Ly.uy) * Ly.U; return Ly.portrait ? [Ly.cx + dy, Ly.cy - dx] : [Ly.cx + dx, Ly.cy + dy]; };
+const toTable = (Ly, X, Y) => { const a = (X - Ly.cx) / Ly.U, b = (Y - Ly.cy) / Ly.U; return Ly.portrait ? [Ly.ux - b, Ly.uy + a] : [Ly.ux + a, Ly.uy + b]; };
+
+function myTurn(V) { const st = V.st, c = V.ctx; return st && !st.done && st.turn === c.seat && !st.p[st.turn].bot && !V.anim && !V.sent; }
+function cuePos(V) { const st = V.st; return st.inHand && myTurn(V) ? V.place : V.anim ? null : st.balls[0] || (st.inHand ? V.place : null); }
+
+function defaultPlace(st) {
+  const k = st.inHand === 'kitchen', want = st.balls[0] || [k ? 20 : 25, 25];
+  if (canPlace(st.balls, want[0], want[1], k)) return [...want];
+  for (let r = 1; r < 40; r += 1) for (let a = 0; a < 12; a++) { const x = want[0] + Math.cos(a / 12 * 6.283) * r, y = want[1] + Math.sin(a / 12 * 6.283) * r; if (canPlace(st.balls, x, y, k)) return [x, y]; }
+  return [20, 25];
+}
+function aimAtNearest(V) {
+  const st = V.st, c = cuePos(V) || st.balls[0]; if (!c) return;
+  let best = null; for (const n of targets(st, st.turn)) { const b = st.balls[n], d = (b[0] - c[0]) ** 2 + (b[1] - c[1]) ** 2; if (!best || d < best.d) best = { d, b }; }
+  if (best) V.aim = Math.atan2(best.b[1] - c[1], best.b[0] - c[0]);
+}
+
+function update(V, st) {
+  const prev = V.st; V.st = st;
+  if (V.shotSeen === null) V.shotSeen = st.shot?.id ?? 0; // joining: show where things are now
+  if (st.shot && st.shot.id !== V.shotSeen) {
+    V.shotSeen = st.shot.id;
+    const res = simulate(st.shot.pre, st.shot, true);
+    V.anim = { res, t0: performance.now(), ev: 0, by: st.shot.by };
+    V.sunk = new Map(); V.sent = false; V.remote = null; V.power = 0;
+    sfx('tock', 3 + st.shot.pw * 3);
+  }
+  const turnChanged = !prev || prev.turn !== st.turn || prev.shotN !== st.shotN || prev.done !== st.done;
+  if (turnChanged) { V.place = st.inHand ? defaultPlace(st) : null; V.call = null; V.spin = [0, 0]; V.sent = false; if (!V.anim) aimAtNearest(V); }
+}
+
+function hud(V) {
+  const st = V.st, ctx = V.ctx;
+  const side = i => {
+    const g = st.groups[i], balls = g ? (g === 'solids' ? [1, 2, 3, 4, 5, 6, 7] : [9, 10, 11, 12, 13, 14, 15]) : [];
+    const down = n => !st.balls[n] || V.sunk.has(n);
+    return h('div', { class: 'pl-side' + (st.turn === i && !st.done ? ' on' : '') + (i ? ' r' : '') },
+      h('div', { class: 'pl-name' }, h('i', { class: 'pl-dot', style: { background: COLORS[i] } }), st.p[i].name, st.p[i].bot ? h('small', null, ` bot ${st.p[i].level || 2}`) : null),
+      h('div', { class: 'pl-balls' }, g ? [...balls.map(n => { const e = ballDot(n); if (down(n)) e.classList.add('down'); return e; }), onEight(st, i) ? ballDot(8) : null]
+        : h('span', { class: 'muted small' }, st.phase === 'break' ? '' : 'Open table')));
+  };
+  let status = st.msg;
+  if (!st.done && !V.anim) {
+    if (myTurn(V)) status = st.inHand ? (st.inHand === 'kitchen' ? 'Drag the cue ball behind the line, then shoot' : 'Ball in hand: drag the cue ball anywhere') : onEight(st, st.turn) && V.call === null ? 'You\'re on the 8: tap a pocket to call it' : ((st.shot && st.msg.replace(/(^|[.,] )[^.,]*'s turn$/, '').trim()) ? st.msg.replace(/(^|[.,] )[^.,]*'s turn$/, '').trim() + ' · ' : '') + 'Your shot';
+    if (/Shoot again · Your shot$/.test(status)) status = status.replace(' · Your shot', '');
+    else if (st.p[st.turn].bot) status = `${st.p[st.turn].name} is lining up a shot…`;
+  }
+  const key = JSON.stringify([status, st.turn, st.groups, st.balls.map(b => !!b), [...V.sunk.keys()], st.done && st.done.why]);
+  if (key === V.hudKey) return; V.hudKey = key;
+  V.hud.replaceChildren(side(0), h('div', { class: 'status pl-status' }, status), side(1));
+  V.banner.replaceChildren(); V.banner.classList.toggle('on', !!st.done && !V.anim);
+  if (st.done) V.banner.append(h('h2', null, st.done.w === ctx.seat ? 'YOU WIN!' : `${st.p[st.done.w].name} wins`), h('p', null, st.done.why));
+}
+
+// the pocket holes, drawn as true circles over the art (the picture's own holes are clipped by the cushions)
+function drawPockets(g, t) {
+  POCKETS.forEach((p, i) => {
+    const side = i === 1 || i === 4, r = side ? 2.55 : 2.85, rim = t.rim[side ? 1 : 0];
+    g.save();
+    if (t.glow) { g.shadowColor = rim; g.shadowBlur = 0; }
+    g.fillStyle = '#050505'; g.beginPath(); g.arc(p.x, p.y, r + 0.45, 0, 7); g.fill();
+    const gr = g.createRadialGradient(p.x - r * 0.25, p.y - r * 0.25, r * 0.1, p.x, p.y, r);
+    gr.addColorStop(0, '#000'); gr.addColorStop(0.75, '#060606'); gr.addColorStop(1, '#1c1c1c');
+    g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, r, 0, 7); g.fill();
+    g.strokeStyle = rim; g.globalAlpha = t.glow ? 0.95 : 0.7; g.lineWidth = 0.22; g.beginPath(); g.arc(p.x, p.y, r + 0.32, 0, 7); g.stroke();
+    g.restore();
+  });
+}
+
+// where the aim line meets the first ball or cushion
+function trace(balls, c, ux, uy, skipCue = true) {
+  let best = { t: 1e9, n: -1 };
+  for (let i = 1; i < 16; i++) {
+    const b = balls[i]; if (!b) continue;
+    const bx = b[0] - c[0], by = b[1] - c[1], along = bx * ux + by * uy; if (along <= 0) continue;
+    const perp2 = bx * bx + by * by - along * along; if (perp2 >= 4 * R * R) continue;
+    const t = along - Math.sqrt(4 * R * R - perp2); if (t < best.t) best = { t, n: i };
+  }
+  for (const [lim, comp, s] of [[R, ux, c[0]], [TW - R, ux, c[0]], [R, uy, c[1]], [TH - R, uy, c[1]]]) {
+    if (comp === 0) continue; const t = (lim - s) / comp; if (t > 0 && t < best.t) best = { t, n: -1, rail: true };
+  }
+  return best;
+}
+
+function frame(V) {
+  const st = V.st, g = V.g, cv = V.cv, d = cv.width / Math.max(1, V.stage.clientWidth), Ly = V.Ly = layout(V), U = Ly.U;
+  // animation playback
+  let balls = st.balls;
+  if (V.anim) {
+    const A = V.anim, fi = Math.floor((performance.now() - A.t0) / 1000 * 60), fr = A.res.frames;
+    // sounds for what happened up to now
+    const tNow = fi / 60; let n = 0;
+    while (A.ev < A.res.events.length && A.res.events[A.ev][1] <= tNow) {
+      const e = A.res.events[A.ev++];
+      if (n++ > 4) continue;
+      if (e[0] === 'hit') sfx('clack', Math.min(5, 1 + e[4] / 50)); else if (e[0] === 'rail' && e[3] > 15) sfx('tock', Math.min(4, e[3] / 60));
+      else if (e[0] === 'pot') { sfx('pop'); V.sunk.set(e[2], { k: e[3], t: performance.now() }); if (e[2] && st.groups[A.by] && groupOf(e[2]) === st.groups[A.by]) buzz(20); }
+    }
+    if (fi >= fr.length - 1) { V.anim = null; aimAtNearest(V); }
+    else { balls = Array(16).fill(null); for (const [i, x, y] of fr[fi]) balls[i] = [x, y]; }
+  }
+  // roll the balls by how far each moved
+  for (let i = 0; i < 16; i++) { const b = balls[i], p = V.pos[i]; if (b && p) { const dx = b[0] - p[0], dy = b[1] - p[1]; if (dx * dx + dy * dy > 1e-6 && dx * dx + dy * dy < 25) V.rot[i] = roll(V.rot[i], dx, dy, R); } V.pos[i] = b ? [b[0], b[1]] : null; }
+  hud(V);
+  g.setTransform(d, 0, 0, d, 0, 0);
+  g.fillStyle = '#07090f'; g.fillRect(0, 0, Ly.w, Ly.hh);
+  // into table space
+  g.save(); g.translate(Ly.cx, Ly.cy); if (Ly.portrait) g.rotate(-Math.PI / 2); g.scale(U, U); g.translate(-Ly.ux, -Ly.uy);
+  const tim = img(V.table.img);
+  if (ok(tim)) g.drawImage(tim, Ly.ext[0], Ly.ext[1], Ly.ext[2] - Ly.ext[0], Ly.ext[3] - Ly.ext[1]);
+  else { g.fillStyle = '#0b5d3b'; g.fillRect(0, 0, TW, TH); }
+  drawPockets(g, V.table);
+  const mine = myTurn(V), cueAt = mine && st.inHand ? V.place : balls[0];
+  // head string when placing behind it
+  if (mine && st.inHand === 'kitchen') { g.strokeStyle = '#ffffff55'; g.lineWidth = 0.25; g.setLineDash([1, 1]); g.beginPath(); g.moveTo(KITCHEN, 0); g.lineTo(KITCHEN, TH); g.stroke(); g.setLineDash([]); }
+  // the called pocket / pockets to call
+  if (!st.done && !V.anim && onEight(st, st.turn)) {
+    const k = mine ? V.call : st.shot?.call ?? V.remote?.k;
+    POCKETS.forEach((p, i) => {
+      if (mine && V.call === null) { g.strokeStyle = `rgba(253,224,71,${0.5 + 0.4 * Math.sin(performance.now() / 200)})`; g.lineWidth = 0.4; g.beginPath(); g.arc(p.x, p.y, 2.6, 0, 7); g.stroke(); }
+      if (i === k) { g.strokeStyle = '#fde047'; g.lineWidth = 0.55; g.beginPath(); g.arc(p.x, p.y, 2.8, 0, 7); g.stroke(); }
+    });
+  }
+  // shadows then balls (sunk ones shrink into their pocket)
+  const now = performance.now(), px = U * d;
+  const drawList = [];
+  for (let i = 0; i < 16; i++) {
+    let b = i === 0 ? cueAt : balls[i], s = 1;
+    if (!b && V.sunk.has(i)) { const k = V.sunk.get(i), f = (now - k.t) / 220; if (f < 1) { const p = POCKETS[k.k], from = V.pos[i] || [p.x, p.y]; b = [p.x, p.y]; s = 1 - f * 0.6; } }
+    if (b) drawList.push([i, b, s]);
+  }
+  g.fillStyle = 'rgba(0,0,0,0.38)';
+  for (const [, b, s] of drawList) { g.beginPath(); g.ellipse(b[0] + 0.35, b[1] + 0.45, R * 1.02 * s, R * 0.92 * s, 0, 0, 7); g.fill(); }
+  const placing = mine && st.inHand;
+  for (const [i, b, s] of drawList) {
+    if (i === 0 && placing) { g.globalAlpha = 0.85; drawBall(g, b[0], b[1], R, 0, V.rot[0], px); g.globalAlpha = 1; const okp = canPlace(st.balls, b[0], b[1], st.inHand === 'kitchen'); g.strokeStyle = okp ? '#ffffffaa' : '#ef4444'; g.lineWidth = 0.25; g.beginPath(); g.arc(b[0], b[1], R + 0.8, 0, 7); g.stroke(); }
+    else drawBall(g, b[0], b[1], R * s, i, V.rot[i], px);
+  }
+  // aim guide and cue: mine, or the other player's as they line it up
+  const aimer = !st.done && !V.anim ? (mine ? { a: V.aim, p: V.power, c: cueAt, local: true } : V.remote && V.remote.s === st.turn && performance.now() - V.remote.at < 4000 ? { a: V.remote.a, p: V.remote.p || 0, c: V.remote.c || balls[0] } : null) : null;
+  if (aimer && aimer.c) {
+    const c = aimer.c, ux = Math.cos(aimer.a), uy = Math.sin(aimer.a);
+    if (aimer.local || st.p[st.turn]) {
+      const bl = st.balls.map((b, i) => i === 0 ? null : b), hit = trace(bl, c, ux, uy);
+      const gx = c[0] + ux * hit.t, gy = c[1] + uy * hit.t, longG = st.guide === 'long';
+      g.strokeStyle = '#ffffffd0'; g.lineWidth = 0.18; g.beginPath(); g.moveTo(c[0], c[1]); g.lineTo(gx, gy); g.stroke();
+      g.beginPath(); g.arc(gx, gy, R, 0, 7); g.stroke();
+      if (hit.n > 0) {
+        const b = bl[hit.n], nx = (b[0] - gx) / (2 * R), ny = (b[1] - gy) / (2 * R);
+        const legal = targets(st, st.turn).includes(hit.n);
+        if (!legal) { g.strokeStyle = '#ef4444'; g.lineWidth = 0.35; g.beginPath(); g.moveTo(gx - 1, gy - 1); g.lineTo(gx + 1, gy + 1); g.moveTo(gx + 1, gy - 1); g.lineTo(gx - 1, gy + 1); g.stroke(); }
+        const cut = ux * nx + uy * ny, ol = (longG ? 18 : 7) * cut;
+        g.strokeStyle = legal ? '#fde047' : '#ffffff55'; g.lineWidth = 0.18; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(b[0] + nx * ol, b[1] + ny * ol); g.stroke();
+        const tx = ux - cut * nx, ty = uy - cut * ny, tl = (longG ? 10 : 4) * Math.sqrt(Math.max(0, 1 - cut * cut));
+        g.strokeStyle = '#ffffff80'; g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + tx * tl, gy + ty * tl); g.stroke();
+      }
+    }
+    const cim = img(`assets/pool/${V.cue[1]}.png`), len = 62, ht = ok(cim) ? cim.naturalHeight * len / cim.naturalWidth : 1.6;
+    g.save(); g.translate(c[0], c[1]); g.rotate(aimer.a);
+    g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 1.2 * px; g.shadowOffsetY = 0.8 * px;
+    const back = R + 0.5 + aimer.p * 16;
+    if (ok(cim)) g.drawImage(cim, -back - len, -ht / 2, len, ht); else { g.fillStyle = '#d6b37a'; g.fillRect(-back - len, -0.6, len, 1.2); }
+    g.restore();
+  }
+  g.restore();
+  // controls state
+  const shooting = mine && !V.anim, need8 = shooting && onEight(st, st.turn) && V.call === null;
+  V.powerBar.classList.toggle('on', shooting && !need8); V.fine.classList.toggle('on', shooting); V.spinBtn.classList.toggle('on', shooting);
+  V.powerBar.firstChild.style.height = `${(V.power * 100).toFixed(1)}%`;
+  V.spinBtn.firstChild.style.transform = `translate(${V.spin[0] * 9}px, ${-V.spin[1] * 9}px)`;
+  // stream my aim to the others
+  if (mine && V.ctx.mode !== 'local' && performance.now() - V.lastInk > 80) {
+    const sig = [V.aim.toFixed(3), V.power.toFixed(2), cueAt && cueAt.map(v => v.toFixed(1)).join(), V.call].join('|');
+    if (sig !== V.lastSig) { V.lastSig = sig; V.lastInk = performance.now(); V.ctx.ink({ a: +V.aim.toFixed(4), p: +V.power.toFixed(3), c: st.inHand ? cueAt.map(v => +v.toFixed(2)) : null, k: V.call }); }
+  }
+}
+
+function fire(V) {
+  const st = V.st; if (!myTurn(V) || V.power < 0.02) { V.power = 0; return; }
+  if (onEight(st, st.turn) && V.call === null) { V.power = 0; V.ctx.toast('Tap a pocket to call the 8 first'); return; }
+  if (st.inHand && !canPlace(st.balls, V.place[0], V.place[1], st.inHand === 'kitchen')) { V.power = 0; V.ctx.toast(st.inHand === 'kitchen' ? 'Put the cue ball behind the line' : 'The cue ball can\'t go there'); return; }
+  const a = { type: 'shoot', d: [Math.cos(V.aim), Math.sin(V.aim)], pw: Math.round(V.power * 1000) / 1000, sp: V.spin, call: V.call };
+  if (st.inHand) a.cue = V.place;
+  V.sent = true; V.ctx.send(a);
+  setTimeout(() => { if (V.sent && V.st === st) { V.sent = false; V.power = 0; } }, 2500); // never get stuck if the host refused it
+}
+
+function bindInput(V) {
+  const cv = V.cv;
+  const tpos = e => { const r = cv.getBoundingClientRect(); return toTable(V.Ly, e.clientX - r.left, e.clientY - r.top); };
+  const c0 = () => (V.st.inHand ? V.place : V.st.balls[0]);
+  let drag = null;
+  cv.addEventListener('pointerdown', e => {
+    if (!V.Ly || !myTurn(V)) return;
+    e.preventDefault(); cv.setPointerCapture(e.pointerId);
+    const p = tpos(e), c = c0();
+    // call the 8: tap near a pocket
+    if (onEight(V.st, V.st.turn)) { const k = POCKETS.findIndex(q => (q.x - p[0]) ** 2 + (q.y - p[1]) ** 2 < 25); if (k >= 0) { V.call = k; sfx('tick'); return; } }
+    if (V.st.inHand && c && (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 < (R * 2.6) ** 2) { drag = { kind: 'place', id: e.pointerId }; return; }
+    if (e.pointerType === 'mouse') { V.aim = Math.atan2(p[1] - c[1], p[0] - c[0]); drag = { kind: 'pull', id: e.pointerId, sx: p[0], sy: p[1] }; return; }
+    drag = { kind: 'touch', id: e.pointerId, p, t: performance.now(), moved: 0, last: Math.atan2(p[1] - c[1], p[0] - c[0]) };
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!V.Ly) return;
+    const p = tpos(e), c = V.st && c0();
+    if (!drag) { if (e.pointerType === 'mouse' && myTurn(V) && c) V.aim = Math.atan2(p[1] - c[1], p[0] - c[0]); return; }
+    if (e.pointerId !== drag.id) return;
+    if (drag.kind === 'place') { const k = V.st.inHand === 'kitchen'; V.place = [Math.min(k ? KITCHEN : TW - R, Math.max(R, p[0])), Math.min(TH - R, Math.max(R, p[1]))]; }
+    else if (drag.kind === 'pull') { const ux = Math.cos(V.aim), uy = Math.sin(V.aim); V.power = Math.max(0, Math.min(1, -((p[0] - drag.sx) * ux + (p[1] - drag.sy) * uy) / 28)); }
+    else if (drag.kind === 'touch') {
+      // swipe: turn the cue around the ball, gently so you can be precise
+      const a = Math.atan2(p[1] - c[1], p[0] - c[0]); let da = a - drag.last; da = Math.atan2(Math.sin(da), Math.cos(da)); drag.last = a;
+      drag.moved += Math.abs(da); V.aim += da * 0.5;
+    }
+  });
+  const up = e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (drag.kind === 'pull') fire(V);
+    else if (drag.kind === 'touch' && drag.moved < 0.03 && performance.now() - drag.t < 350) { const c = c0(), p = drag.p; V.aim = Math.atan2(p[1] - c[1], p[0] - c[0]); }
+    drag = null;
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  // the power bar: pull down, let go to shoot (slide back to the top to cancel)
+  let pb = null;
+  V.powerBar.addEventListener('pointerdown', e => { if (!myTurn(V)) return; e.preventDefault(); V.powerBar.setPointerCapture(e.pointerId); pb = { id: e.pointerId, y: e.clientY }; });
+  V.powerBar.addEventListener('pointermove', e => { if (!pb || e.pointerId !== pb.id) return; V.power = Math.max(0, Math.min(1, (e.clientY - pb.y) / (V.powerBar.clientHeight * 0.9))); });
+  const pbUp = e => { if (!pb || e.pointerId !== pb.id) return; pb = null; fire(V); };
+  V.powerBar.addEventListener('pointerup', pbUp); V.powerBar.addEventListener('pointercancel', () => { pb = null; V.power = 0; });
+  // fine aim strip
+  let fn = null;
+  V.fine.addEventListener('pointerdown', e => { if (!myTurn(V)) return; e.preventDefault(); V.fine.setPointerCapture(e.pointerId); fn = { id: e.pointerId, y: e.clientY }; });
+  V.fine.addEventListener('pointermove', e => { if (!fn || e.pointerId !== fn.id) return; V.aim += (e.clientY - fn.y) * 0.0009; fn.y = e.clientY; });
+  V.fine.addEventListener('pointerup', () => { fn = null; });
+  // spin
+  V.spinBtn.addEventListener('click', () => { if (!myTurn(V)) return; openSpin(V); });
+  // keys: arrows nudge the aim (Shift for bigger steps)
+  V.kd = e => {
+    if (!V.cv.isConnected || !myTurn(V)) return;
+    if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') { V.aim -= (e.shiftKey ? 1 : 0.1) * Math.PI / 180; e.preventDefault(); }
+    if (e.code === 'ArrowRight' || e.code === 'ArrowDown') { V.aim += (e.shiftKey ? 1 : 0.1) * Math.PI / 180; e.preventDefault(); }
+  };
+  window.addEventListener('keydown', V.kd);
+}
+
+function openSpin(V) {
+  const dot = h('i', { class: 'pl-sdot' }), ball = h('div', { class: 'pl-sball' }, dot);
+  const show = () => { dot.style.left = `${50 + V.spin[0] * 50}%`; dot.style.top = `${50 - V.spin[1] * 50}%`; };
+  const set = e => { const r = ball.getBoundingClientRect(); let x = (e.clientX - r.left) / r.width * 2 - 1, y = -((e.clientY - r.top) / r.height * 2 - 1); const l = Math.hypot(x, y); if (l > 0.8) { x *= 0.8 / l; y *= 0.8 / l; } V.spin = [x, y]; show(); };
+  ball.addEventListener('pointerdown', e => { e.preventDefault(); ball.setPointerCapture(e.pointerId); set(e); ball.onpointermove = set; });
+  ball.addEventListener('pointerup', () => { ball.onpointermove = null; });
+  V.picker.replaceChildren(h('div', { class: 'pl-scard' }, h('p', null, 'Where the cue hits the cue ball'), ball,
+    h('p', { class: 'muted small' }, 'Top: follow through · Bottom: screw back · Sides: change the angle off the cushion'),
+    h('div', { class: 'row center' }, btn('Reset', () => { V.spin = [0, 0]; show(); }, 'ghost'), btn('Done', () => V.picker.classList.remove('on'), 'primary'))));
+  show(); V.picker.classList.add('on');
+}
+
+function render(el, st, ctx) {
+  let V = ctx.store.pool;
+  if (!V || !V.cv.isConnected && V.gone > 100) V = ctx.store.pool = makeView(ctx);
+  V.ctx = ctx;
+  update(V, st);
+  ctx.onInk(d => { if (d && d.s !== undefined && !(d.s === ctx.seat && ctx.mode !== 'local')) V.remote = { ...d, at: performance.now() }; });
+  el.append(V.wrap);
+}
+
+export default {
+  meta: { id: 'pool', name: '8-Ball Pool', min: 2, max: 2, levels: true, wide: true, botDelay: 400,
+    blurb: 'Solids or stripes, then call the 8. Drag back to shoot.',
+    rules: 'Break, then claim a group: the first ball you sink after the break makes you <b>solids</b> (1–7) or <b>stripes</b> (9–15). Sink your own balls to keep shooting. Clear them all, then sink the <b>8</b> in the pocket you call to win.<br><br><b>Aiming.</b> Mouse: the cue follows the pointer; press and pull back, then let go to shoot. Arrow keys nudge the aim. Touch: tap where to aim, or swipe around the ball to turn the cue; the <b>FINE</b> strip on the right turns it slowly. Pull the power bar on the left down and let go to shoot.<br><b>Spin:</b> the small white ball sets where the cue strikes: top to follow through, bottom to screw back, sides to change the angle off the cushion.<br><br><b>Fouls</b> give the other player ball in hand (they can put the cue ball anywhere): sinking the cue ball, hitting nothing, hitting the other group (or the 8) first, or no ball touching a cushion after contact. Sinking the 8 early, in the wrong pocket, or with a foul loses the game. The 8 on the break just goes back on its spot.<br><br><b>Table</b> and <b>Cue</b> buttons change the look on your screen only.',
+    options: [{ key: 'guide', label: 'Aim guide', def: 'long', choices: [['Long', 'long'], ['Short', 'short']] }] },
+  setup, act, bot, botSync: botShot,
+  turn: st => st.done ? [] : [st.turn],
+  view: st => st,
+  ink(st, seat, d) { if (st.done || seat !== st.turn || !d || typeof d !== 'object') return false; d.s = seat; d.a = +d.a || 0; d.p = Math.max(0, Math.min(1, +d.p || 0)); d.c = Array.isArray(d.c) ? [+d.c[0] || 0, +d.c[1] || 0] : null; d.k = Number.isInteger(d.k) ? d.k : null; return true; },
+  render,
+};

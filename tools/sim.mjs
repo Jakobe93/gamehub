@@ -1,7 +1,7 @@
 // Bot-vs-bot run of every game with bots: node tools/sim.mjs [game,game] [runs]
 import { clone } from '../js/engine.js';
 const only = process.argv[2];
-const ids = only ? only.split(',') : ['tictactoe','connect4','checkers','chess','fivedice','farkle','ludo','hearts','spades','euchre','cribbage','liars','durak','landlord','wordsmith','trivia','holdem','drawpoker','blackjack','baccarat','clash','fleet','backgammon','stackup','dominoes','roulette','craps','slots','snakepit','conquest','susstation','mahjong','chinesecheckers','megacheckers','starswarm','airhockey','solitaire','blockfall'];
+const ids = only ? only.split(',') : ['tictactoe','connect4','checkers','chess','fivedice','farkle','ludo','hearts','spades','euchre','cribbage','liars','durak','landlord','wordsmith','trivia','holdem','drawpoker','blackjack','baccarat','clash','fleet','backgammon','stackup','dominoes','roulette','craps','slots','snakepit','conquest','susstation','mahjong','chinesecheckers','megacheckers','starswarm','airhockey','solitaire','blockfall','pool'];
 const runs = +(process.argv[3] || 3);
 { const fs = await import('fs'); const v = JSON.parse(fs.readFileSync(new URL('./version.json', import.meta.url))).version, app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').match(/BUILD = '([^']+)'/)?.[1];
   if (v !== app) { console.log(`VERSION MISMATCH: tools/version.json ${v} vs js/app.js BUILD ${app}`); process.exit(1); } }
@@ -26,7 +26,7 @@ for (const id of ids) {
       if (st.done) break;
       const seats = g.turn(st); if (!seats.length) { console.log(id, 'no seats to act'); break; }
       const s = seats[0];
-      const a = g.bot(clone(st), s);
+      const a = g.botSync ? g.botSync(clone(st), s) : g.bot(clone(st), s); // botSync: games whose bot waits for an animation
       const next = clone(st);
       try { g.act(next, s, a); st = next; } catch (e) { errs++; if (errs < 4) console.log(id, n, 'REJECTED', JSON.stringify(a), e.message); if (errs > 50) break; }
       steps++;
