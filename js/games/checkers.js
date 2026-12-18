@@ -44,7 +44,7 @@ export function legal(st) {
       if (!(st.fly && b[i].k)) break;
     }
   }
-  return caps.length ? caps : moves;
+  return st.force ? (caps.length ? caps : moves) : [...caps, ...moves];   // house rule: jumps can be optional
 }
 function apply(st, m) {
   const pc = st.b[m.from];
@@ -85,10 +85,11 @@ function search(st, depth, me, a, bb) {
 
 export default {
   meta: { id: 'checkers', name: 'Checkers', min: 2, max: 2, blurb: 'Jump, chain, get kinged.',
-    rules: 'Pieces move diagonally forward one square. Jump over an enemy piece to capture it. <b>Captures are mandatory</b> and multi-jumps must be finished. Reach the far row to become a king, which moves both directions. Take every piece or leave your opponent with no moves to win.<br><br><b>Flying kings</b> (option): kings slide any distance and capture from afar, as in international draughts.',
+    rules: 'Pieces move diagonally forward one square. Jump over an enemy piece to capture it, and keep jumping if you can. By default jumping is your choice; set <b>Jumps: Must jump</b> in the lobby for the official rule where any available capture must be taken. Reach the far row to become a king, which moves both directions. Take every piece or leave your opponent with no moves to win.<br><br><b>Flying kings</b> (option): kings slide any distance and capture from afar, as in international draughts.',
     options: [{ key: 'level', label: 'Bot level', def: 'normal', choices: [['Easy', 'easy'], ['Normal', 'normal'], ['Hard', 'hard']] },
+      { key: 'force', label: 'Jumps', def: false, choices: [['Optional', false], ['Must jump', true]] },
       { key: 'fly', label: 'Flying kings', def: false, choices: [['Off', false], ['On', true]] }] },
-  setup(p, o = {}) { return { p, level: o.level || 'normal', fly: !!o.fly, b: fresh(), turn: 0, first: 0, chain: null, quiet: 0, wins: [0, 0], done: null, last: null, log: [] }; },
+  setup(p, o = {}) { return { p, level: o.level || 'normal', fly: !!o.fly, force: !!o.force, b: fresh(), turn: 0, first: 0, chain: null, quiet: 0, wins: [0, 0], done: null, last: null, log: [] }; },
   turn: st => st.done ? humanSeats(st) : [st.turn],
   act(st, seat, a) {
     if (a.type === 'next') { if (!st.done) fail('Game still going'); Object.assign(st, { b: fresh(), first: 1 - st.first, chain: null, quiet: 0, done: null, last: null }); st.turn = st.first; return; }
@@ -118,7 +119,7 @@ export default {
     const sel = ctx.store.sel != null && ms.some(m => m.from === ctx.store.sel) ? ctx.store.sel : (st.chain ?? null);
     const count = o => st.b.filter(x => x?.o === o).length;
     el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${['Red', 'Black'][i]} · ${count(i)} left · ${v} won`));
-    el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw') : mine ? (st.chain != null ? 'Keep jumping!' : ms.some(m => m.cap != null) ? 'You must capture' : 'Your move') : `${st.p[st.turn].name}'s move`));
+    el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw') : mine ? (st.chain != null ? 'Keep jumping!' : st.force && ms.some(m => m.cap != null) ? 'You must capture' : 'Your move') : `${st.p[st.turn].name}'s move`));
     const ids = trackPieces(ctx.store, st.b.map(p => p ? p.o + (p.k ? 'K' : '') : null));
     const g = h('div', { class: 'board8 skin-' + boardSkin() });
     for (let k = 0; k < 64; k++) {
