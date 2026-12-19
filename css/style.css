@@ -1155,4 +1155,4 @@ select.inp { appearance: auto; }
 .pl-pcv, .pl-fcv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .pl-fine { width: 34px; right: 6px; top: 22%; height: 56%; border-radius: 10px; padding: 0; overflow: hidden; background: #0b0f1a; box-shadow: inset 0 0 8px #000; }
 .pl-fine.on { display: block; }
-@media (orientation: portrait) { .pl-power { width: 42px; left: 4px; top: 53%; height: 44%; } .pl-fine { right: 4px; top: 8%; height: 36%; width: 28px; } }
+@media (orientation: portrait) { .pl-power { width: 42px; left: 4px; top: 52%; height: 38%; } .pl-fine { right: 4px; top: 8%; height: 36%; width: 28px; } }
