@@ -232,22 +232,23 @@ const ok = i => i && i.complete && i.naturalWidth > 0;
 const ballDot = n => { const e = h('i', { class: 'pl-b' + (n > 8 ? ' st' : '') }, String(n)); e.style.setProperty('--c', ballColor(n)); return e; };
 // recorded sounds (ElevenLabs): a few takes of each so repeats don't sound the same; sources in tools/art/pool/sfx
 const SOUNDS = ['pool-cue1', 'pool-cue2', 'pool-break', 'pool-hit1', 'pool-hit2', 'pool-hit3', 'pool-hit4', 'pool-rail1', 'pool-rail2', 'pool-rail3', 'pool-pot1', 'pool-pot2', 'pool-roll'];
+const MIX = 0.5; // overall level of pool's sounds (Jakobe, 2026-12-18: they sounded good but too heavy)
 const pick = (base, n) => `${base}${1 + Math.floor(Math.random() * n)}`;
 const vary = () => 0.94 + Math.random() * 0.12;
 function strikeSound(pw) {
-  if (!playSound(pick('pool-cue', 2), { vol: 0.25 + 0.75 * pw, rate: vary() })) sfx('tock', 3 + pw * 3);
+  if (!playSound(pick('pool-cue', 2), { vol: (0.25 + 0.75 * pw) * MIX, rate: vary() })) sfx('tock', 3 + pw * 3);
 }
 function eventSound(e, A) {
   const brkWindow = A.brk && e[1] < 1.2;
-  if (e[0] === 'hit' && A.brk && !A.brkPlayed) { A.brkPlayed = true; if (playSound('pool-break', { vol: 0.95 })) return; } // the cue ball reaches the rack
+  if (e[0] === 'hit' && A.brk && !A.brkPlayed) { A.brkPlayed = true; if (playSound('pool-break', { vol: 0.95 * MIX })) return; } // the cue ball reaches the rack
   if (e[0] === 'hit') {
     const v = e[4]; if (v < 2 || (brkWindow && v < 260)) return; // the break recording already has the scatter in it
-    if (!playSound(pick('pool-hit', 4), { vol: Math.min(1, Math.pow(v / 220, 0.7)) * 0.9, rate: vary() })) sfx('clack', Math.min(5, 1 + v / 50));
+    if (!playSound(pick('pool-hit', 4), { vol: Math.min(1, Math.pow(v / 220, 0.7)) * 0.9 * MIX, rate: vary() })) sfx('clack', Math.min(5, 1 + v / 50));
   } else if (e[0] === 'rail') {
     const v = e[3]; if (v < 8) return;
-    if (!playSound(pick('pool-rail', 3), { vol: Math.min(1, Math.pow(v / 250, 0.7)) * 0.8, rate: vary() })) sfx('tock', Math.min(4, v / 60));
+    if (!playSound(pick('pool-rail', 3), { vol: Math.min(1, Math.pow(v / 250, 0.7)) * 0.8 * MIX, rate: vary() })) sfx('tock', Math.min(4, v / 60));
   } else if (e[0] === 'pot') {
-    if (!playSound(pick('pool-pot', 2), { vol: 0.85, rate: vary() })) sfx('pop');
+    if (!playSound(pick('pool-pot', 2), { vol: 0.85 * MIX, rate: vary() })) sfx('pop');
   }
 }
 const AIM_PER_PX = 0.0032, FINE_PER_PX = 0.00035; // radians of turn per pixel dragged: on the table, and on the FINE strip
@@ -519,7 +520,7 @@ function frame(V) {
         let sp = 0; const a = fr[fi], b = fr[fi - 1], m = new Map(b.map(([i, x, y]) => [i, [x, y]]));
         for (const [i, x, y] of a) { const p = m.get(i); if (p) sp += Math.hypot(x - p[0], y - p[1]) * 60; }
         if (!A.roll) A.roll = loopSound('pool-roll');
-        if (A.roll) A.roll.set(Math.min(0.45, sp / 900), 0.8 + Math.min(0.45, sp / 1400));
+        if (A.roll) A.roll.set(Math.min(0.45, sp / 900) * MIX * 0.8, 0.8 + Math.min(0.45, sp / 1400));
       }
       if (fi >= fr.length - 1) { if (A.roll) A.roll.stop(); V.anim = null; const c = st.balls[0] || defaultPlace(st); V.aim = V.oppAim = nearestAim(st, c); if (st.inHand) V.place = defaultPlace(st); }
       else { balls = Array(16).fill(null); for (const [i, x, y] of fr[fi]) balls[i] = [x, y]; }
