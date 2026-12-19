@@ -1150,3 +1150,9 @@ select.inp { appearance: auto; }
 .pl-power.locked { opacity: .35; }
 .pl-pct { position: absolute; left: 56px; top: 12%; padding: 2px 8px; border-radius: 6px; background: #000c; color: #fde047; font: 700 15px Rajdhani; display: none; z-index: 2; pointer-events: none; } .pl-pct.on { display: block; }
 @media (orientation: portrait) { .pl-pct { left: 44px; top: 56%; } }
+/* pool: Miniclip-style cue slot and fine-aim roller */
+.pl-power { width: 50px; left: 6px; top: 10%; height: 80%; border-radius: 12px; background: linear-gradient(90deg, #05070ccc, #1e293bcc 50%, #05070ccc); border: 1px solid #ffffff2e; box-shadow: inset 0 0 12px #000c; }
+.pl-pcv, .pl-fcv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pl-fine { width: 34px; right: 6px; top: 22%; height: 56%; border-radius: 10px; padding: 0; overflow: hidden; background: #0b0f1a; box-shadow: inset 0 0 8px #000; }
+.pl-fine.on { display: block; }
+@media (orientation: portrait) { .pl-power { width: 42px; left: 4px; top: 53%; height: 44%; } .pl-fine { right: 4px; top: 8%; height: 36%; width: 28px; } }

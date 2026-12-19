@@ -60,6 +60,10 @@ python3 -m http.server 8000
 ```
 then open http://localhost:8000. (Opening index.html directly from disk won't work: browsers block ES modules on file://.)
 
+## Planned
+
+After the 50th game: a launcher-style hub, real accounts with chips that carry over, unlockable cosmetics, and Windows and Android installs. See [docs/AFTER-50.md](docs/AFTER-50.md).
+
 ## Files
 
 - `js/engine.js`: game session, bots, turn handling

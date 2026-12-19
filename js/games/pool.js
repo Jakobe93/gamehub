@@ -241,9 +241,11 @@ function makeView(ctx) {
   V.hud = h('div', { class: 'pl-hud' });
   V.stage = h('div', { class: 'pl-stage' });
   V.cv = h('canvas', { class: 'pl-cv' });
-  V.powerBar = h('div', { class: 'pl-power' }, h('div', { class: 'pl-pfill' }), h('div', { class: 'pl-ptick' }), h('div', { class: 'pl-plab' }, 'POWER'));
-  V.pct = h('div', { class: 'pl-pct' });
-  V.fine = h('div', { class: 'pl-fine' }, h('span', null, '▲'), h('span', null, 'FINE AIM'), h('span', null, '▼'));
+  V.pcv = h('canvas', { class: 'pl-pcv' });
+  V.powerBar = h('div', { class: 'pl-power' }, V.pcv);
+  V.fcv = h('canvas', { class: 'pl-fcv' });
+  V.fine = h('div', { class: 'pl-fine' }, V.fcv);
+  V.fineRoll = 0;
   V.spinBtn = h('button', { class: 'pl-spinbtn', title: 'Spin' }, h('i'));
   V.banner = h('div', { class: 'pl-banner' });
   V.picker = h('div', { class: 'pl-picker' });
@@ -252,11 +254,11 @@ function makeView(ctx) {
     h('button', { onclick: () => { V.cue = CUES[(CUES.indexOf(V.cue) + 1) % CUES.length]; setPref('gn.poolCue', V.cue[1]); V.optsLabel(); } }, ''));
   V.optsLabel = () => { V.opts.children[0].textContent = 'Table: ' + V.table.name; V.opts.children[1].textContent = 'Cue: ' + V.cue[0]; };
   V.optsLabel();
-  V.stage.append(V.cv, V.powerBar, V.pct, V.fine, V.spinBtn, V.opts, V.banner, V.picker);
+  V.stage.append(V.cv, V.powerBar, V.fine, V.spinBtn, V.opts, V.banner, V.picker);
   V.wrap.append(V.hud, V.stage);
   V.g = V.cv.getContext('2d');
-  const resize = fitCanvas(V.cv, V.stage, V.g, 2.6e6);
-  V.ro = new ResizeObserver(() => { resize(); V.layer = null; }); V.ro.observe(V.stage); resize();
+  const resize = fitCanvas(V.cv, V.stage, V.g, 1.5e6); // at most about 2x on phones: sharp, and far less to paint
+  V.ro = new ResizeObserver(() => { resize(); V.layer = null; V.frameSig = null; V.barSig = null; }); V.ro.observe(V.stage); resize();
   for (const t of TABLES) img(t.img); for (const c of CUES) img(`assets/pool/${c[1]}.png`);
   bindInput(V);
   const loop = () => {
@@ -383,12 +385,73 @@ function trace(balls, c, ux, uy) {
   }
   return best;
 }
+// the cue and its soft shadow, drawn once per cue and size, then only moved and turned each frame
+const CUE_LEN = 62, CUE_PAD = 2.2;
+function cueSprite(V, px) {
+  const cim = img(`assets/pool/${V.cue[1]}.png`); if (!ok(cim)) return null;
+  const key = V.cue[1] + '|' + px.toFixed(2);
+  if (V.cueSpr && V.cueSpr.key === key) return V.cueSpr;
+  const ht = cim.naturalHeight * CUE_LEN / cim.naturalWidth, w = CUE_LEN + CUE_PAD * 2, hh = ht + CUE_PAD * 2;
+  const cv = document.createElement('canvas'); cv.width = Math.ceil(w * px); cv.height = Math.ceil(hh * px);
+  const g = cv.getContext('2d'); g.scale(px, px);
+  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 1.2 * px; g.shadowOffsetY = 0.8 * px;
+  g.drawImage(cim, CUE_PAD, CUE_PAD, CUE_LEN, ht);
+  return V.cueSpr = { key, cv, w, hh };
+}
 function drawCue(V, g, c, a, back, px) {
-  const cim = img(`assets/pool/${V.cue[1]}.png`), len = 62, ht = ok(cim) ? cim.naturalHeight * len / cim.naturalWidth : 1.6;
+  const s = cueSprite(V, px);
   g.save(); g.translate(c[0], c[1]); g.rotate(a);
-  g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 1.4 * px; g.shadowOffsetX = 0.6 * px; g.shadowOffsetY = 0.9 * px;
-  if (ok(cim)) g.drawImage(cim, -back - len, -ht / 2, len, ht); else { g.fillStyle = '#d6b37a'; g.fillRect(-back - len, -0.6, len, 1.2); }
+  if (s) g.drawImage(s.cv, -back - CUE_LEN - CUE_PAD, -s.hh / 2, s.w, s.hh); else { g.fillStyle = '#d6b37a'; g.fillRect(-back - CUE_LEN, -0.6, CUE_LEN, 1.2); }
   g.restore();
+}
+function shadowSprite(V, px) {
+  const key = px.toFixed(2); if (V.shSpr && V.shSpr.key === key) return V.shSpr.cv;
+  const r = R * 1.25, n = Math.ceil(r * 2 * px), cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const g = cv.getContext('2d'), gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.7, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, n, n);
+  V.shSpr = { key, cv }; return cv;
+}
+// the power bar: your cue sits in a slot; drag it down to pull back, and the gauge fills behind it
+function drawPowerBar(V) {
+  const cv = V.pcv, w = V.powerBar.clientWidth, hh = V.powerBar.clientHeight; if (!w || !hh) return;
+  const d = Math.min(2, devicePixelRatio || 1), sig = [w, hh, d, V.power.toFixed(3), V.cue[1], V.powerBar.classList.contains('locked')].join();
+  if (sig === V.barSig) return; V.barSig = sig;
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(hh * d)) { cv.width = Math.round(w * d); cv.height = Math.round(hh * d); }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, hh);
+  const top = 10, bot = hh - 10, travel = (bot - top) * 0.72, p = V.power;
+  // gauge: ticks, and the colour that fills as you pull
+  const fillH = p * travel;
+  const gr = g.createLinearGradient(0, top, 0, top + travel); gr.addColorStop(0, '#22c55e'); gr.addColorStop(0.55, '#facc15'); gr.addColorStop(1, '#ef4444');
+  g.fillStyle = gr; g.globalAlpha = 0.85; g.fillRect(6, top, w - 12, fillH); g.globalAlpha = 1;
+  g.fillStyle = 'rgba(255,255,255,.22)'; for (let i = 0; i <= 10; i++) { const y = top + travel * i / 10; g.fillRect(i % 5 ? w * 0.36 : 6, y, i % 5 ? w * 0.28 : w - 12, 1); }
+  // the cue, tip up, pulled down by the power
+  const cim = img(`assets/pool/${V.cue[1]}.png`);
+  if (ok(cim)) {
+    const len = bot - top + 40, th = Math.max(8, Math.min(14, w * 0.3));
+    g.save(); g.translate(w / 2, top + 6 + fillH); g.rotate(-Math.PI / 2);
+    g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 4; g.shadowOffsetX = -2;
+    g.drawImage(cim, -len, -th / 2, len, th); g.restore();
+  }
+}
+// the fine-aim roller: ridges that turn as you drag it
+function drawFine(V) {
+  const cv = V.fcv, w = V.fine.clientWidth, hh = V.fine.clientHeight; if (!w || !hh) return;
+  const d = Math.min(2, devicePixelRatio || 1), sig = [w, hh, d, V.fineRoll.toFixed(1)].join();
+  if (sig === V.fineSig) return; V.fineSig = sig;
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(hh * d)) { cv.width = Math.round(w * d); cv.height = Math.round(hh * d); }
+  const g = cv.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, hh);
+  const body = g.createLinearGradient(0, 0, w, 0); body.addColorStop(0, '#0b0f1a'); body.addColorStop(0.5, '#334155'); body.addColorStop(1, '#0b0f1a');
+  g.fillStyle = body; g.fillRect(0, 0, w, hh);
+  // ridges on a drum: spaced by the cosine so they bunch up towards the top and bottom edges
+  const n = 26, phase = (V.fineRoll / 14) % (Math.PI * 2 / n);
+  for (let i = 0; i < n; i++) {
+    const a = i * Math.PI * 2 / n + phase; if (Math.cos(a) <= 0.02) continue;
+    const y = hh / 2 + Math.sin(a) * hh * 0.48, k = Math.cos(a);
+    g.fillStyle = `rgba(203,213,225,${0.15 + 0.55 * k})`; g.fillRect(3, y - 1, w - 6, Math.max(1, 2.2 * k));
+  }
+  const shade = g.createLinearGradient(0, 0, 0, hh); shade.addColorStop(0, 'rgba(0,0,0,.75)'); shade.addColorStop(0.25, 'rgba(0,0,0,0)'); shade.addColorStop(0.75, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,.75)');
+  g.fillStyle = shade; g.fillRect(0, 0, w, hh);
 }
 function drawGuide(V, g, st, c, a) {
   const ux = Math.cos(a), uy = Math.sin(a), bl = st.balls.map((b, i) => i === 0 ? null : b), hit = trace(bl, c, ux, uy);
@@ -435,8 +498,16 @@ function frame(V) {
       if (V.anim && fi < 8) cueShow = { c: A.cue, a: A.to, back: R + 0.2 + fi * 0.5 };
     }
   }
-  for (let i = 0; i < 16; i++) { const b = balls[i], p = V.pos[i]; if (b && p) { const dx = b[0] - p[0], dy = b[1] - p[1], q = dx * dx + dy * dy; if (q > 1e-6 && q < 25) V.rot[i] = roll(V.rot[i], dx, dy, R); } V.pos[i] = b ? [b[0], b[1]] : null; }
+  const moving = [];
+  for (let i = 0; i < 16; i++) { const b = balls[i], p = V.pos[i]; if (b && p) { const dx = b[0] - p[0], dy = b[1] - p[1], q = dx * dx + dy * dy; if (q > 1e-6 && q < 25) { V.rot[i] = roll(V.rot[i], dx, dy, R); moving[i] = true; } } V.pos[i] = b ? [b[0], b[1]] : null; }
   hud(V);
+  const mine0 = myTurn(V);
+  drawPowerBar(V); drawFine(V);
+  // nothing moved and nothing changed: keep last frame (most of the time you are just looking at the table)
+  const live = V.anim || [...V.sunk.values()].some(k => now - k.t < 300) || (!st.done && !mine0 && st.p[st.turn].bot) || (mine0 && onEight(st, st.turn) && V.call === null);
+  const fsig = live ? null : [cv.width, cv.height, Ly.w, Ly.hh, V.table.id, V.cue[1], V.aim.toFixed(5), V.power.toFixed(4), V.place && V.place.join(), V.call, V.remote && V.remote.at, st.shotN, st.turn, V.sent, !!st.done, V.layer && V.layer.key, V.cueSpr && V.cueSpr.key].join('|');
+  if (fsig && fsig === V.frameSig) return;
+  V.frameSig = fsig;
   g.setTransform(d, 0, 0, d, 0, 0);
   g.fillStyle = '#07090f'; g.fillRect(0, 0, Ly.w, Ly.hh);
   const layer = tableLayer(V, Ly, d);
@@ -471,16 +542,13 @@ function frame(V) {
     if (!b && V.sunk.has(i)) { const k = V.sunk.get(i), f = (now - k.t) / 240; if (f < 1) { const p = POCKETS[k.k]; b = [p.x, p.y]; s = 1 - f * 0.55; } }
     if (b) list.push([i, b, s]);
   }
-  for (const [, b, s] of list) {
-    const gr = g.createRadialGradient(b[0] + 0.45, b[1] + 0.6, 0, b[0] + 0.45, b[1] + 0.6, R * 1.25 * s);
-    gr.addColorStop(0, 'rgba(0,0,0,.55)'); gr.addColorStop(0.7, 'rgba(0,0,0,.25)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(b[0] + 0.45, b[1] + 0.6, R * 1.25 * s, 0, 7); g.fill();
-  }
+  const shSpr = shadowSprite(V, px);
+  for (const [, b, s] of list) { const r = R * 1.25 * s; g.drawImage(shSpr, b[0] + 0.45 - r, b[1] + 0.6 - r, r * 2, r * 2); }
   for (const [i, b, s] of list) {
     if (i === 0 && ((mine && st.inHand) || placingRemote)) {
       g.globalAlpha = 0.9; drawBall(g, b[0], b[1], R, 0, V.rot[0], px, V.cache[0]); g.globalAlpha = 1;
       if (mine) { const okp = canPlace(st.balls, b[0], b[1], st.inHand === 'kitchen'); g.strokeStyle = okp ? 'rgba(255,255,255,.7)' : '#ef4444'; g.lineWidth = 0.25; g.setLineDash([0.8, 0.6]); g.beginPath(); g.arc(b[0], b[1], R + 0.9, 0, 7); g.stroke(); g.setLineDash([]); }
-    } else drawBall(g, b[0], b[1], R * s, i, V.rot[i], px, V.cache[i]);
+    } else drawBall(g, b[0], b[1], R * s, i, V.rot[i], px, V.cache[i], moving[i] || s < 1 ? 1 : 2);
   }
   // cue and guide: mine while I aim; the other player's (or the bot's) while they line up; the stroke itself in playback
   if (cueShow) drawCue(V, g, cueShow.c, cueShow.a, cueShow.back, px);
@@ -490,8 +558,6 @@ function frame(V) {
   const need8 = mine && onEight(st, st.turn) && V.call === null;
   V.powerBar.classList.toggle('on', mine); V.powerBar.classList.toggle('locked', need8);
   V.fine.classList.toggle('on', mine); V.spinBtn.classList.toggle('on', mine);
-  V.powerBar.firstChild.style.height = `${(V.power * 100).toFixed(1)}%`;
-  V.pct.classList.toggle('on', mine && V.power > 0); V.pct.textContent = `${Math.round(V.power * 100)}%`;
   V.spinBtn.firstChild.style.transform = `translate(${V.spin[0] * 9}px, ${-V.spin[1] * 9}px)`;
   // stream my aim to the others
   if (mine && V.ctx.mode !== 'local' && now - V.lastInk > 70) {
@@ -548,14 +614,14 @@ function bindInput(V) {
   cv.addEventListener('wheel', e => { if (!myTurn(V)) return; e.preventDefault(); V.aim += Math.sign(e.deltaY) * (e.shiftKey ? 0.6 : 0.08) * Math.PI / 180; }, { passive: false });
   // the power bar: drag down for more, up for less, as long as you like; let go to shoot (at the very top it cancels)
   let pb = null;
-  V.powerBar.addEventListener('pointerdown', e => { if (!myTurn(V) || V.powerBar.classList.contains('locked')) return; e.preventDefault(); V.powerBar.setPointerCapture(e.pointerId); pb = { id: e.pointerId, top: V.powerBar.getBoundingClientRect().top, h: V.powerBar.clientHeight }; });
-  V.powerBar.addEventListener('pointermove', e => { if (!pb || e.pointerId !== pb.id) return; V.power = Math.max(0, Math.min(1, (e.clientY - pb.top - 6) / (pb.h - 12))); });
+  V.powerBar.addEventListener('pointerdown', e => { if (!myTurn(V) || V.powerBar.classList.contains('locked')) return; e.preventDefault(); V.powerBar.setPointerCapture(e.pointerId); pb = { id: e.pointerId, y: e.clientY, p0: V.power, travel: (V.powerBar.clientHeight - 20) * 0.72 }; });
+  V.powerBar.addEventListener('pointermove', e => { if (!pb || e.pointerId !== pb.id) return; V.power = Math.max(0, Math.min(1, pb.p0 + (e.clientY - pb.y) / pb.travel)); });
   V.powerBar.addEventListener('pointerup', e => { if (!pb || e.pointerId !== pb.id) return; pb = null; fire(V); });
   V.powerBar.addEventListener('pointercancel', () => { pb = null; V.power = 0; });
   // fine aim strip: a slow, precise turn
   let fn = null;
   V.fine.addEventListener('pointerdown', e => { if (!myTurn(V)) return; e.preventDefault(); V.fine.setPointerCapture(e.pointerId); fn = { id: e.pointerId, y: e.clientY }; });
-  V.fine.addEventListener('pointermove', e => { if (!fn || e.pointerId !== fn.id) return; V.aim += (e.clientY - fn.y) * FINE_PER_PX; fn.y = e.clientY; });
+  V.fine.addEventListener('pointermove', e => { if (!fn || e.pointerId !== fn.id) return; V.aim += (e.clientY - fn.y) * FINE_PER_PX; V.fineRoll += e.clientY - fn.y; fn.y = e.clientY; });
   V.fine.addEventListener('pointerup', () => { fn = null; }); V.fine.addEventListener('pointercancel', () => { fn = null; });
   V.spinBtn.addEventListener('click', () => { if (myTurn(V)) openSpin(V); });
   // keys: ← → turn the cue (Shift for bigger steps), ↑ ↓ set power, Space shoots
@@ -595,7 +661,7 @@ function render(el, st, ctx) {
 export default {
   meta: { id: 'pool', name: '8-Ball Pool', min: 2, max: 2, levels: true, wide: true, botDelay: 400,
     blurb: 'Solids or stripes, then call the 8. Pull the cue back to shoot.',
-    rules: 'Break, then claim a group: the first ball you sink after the break makes you <b>solids</b> (1–7) or <b>stripes</b> (9–15). Sink your own balls to keep shooting. Clear them all, then sink the <b>8</b> in the pocket you call to win.<br><br><b>Aim:</b> drag anywhere on the table to turn the cue (it only moves while you drag), or tap where you want it to point. The <b>FINE AIM</b> strip on the right turns it slowly for exact shots; on a computer the mouse wheel and ← → do the same.<br><b>Power:</b> pull the <b>POWER</b> bar down; slide it up and down until it feels right, then let go to shoot (let go at the very top to cancel). You can also grab the cue itself and pull it back, or use ↓ ↑ and Space on a keyboard.<br><b>Spin:</b> the small white ball sets where the cue strikes: top to follow through, bottom to screw back, sides to change the angle off the cushion.<br><br><b>Fouls</b> give the other player ball in hand (they can put the cue ball anywhere): sinking the cue ball, hitting nothing, hitting the other group (or the 8) first, or no ball touching a cushion after contact. Sinking the 8 early, in the wrong pocket, or with a foul loses the game. The 8 on the break just goes back on its spot.<br><br><b>Table</b> and <b>Cue</b> buttons change the look on your screen only.',
+    rules: 'Break, then claim a group: the first ball you sink after the break makes you <b>solids</b> (1–7) or <b>stripes</b> (9–15). Sink your own balls to keep shooting. Clear them all, then sink the <b>8</b> in the pocket you call to win.<br><br><b>Aim:</b> drag anywhere on the table to turn the cue (it only moves while you drag), or tap where you want it to point. The roller on the right turns it slowly for exact shots; on a computer the mouse wheel and ← → do the same.<br><b>Power:</b> your cue sits in the slot on the left: drag it down to pull back, up and down as much as you like, then let go to shoot (let go with it all the way up to cancel). You can also grab the cue itself and pull it back, or use ↓ ↑ and Space on a keyboard.<br><b>Spin:</b> the small white ball sets where the cue strikes: top to follow through, bottom to screw back, sides to change the angle off the cushion.<br><br><b>Fouls</b> give the other player ball in hand (they can put the cue ball anywhere): sinking the cue ball, hitting nothing, hitting the other group (or the 8) first, or no ball touching a cushion after contact. Sinking the 8 early, in the wrong pocket, or with a foul loses the game. The 8 on the break just goes back on its spot.<br><br><b>Table</b> and <b>Cue</b> buttons change the look on your screen only.',
     options: [{ key: 'guide', label: 'Aim guide', def: 'long', choices: [['Long', 'long'], ['Short', 'short']] }] },
   setup, act, bot, botSync: botShot,
   turn: st => st.done ? [] : [st.turn],

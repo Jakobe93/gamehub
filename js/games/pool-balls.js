@@ -72,8 +72,9 @@ function paint(cache, n, R, size) {
 
 // draw ball n (0 = cue ball) centred at (x, y), radius r in the canvas's current units, rotation R.
 // px: real pixels per unit. cache: an object kept per ball, so a ball that hasn't turned is not redrawn.
-export function drawBall(g, x, y, r, n, R, px = 1, cache = {}) {
-  const size = Math.max(12, Math.min(160, Math.ceil(r * 2 * px * 2)));
+// ss: supersampling, 2 for a still ball (sharp), 1 while it rolls (it is redrawn every frame then, and motion hides it)
+export function drawBall(g, x, y, r, n, R, px = 1, cache = {}, ss = 2) {
+  const size = Math.max(12, Math.min(160, Math.ceil(r * 2 * px * ss)));
   if (cache.R !== R || cache.n !== n || !cache.cv || cache.cv.width !== size) paint(cache, n, R, size);
   g.drawImage(cache.cv, x - r, y - r, r * 2, r * 2);
 }
