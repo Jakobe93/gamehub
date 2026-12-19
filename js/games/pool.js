@@ -3,7 +3,7 @@
 // their cue is streamed to the others through the room's live channel, so you can watch them line it up.
 import { h, btn, COLORS } from '../ui.js';
 import { fail, say } from '../engine.js';
-import { sfx, buzz } from '../sfx.js';
+import { sfx, buzz, preloadSounds, playSound, loopSound } from '../sfx.js';
 import { asset } from '../assets.js';
 import { fitCanvas } from '../rt.js';
 import { simulate, rack, canPlace, spot, TW, TH, R, POCKETS, KITCHEN } from './pool-sim.js';
@@ -230,6 +230,26 @@ const IMG = {};
 const img = p => { if (!IMG[p]) { const i = new Image(); i.src = asset(p); IMG[p] = i; } return IMG[p]; };
 const ok = i => i && i.complete && i.naturalWidth > 0;
 const ballDot = n => { const e = h('i', { class: 'pl-b' + (n > 8 ? ' st' : '') }, String(n)); e.style.setProperty('--c', ballColor(n)); return e; };
+// recorded sounds (ElevenLabs): a few takes of each so repeats don't sound the same; sources in tools/art/pool/sfx
+const SOUNDS = ['pool-cue1', 'pool-cue2', 'pool-break', 'pool-hit1', 'pool-hit2', 'pool-hit3', 'pool-hit4', 'pool-rail1', 'pool-rail2', 'pool-rail3', 'pool-pot1', 'pool-pot2', 'pool-roll'];
+const pick = (base, n) => `${base}${1 + Math.floor(Math.random() * n)}`;
+const vary = () => 0.94 + Math.random() * 0.12;
+function strikeSound(pw) {
+  if (!playSound(pick('pool-cue', 2), { vol: 0.25 + 0.75 * pw, rate: vary() })) sfx('tock', 3 + pw * 3);
+}
+function eventSound(e, A) {
+  const brkWindow = A.brk && e[1] < 1.2;
+  if (e[0] === 'hit' && A.brk && !A.brkPlayed) { A.brkPlayed = true; if (playSound('pool-break', { vol: 0.95 })) return; } // the cue ball reaches the rack
+  if (e[0] === 'hit') {
+    const v = e[4]; if (v < 2 || (brkWindow && v < 260)) return; // the break recording already has the scatter in it
+    if (!playSound(pick('pool-hit', 4), { vol: Math.min(1, Math.pow(v / 220, 0.7)) * 0.9, rate: vary() })) sfx('clack', Math.min(5, 1 + v / 50));
+  } else if (e[0] === 'rail') {
+    const v = e[3]; if (v < 8) return;
+    if (!playSound(pick('pool-rail', 3), { vol: Math.min(1, Math.pow(v / 250, 0.7)) * 0.8, rate: vary() })) sfx('tock', Math.min(4, v / 60));
+  } else if (e[0] === 'pot') {
+    if (!playSound(pick('pool-pot', 2), { vol: 0.85, rate: vary() })) sfx('pop');
+  }
+}
 const AIM_PER_PX = 0.0032, FINE_PER_PX = 0.00035; // radians of turn per pixel dragged: on the table, and on the FINE strip
 
 function makeView(ctx) {
@@ -260,9 +280,10 @@ function makeView(ctx) {
   const resize = fitCanvas(V.cv, V.stage, V.g, 1.5e6); // at most about 2x on phones: sharp, and far less to paint
   V.ro = new ResizeObserver(() => { resize(); V.layer = null; V.frameSig = null; V.barSig = null; }); V.ro.observe(V.stage); resize();
   for (const t of TABLES) img(t.img); for (const c of CUES) img(`assets/pool/${c[1]}.png`);
+  preloadSounds(SOUNDS);
   bindInput(V);
   const loop = () => {
-    if (!V.cv.isConnected) { if (++V.gone > 120) { V.ro.disconnect(); window.removeEventListener('keydown', V.kd); return; } } else V.gone = 0;
+    if (!V.cv.isConnected) { if (V.anim && V.anim.roll) { V.anim.roll.stop(); V.anim.roll = null; } if (++V.gone > 120) { V.ro.disconnect(); window.removeEventListener('keydown', V.kd); return; } } else V.gone = 0;
     V.raf = requestAnimationFrame(loop);
     if (V.st && V.cv.isConnected && V.cv.width > 2 && V.stage.clientWidth > 2) frame(V);
   };
@@ -305,7 +326,8 @@ function update(V, st) {
     V.shotSeen = st.shot.id;
     const res = simulate(st.shot.pre, st.shot, true), pre = preRoll(st, V.ctx.seat, V.ctx.mode === 'local'), now = performance.now();
     const from = st.shot.by === V.ctx.seat || V.ctx.mode === 'local' ? V.aim : V.remote?.a ?? V.oppAim;
-    V.anim = { res, start: now, t0: now + pre * 1000, pre, ev: 0, by: st.shot.by, from, to: Math.atan2(st.shot.d[1], st.shot.d[0]), pw: st.shot.pw, struck: false, cue: st.shot.pre[0], cueFrom: V.pos[0] || st.shot.pre[0] };
+    V.anim = { res, start: now, t0: now + pre * 1000, pre, ev: 0, by: st.shot.by, from, to: Math.atan2(st.shot.d[1], st.shot.d[0]), pw: st.shot.pw, struck: false, cue: st.shot.pre[0], cueFrom: V.pos[0] || st.shot.pre[0],
+      brk: res.events.filter(e => e[0] === 'hit' && e[1] < 0.3).length >= 6 };
     V.sunk = new Map(); V.sent = false; V.remote = null;
   }
   const turnChanged = !prev || prev.turn !== st.turn || prev.shotN !== st.shotN || prev.done !== st.done;
@@ -484,16 +506,22 @@ function frame(V) {
       balls[0] = cpos;
       cueShow = { c: cpos, a: A.from + da * ease, back: R + 0.4 + Math.max(0, pull) * (2 + A.pw * 14) };
     } else {
-      if (!A.struck) { A.struck = true; sfx('tock', 3 + A.pw * 3); }
+      if (!A.struck) { A.struck = true; strikeSound(A.pw); }
       const fi = Math.floor((now - A.t0) / 1000 * 60), fr = A.res.frames, tNow = fi / 60;
       let n = 0;
       while (A.ev < A.res.events.length && A.res.events[A.ev][1] <= tNow) {
         const e = A.res.events[A.ev++];
         if (n++ > 4) continue;
-        if (e[0] === 'hit') sfx('clack', Math.min(5, 1 + e[4] / 50)); else if (e[0] === 'rail' && e[3] > 15) sfx('tock', Math.min(4, e[3] / 60));
-        else if (e[0] === 'pot') { sfx('pop'); V.sunk.set(e[2], { k: e[3], t: now }); if (e[2] && st.groups[A.by] && groupOf(e[2]) === st.groups[A.by]) buzz(20); }
+        eventSound(e, A);
+        if (e[0] === 'pot') { V.sunk.set(e[2], { k: e[3], t: now }); if (e[2] && st.groups[A.by] && groupOf(e[2]) === st.groups[A.by]) buzz(20); }
       }
-      if (fi >= fr.length - 1) { V.anim = null; const c = st.balls[0] || defaultPlace(st); V.aim = V.oppAim = nearestAim(st, c); if (st.inHand) V.place = defaultPlace(st); }
+      if (fi > 0 && fi < fr.length) {
+        let sp = 0; const a = fr[fi], b = fr[fi - 1], m = new Map(b.map(([i, x, y]) => [i, [x, y]]));
+        for (const [i, x, y] of a) { const p = m.get(i); if (p) sp += Math.hypot(x - p[0], y - p[1]) * 60; }
+        if (!A.roll) A.roll = loopSound('pool-roll');
+        if (A.roll) A.roll.set(Math.min(0.45, sp / 900), 0.8 + Math.min(0.45, sp / 1400));
+      }
+      if (fi >= fr.length - 1) { if (A.roll) A.roll.stop(); V.anim = null; const c = st.balls[0] || defaultPlace(st); V.aim = V.oppAim = nearestAim(st, c); if (st.inHand) V.place = defaultPlace(st); }
       else { balls = Array(16).fill(null); for (const [i, x, y] of fr[fi]) balls[i] = [x, y]; }
       if (V.anim && fi < 8) cueShow = { c: A.cue, a: A.to, back: R + 0.2 + fi * 0.5 };
     }

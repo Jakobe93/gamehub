@@ -102,3 +102,30 @@ export function sfx(name, arg) {
 export function buzz(pattern = 40) { if (!muted && navigator.vibrate) try { navigator.vibrate(pattern); } catch { } }
 // warm up audio on the first tap so the recorded sounds are ready when play starts
 if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => { const c = ac(); if (c) loadSamples(c); }, { once: true });
+
+// A game's own recorded sounds (pool's, for now), loaded on first use. playSound returns false until the file has
+// loaded, so the caller can play a made-up stand-in for that first moment; muted counts as played.
+const named = {};
+function loadNamed(c, n) {
+  if (named[n]) return; named[n] = 'loading';
+  fetch(asset(`assets/sfx/${n}.mp3`)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(buf => { named[n] = buf; }).catch(() => { named[n] = 'failed'; });
+}
+export function preloadSounds(names) { const c = ac(); if (c) names.forEach(n => loadNamed(c, n)); }
+export function playSound(name, { vol = 1, rate = 1 } = {}) {
+  const c = ac(); if (!c) return true;
+  const b = named[name]; if (!(b instanceof AudioBuffer)) { loadNamed(c, name); return false; }
+  try { const src = c.createBufferSource(), g = c.createGain(); src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol; src.connect(g); g.connect(c.destination); src.start(); } catch { }
+  return true;
+}
+// a looping sound whose volume and pitch follow the game (pool's rolling balls); null until loaded or while muted
+export function loopSound(name) {
+  const c = ac(); if (!c) return null;
+  const b = named[name]; if (!(b instanceof AudioBuffer)) { loadNamed(c, name); return null; }
+  const src = c.createBufferSource(), g = c.createGain(), edge = Math.min(0.06, b.duration / 4);
+  src.buffer = b; src.loop = true; src.loopStart = edge; src.loopEnd = b.duration - edge; g.gain.value = 0;
+  src.connect(g); g.connect(c.destination); src.start(0, edge);
+  return {
+    set(vol, rate) { g.gain.setTargetAtTime(vol, c.currentTime, 0.06); src.playbackRate.setTargetAtTime(rate, c.currentTime, 0.06); },
+    stop() { g.gain.setTargetAtTime(0, c.currentTime, 0.08); setTimeout(() => { try { src.stop(); } catch { } }, 500); },
+  };
+}
