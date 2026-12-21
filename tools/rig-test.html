@@ -1,0 +1,19 @@
+<!doctype html><html><body style="margin:0;background:#1e2433"><canvas id=c></canvas>
+<script type="module">
+import * as THREE from '/vendor/three.min.js';
+import { makeRig, poseRunner, tiltOf } from '/js/games/dashrun-rig.js';
+const poses = [['run', 0], ['run', Math.PI / 2], ['run', Math.PI], ['run', 3 * Math.PI / 2], ['jump', 0], ['slide', 0], ['fall', 0]];
+const S = 300, views = 2, r = new THREE.WebGLRenderer({ canvas: c, antialias: true }); r.setSize(poses.length * S, views * S); r.setScissorTest(true);
+const g = await new THREE.GLTFLoader().loadAsync('/tools/art/3d/mm-Adventurer.glb');
+const base = g.scene;
+for (let i = 0; i < poses.length; i++) for (let v = 0; v < views; v++) {
+  const m = THREE.SkeletonUtils.clone(base), sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.8)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 5, 4); sc.add(d); sc.add(m);
+  const rig = makeRig(THREE, m); poseRunner(rig, poses[i][1], poses[i][0]); m.rotation.x = tiltOf(poses[i][0]); m.updateMatrixWorld(true);
+  m.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(m), cc = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(35, 1, 0.01, 100), dist = 2.4 * Math.max(size.y, 1.6);
+  if (v === 0) cam.position.set(cc.x + dist, cc.y, cc.z); else cam.position.set(cc.x, cc.y + 0.4, cc.z - dist);   // side view, then from behind (model faces +z)
+  cam.lookAt(cc);
+  const x = i * S, y = (views - 1 - v) * S; r.setViewport(x, y, S, S); r.setScissor(x, y, S, S); r.setClearColor(0x2a3142); r.clear(); r.render(sc, cam);
+}
+window.done = { out: [] };
+</script></body></html>

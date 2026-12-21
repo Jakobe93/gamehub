@@ -1,0 +1,20 @@
+<!doctype html><html><body style="margin:0;background:#1e2433"><canvas id=c></canvas>
+<script type="module">
+import * as THREE from '/vendor/three.min.js';
+const files = new URLSearchParams(location.search).get('f').split(',');
+const anim = new URLSearchParams(location.search).get('a');
+const N = files.length, cols = Math.ceil(Math.sqrt(N * 1.6)), rows = Math.ceil(N / cols), S = 240;
+const cv = document.getElementById('c'), r = new THREE.WebGLRenderer({ canvas: cv, antialias: true }); r.setSize(cols * S, rows * S); r.setScissorTest(true);
+const loader = new THREE.GLTFLoader();
+const scenes = await Promise.all(files.map(f => loader.loadAsync((f.includes('/') ? '/' + f : '/tools/art/3d/' + f) + '.glb').then(g => {
+  const sc = new THREE.Scene(); sc.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6)); const d = new THREE.DirectionalLight(0xffffff, 2); d.position.set(3, 5, 4); sc.add(d);
+  sc.add(g.scene); const box = new THREE.Box3().setFromObject(g.scene), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const cam = new THREE.PerspectiveCamera(35, 1, 0.01, 1000), dist = Math.max(size.x, size.y, size.z) * 1.9; cam.position.set(c.x + dist * 0.55, c.y + dist * 0.35, c.z + dist * 0.8); cam.lookAt(c);
+  let mixer = null; const clip = anim && g.animations.find(a => a.name.includes(anim));
+  if (clip) { mixer = new THREE.AnimationMixer(g.scene); mixer.clipAction(clip).play(); mixer.update(clip.duration * 0.4); }
+  return { sc, cam, name: f, size, anims: g.animations.map(a => a.name) };
+}).catch(e => ({ err: f + ' ' + e.message }))));
+const out = [];
+scenes.forEach((s, i) => { if (s.err) { out.push(s.err); return; } const x = (i % cols) * S, y = (rows - 1 - Math.floor(i / cols)) * S; r.setViewport(x, y, S, S); r.setScissor(x, y, S, S); r.setClearColor(0x2a3142); r.clear(); r.render(s.sc, s.cam); out.push(`${s.name} ${s.size.x.toFixed(2)}x${s.size.y.toFixed(2)}x${s.size.z.toFixed(2)}`); });
+window.done = { out, cols, S };
+</script></body></html>

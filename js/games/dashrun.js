@@ -83,6 +83,9 @@ function mountDash(el, ctx) {
   const over = h('div', { class: 'bf-over' });
   wrap.append(cv, over); el.append(wrap);
   const g = cv.getContext('2d');
+  // the 3D view loads in the background; the flat view draws until it's ready, or for good where WebGL is missing
+  let r3 = null, labels = [];
+  if (!new URLSearchParams(location.search).has('dr2d')) import('./dashrun3d.js').then(m => m.make3D(wrap, { coarse: matchMedia('(pointer: coarse)').matches })).then(r => { if (r) r3 = r; }).catch(e => console.warn('Dash Run 3D unavailable', e));
   const resize = fitCanvas(cv, wrap, g, 1.2e6);
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
   const seat = ctx.seat;
@@ -149,6 +152,13 @@ function mountDash(el, ctx) {
     const w0 = worldAt(rn.d, course.mode), w1 = worldAt(rn.d + 120, course.mode);
     skyMix += ((w1 === 'metro' ? 1 : 0) - skyMix) * Math.min(1, dt * 1.2);
     shake = Math.max(0, shake - dt * 2.2);
+    if (r3) {
+      labels = r3.render({ rn, course, rows: room?.rows || [], seat, players: ctx.players, now, shake, crashAt }).labels;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(k, 0, 0, k, 0, 0);
+      g.textAlign = 'center'; g.font = '700 14px Rajdhani';
+      for (const l of labels) { g.lineWidth = 3; g.strokeStyle = '#000a'; g.strokeText(l.name, l.x, l.y); g.fillStyle = COLORS[l.i % COLORS.length]; g.fillText(l.name, l.x, l.y); }
+      drawFx(dt); hud(now, course.bossNear(rn.d)); return;
+    }
     g.setTransform(k, 0, 0, k, shake ? (Math.random() - 0.5) * shake * 12 * k : 0, shake ? (Math.random() - 0.5) * shake * 12 * k : 0);
     // sky, crossfading between the worlds
     for (const [w, a] of [['temple', 1 - skyMix], ['metro', skyMix]]) {
@@ -221,9 +231,9 @@ function mountDash(el, ctx) {
     });
     // me
     drawRunner(now);
-    for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; if (f.t > f.life) { fx.splice(i, 1); continue; } f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 500 * dt; g.globalAlpha = 1 - f.t / f.life; g.fillStyle = f.col; g.beginPath(); g.arc(f.x, f.y, f.s, 0, 7); g.fill(); g.globalAlpha = 1; }
-    hud(now, b);
+    drawFx(dt); hud(now, b);
   };
+  const drawFx = dt => { for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; if (f.t > f.life) { fx.splice(i, 1); continue; } f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 500 * dt; g.globalAlpha = 1 - f.t / f.life; g.fillStyle = f.col; g.beginPath(); g.arc(f.x, f.y, f.s, 0, 7); g.fill(); g.globalAlpha = 1; } };
   const drawTrain = (x, z, len) => {
     // a long car: its roof and side as a dark box going back, the front as the picture
     const hw = 1.05, ht = 3.1, a = P(x - hw, ht, z + len), b2 = P(x + hw, ht, z + len), c = P(x + hw, ht, z), d = P(x - hw, ht, z);
@@ -366,7 +376,7 @@ function mountDash(el, ctx) {
       }
       renderOver();
     },
-    destroy() { cancelAnimationFrame(raf); ro.disconnect(); steps?.stop(); window.removeEventListener('keydown', kd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); },
+    destroy() { cancelAnimationFrame(raf); ro.disconnect(); steps?.stop(); r3?.destroy(); window.removeEventListener('keydown', kd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); },
   };
 }
 
