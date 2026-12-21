@@ -1209,5 +1209,6 @@ select.inp { appearance: auto; }
 .bs-lv { display: grid; gap: 1px; padding: 6px 2px; border-radius: 10px; border: 1px solid #ffffff2a; background: #0b1224cc; color: #e2e8f0; font: 700 18px Rajdhani; cursor: pointer; }
 .bs-lv span { font-size: 11px; color: #fde68a; letter-spacing: .05em; } .bs-lv.done { border-color: #fde68a66; } .bs-lv:not(.locked):hover { background: #1e3a8acc; }
 .bs-lv.locked { opacity: .45; cursor: default; } .bs-lv.locked span { color: #94a3b8; }
-.bs-stars { font-size: 40px; color: #fde68a; letter-spacing: .15em; text-shadow: 0 2px 8px #0008; }
+.bs-lv span i, .bs-stars i { font-style: normal; color: #ffffff2e; } .bs-lv span i.on, .bs-stars i.on { color: #fde68a; }
+.bs-stars { font-size: 40px; letter-spacing: .15em; text-shadow: 0 2px 8px #0008; }
 @media (max-width: 420px) { .bs-levels { grid-template-columns: repeat(5, 1fr); } }
