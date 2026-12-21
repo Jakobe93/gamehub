@@ -222,6 +222,81 @@ function godPeg(st, seat) {
   return pick;
 }
 
+// Godlike with two players knows every card of the deal (both hands, the crib and the cut), so it plays the whole deal
+// out before it chooses: the pegging searched to the end with both sides playing their best, then the show in counting
+// order (the other hand, the dealer's hand, the crib). It plays to reach 121 first; when nobody can this deal, to finish
+// it as far ahead as possible.
+const BIG = 10000;
+function showValue(st, seat, hands, crib, cut, sc0) {
+  const d = st.dealer, pone = 1 - d, score = sc0.slice();
+  for (const [s, cards, isCrib] of [[pone, hands[pone], false], [d, hands[d], false], [d, crib, true]]) {
+    score[s] += handScore(cards, cut, isCrib).total;
+    if (score[s] >= WIN) return s === seat ? BIG : -BIG;
+  }
+  return score[seat] - score[1 - seat];
+}
+function pegNext(g) {   // after a card: the other player if they can play, else the same one, else a go
+  const can = s => g.play[s].some(c => g.count + val(c) <= 31);
+  for (const s of [1 - g.turn, g.turn]) if (can(s)) { g.turn = s; return; }
+  if (g.count !== 31) { g.sc[g.last] += 1; if (g.sc[g.last] >= WIN) { g.win = g.last; return; } }
+  g.count = 0; g.pile = [];
+  g.turn = g.play[1 - g.last].length ? 1 - g.last : g.last;
+}
+function pegStep(g, c) {
+  const s = g.turn, ng = { play: g.play.map(hd => hd.slice()), count: g.count + val(c), pile: [...g.pile, c], turn: s, last: s, sc: g.sc.slice() };
+  ng.play[s].splice(ng.play[s].indexOf(c), 1);
+  ng.sc[s] += pegPoints(ng.pile, ng.count).reduce((t, p) => t + p[1], 0);
+  if (ng.sc[s] >= WIN) { ng.win = s; return ng; }
+  if (ng.count === 31) { ng.count = 0; ng.pile = []; }
+  if (ng.play.every(hd => !hd.length)) {
+    if (ng.count !== 0) { ng.sc[s] += 1; if (ng.sc[s] >= WIN) { ng.win = s; return ng; } }
+    ng.turn = -1; return ng;
+  }
+  pegNext(ng); return ng;
+}
+function pegSearch(seat, g, fin) {
+  if (g.win !== undefined) return g.win === seat ? BIG : -BIG;
+  if (g.turn < 0) return fin(g.sc);
+  const opts = g.play[g.turn].filter(c => g.count + val(c) <= 31), maxing = g.turn === seat, seen = new Set();
+  let best = maxing ? -Infinity : Infinity;
+  for (const c of opts) {
+    if (seen.has(c.r)) continue; seen.add(c.r);   // in the pegging only the rank matters
+    const v = pegSearch(seat, pegStep(g, c), fin);
+    if (maxing ? v > best : v < best) best = v;
+  }
+  return best;
+}
+function scoresBySeat(st) { return [st.score[sc(st, 0)], st.score[sc(st, 1)]]; }
+function godDiscard2(st, seat) {
+  const opp = 1 - seat, hand = st.hands[seat], cut = st.stock[st.stock.length - 1], d = st.dealer;
+  // the other player's throw: known if they have thrown, otherwise what a strong player would throw (they can't see the cut)
+  const oppToss = st.discarded[opp] ? st.crib.slice() : botDiscard(st, opp, 3);
+  const oppKeep = st.discarded[opp] ? st.hands[opp] : st.hands[opp].filter(c => !oppToss.includes(c));
+  const sc0 = scoresBySeat(st);
+  if (cut.r === 11) sc0[d] += 2;   // his heels
+  let best = -Infinity, pick = null;
+  for (const keepIdx of combos(range(0, hand.length - 1), hand.length - 2)) {
+    const keep = keepIdx.map(i => hand[i]), toss = hand.filter((_, i) => !keepIdx.includes(i));
+    const hands = []; hands[seat] = keep; hands[opp] = oppKeep;
+    const crib = [...toss, ...oppToss];
+    let v;
+    if (sc0[d] >= WIN) v = d === seat ? BIG : -BIG;
+    else v = pegSearch(seat, { play: [hands[0].slice(), hands[1].slice()], count: 0, pile: [], turn: 1 - d, last: 1 - d, sc: sc0 }, f => showValue(st, seat, hands, crib, cut, f));
+    if (v > best) { best = v; pick = toss; }
+  }
+  return pick;
+}
+function godPeg2(st, seat) {
+  const hands = st.hands, g = { play: st.play.map(hd => hd.slice()), count: st.count, pile: st.pile.slice(), turn: seat, last: st.lastPlayer ?? seat, sc: scoresBySeat(st) };
+  const opts = st.play[seat].filter(c => st.count + val(c) <= 31);
+  let best = -Infinity, pick = opts[0];
+  for (const c of opts) {
+    const v = pegSearch(seat, pegStep(g, c), f => showValue(st, seat, hands, st.crib, st.starter, f)) + val(c) * 0.001;
+    if (v > best) { best = v; pick = c; }
+  }
+  return pick;
+}
+
 export default {
   meta: { levels: true, id: 'cribbage', name: 'Cribbage', min: 2, max: 4, hidden: true, blurb: 'Fifteen-two, fifteen-four… race to 121.',
     options: [{ key: 'muggins', label: 'Count your own hand (muggins)', def: false, choices: [['Off', false], ['On', true]] }],
@@ -283,14 +358,15 @@ export default {
     nextPeg(st);
   },
   // Five levels (picked per bot in the lobby): Easy plays at random, Normal uses quick rules of thumb, Hard averages over
-  // every possible cut, Expert also reads the pegging ahead, and Godlike cheats: it sees the cut card and everyone's hand.
+  // every possible cut, Expert also reads the pegging ahead, and Godlike cheats: it sees the cut card and everyone's hand,
+  // and with two players plays out the whole deal (pegging and show) to reach 121 first.
   bot(st, seat) {
     const lv = st.p[seat].level || 2;
     if (st.phase === 'show') return st.showAt < st.show.length ? { type: 'claim', n: st.show[st.showAt].total } : { type: 'next' };
-    if (st.phase === 'discard') return { cards: botDiscard(st, seat, lv) };
+    if (st.phase === 'discard') return { cards: lv === 5 && st.p.length === 2 ? godDiscard2(st, seat) : botDiscard(st, seat, lv) };
     const opts = st.play[seat].filter(c => st.count + val(c) <= 31);
     if (lv === 1 || opts.length === 1) return { card: opts[Math.floor(Math.random() * opts.length)] };
-    if (lv === 5) return { card: godPeg(st, seat) };
+    if (lv === 5) return { card: st.p.length === 2 ? godPeg2(st, seat) : godPeg(st, seat) };
     let best = -1e9, pick = opts[0];
     const unseen = lv >= 4 ? unseenFor(st, seat) : null;
     for (const c of opts) {
