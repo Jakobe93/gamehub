@@ -61,12 +61,21 @@ export class Maze {
 
 // something that runs along the corridors: it turns only at tile centres (reversing any time) and remembers a turn
 // asked for early, so corners are easy to hit
+const LATE = 0.42;   // how far past a corner (in tiles) a turn still counts
 export class Mover {
   constructor(t, dir = -1) { this.place(t, dir); }
-  place(t, dir = -1) { this.x = t % W; this.y = (t / W) | 0; this.dir = dir; this.want = -1; this.trail = []; }
+  place(t, dir = -1) { this.x = t % W; this.y = (t / W) | 0; this.dir = dir; this.want = -1; this.trail = []; this.jx = this.jy = 0; }
+  // asked for a turn just after passing the corner: take it anyway. jx, jy: how far that moved it, for the screen to smooth
+  late(maze, inside) {
+    if (this.want < 0 || this.dir < 0 || (this.want + this.dir) % 2 === 0) return;
+    const [dx, dy] = DIRS[this.dir], p = dx ? this.x : this.y, c = dx + dy > 0 ? Math.floor(p + 1e-6) : Math.ceil(p - 1e-6), over = Math.abs(p - c); if (over < 1e-6 || over > LATE) return;
+    const x = dx ? c : this.x, y = dx ? this.y : c, [wx, wy] = DIRS[this.want]; if (x < 0 || x >= W || !maze.open(x + wx, y + wy, inside)) return;
+    this.jx += this.x - (x + wx * over); this.jy += this.y - (y + wy * over); this.x = x + wx * over; this.y = y + wy * over; this.dir = this.want; this.want = -1;
+  }
   tile() { return Math.max(0, Math.min(H - 1, Math.round(this.y))) * W + (Math.round(this.x) + W) % W; }
   // pen: whether it may be inside the pen (it can leave but not go back in). at: called at every tile centre
   step(maze, dist, { pen = false, at = null } = {}) {
+    this.late(maze, pen && maze.g[this.tile()] === 2);
     for (let guard = 0; dist > 1e-9 && guard < 40; guard++) {
       if (this.want >= 0 && this.dir >= 0 && this.want === (this.dir + 2) % 4) { this.dir = this.want; this.want = -1; }
       const cx = Math.round(this.x), cy = Math.round(this.y);
@@ -88,8 +97,8 @@ export class Mover {
 }
 
 export const RULES = { ready: 2.6, clear: 2.8, versus: 120, hunt: 60, lives: 3, down: 1.7, safe: 2.2 };
-export const vacSpeed = (turbo, lvl) => (turbo ? 7.1 : 6.3) + Math.min(0.5, lvl * 0.05);
-export const bunSpeed = (state, lvl, tunnel) => state === 'scared' ? 3.5 : (5.2 + Math.min(1.3, (lvl - 1) * 0.2)) * (tunnel ? 0.6 : 1);
+export const vacSpeed = (turbo, lvl) => (turbo ? 6.7 : 5.8) + Math.min(0.6, lvl * 0.05);
+export const bunSpeed = (state, lvl, tunnel) => state === 'scared' ? 3.2 : (4.7 + Math.min(1.4, (lvl - 1) * 0.18)) * (tunnel ? 0.6 : 1);
 export const turboTime = lvl => Math.max(3, 7.4 - lvl * 0.4);
 export const BUNNIES = ['Fluff', 'Lint', 'Mopsy', 'Tumble', 'Scruff', 'Puff'];
 const CATCH = [100, 300, 700, 1500, 2500, 4000];
@@ -165,7 +174,7 @@ export class World {
     const near = (a, c, r) => { let dx = Math.abs(a.x - c.x); dx = Math.min(dx, W - dx); return dx * dx + (a.y - c.y) ** 2 < r * r; };
     this.v.forEach((v, i) => {
       if (v.bunny >= 0 || !v.alive || v.down > 0) return;
-      for (const b of this.b) { if (b.state !== 'hunt' && b.state !== 'scared') continue; if (!near(v.m, b.m, 0.72)) continue;
+      for (const b of this.b) { if (b.state !== 'hunt' && b.state !== 'scared') continue; if (!near(v.m, b.m, b.state === 'scared' ? 0.8 : 0.6)) continue;   // easy to suck one up, forgiving when one brushes past
         if (v.turbo > 0 && b.state === 'scared') { const n = CATCH[Math.min(v.combo++, 5)]; v.score += n; b.state = 'gone'; b.wait = 3.6; this.emit('suck', i, b.k, n, Math.round(b.m.x * 10) / 10, Math.round(b.m.y * 10) / 10); if (b.seat >= 0) this.v[b.seat].ep++; }
         else if (v.safe <= 0 && b.state === 'hunt') { this.hit(i, b.k); if (b.seat >= 0) { this.v[b.seat].score += 400; } break; } }
       // turbo vacuums knock out the others in versus

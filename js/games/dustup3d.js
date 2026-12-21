@@ -46,16 +46,80 @@ function rounded(P, inset, rad) {
   return out;
 }
 
+// ---- the player: a little upright vacuum robot. The body turns the way it drives, the head swivels so its face stays
+// in view, the see-through canister on its back fills up with the dust it eats, and the power cord wags behind it.
+const phong = o => new THREE.MeshPhongMaterial({ shininess: 85, specular: 0x4a4f5a, ...o });
+// several shapes with their own colours joined into one, so a whole body is one thing to draw
+function fuse(list) {
+  const pos = [], nor = [], col = [], C = new THREE.Color(), M = new THREE.Matrix4(), E = new THREE.Euler(), Q = new THREE.Quaternion();
+  for (const [geo, color, p = [0, 0, 0], r = [0, 0, 0], sc = [1, 1, 1]] of list) { const g = geo.index ? geo.toNonIndexed() : geo; M.compose(new THREE.Vector3(...p), Q.setFromEuler(E.set(...r)), new THREE.Vector3(...sc)); g.applyMatrix4(M); C.set(color); const P = g.attributes.position, N = g.attributes.normal; for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(C.r, C.g, C.b); } geo.dispose(); g.dispose(); }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return o;
+}
+const faceTex = kind => canvasTex(256, 160, g => {
+  const c = kind === 'turbo' ? '#ffe14a' : kind === 'down' ? '#ff6b6b' : '#7ff0ff'; g.fillStyle = '#0a0f1f'; g.beginPath(); g.roundRect(3, 3, 250, 154, 62); g.fill(); g.strokeStyle = '#2a3658'; g.lineWidth = 5; g.stroke();
+  g.fillStyle = g.strokeStyle = c; g.shadowColor = c; g.shadowBlur = 14; g.lineCap = 'round'; g.lineWidth = 13;
+  for (const s of [-1, 1]) { const x = 128 + s * 48; if (kind === 'down') { g.beginPath(); g.moveTo(x - 17, 50); g.lineTo(x + 17, 84); g.moveTo(x + 17, 50); g.lineTo(x - 17, 84); g.stroke(); } else if (kind === 'blink') { g.beginPath(); g.moveTo(x - 17, 72); g.lineTo(x + 17, 72); g.stroke(); }
+    else { g.beginPath(); g.ellipse(x, 68, 21, 31, 0, 0, 7); g.fill(); g.shadowBlur = 0; g.fillStyle = '#fff'; g.beginPath(); g.arc(x - 7, 55, 8, 0, 7); g.fill(); if (kind === 'turbo') { g.fillStyle = '#0a0f1f'; g.beginPath(); g.moveTo(x - s * 32, 58); g.lineTo(x + s * 32, 28); g.lineTo(x + s * 32, 18); g.lineTo(x - s * 32, 18); g.fill(); } g.fillStyle = c; g.shadowBlur = 14; } }
+  g.lineWidth = 9; g.beginPath(); if (kind === 'down') g.arc(128, 136, 17, Math.PI * 1.15, -0.15 * Math.PI); else if (kind === 'turbo') { g.moveTo(104, 116); g.lineTo(152, 116); } else g.arc(128, 100, 22, 0.25, Math.PI - 0.25); g.stroke();
+  g.shadowBlur = 0; g.globalAlpha = 0.13; g.fillStyle = '#fff'; g.beginPath(); g.ellipse(88, 30, 62, 15, -0.12, 0, 7); g.fill();
+});
+const FACES = {};
+export function makeVacuum(color) {
+  const g = new THREE.Group(), base = new THREE.Group(), head = new THREE.Group(), all = new THREE.Group(); g.add(all); all.add(base, head);
+  const dark = new THREE.Color(color).multiplyScalar(0.55), WHITE = 0xf4f7fb, INK = 0x1c2536, skin = () => phong({ vertexColors: true }), cap = (r, l) => new THREE.CapsuleGeometry(r, l, 6, 14), cyl = (r, l, n = 20) => new THREE.CylinderGeometry(r, r, l, n), HP = Math.PI / 2;
+  const mesh = (geo, m, to, p) => { const o = new THREE.Mesh(geo, m); if (p) o.position.set(...p); to.add(o); return o; };
+  mesh(fuse([
+    [new THREE.LatheGeometry([[0, 0.1], [0.24, 0.1], [0.31, 0.15], [0.335, 0.25], [0.31, 0.37], [0.22, 0.46], [0, 0.48]].map(p => new THREE.Vector2(...p)), 28), color],
+    [new THREE.TorusGeometry(0.325, 0.038, 10, 32), WHITE, [0, 0.2, 0], [HP, 0, 0]],
+    [cyl(0.165, 0.1), INK, [-0.04, 0.165, 0.335], [HP, 0, 0]], [cyl(0.165, 0.1), INK, [-0.04, 0.165, -0.335], [HP, 0, 0]], [cyl(0.085, 0.125), WHITE, [-0.04, 0.165, 0.335], [HP, 0, 0]], [cyl(0.085, 0.125), WHITE, [-0.04, 0.165, -0.335], [HP, 0, 0]],
+    [cap(0.07, 0.14), INK, [0.35, 0.17, 0], [0, 0, HP]], [cap(0.115, 0.4), color, [0.5, 0.155, 0], [HP, 0, 0], [1.15, 1, 0.95]], [cap(0.085, 0.46), WHITE, [0.545, 0.08, 0], [HP, 0, 0]],   // the floor nozzle
+    [cap(0.042, 0.16), INK, [0.1, 0.35, 0.345], [0.5, 0, -0.9]], [cap(0.042, 0.16), INK, [0.1, 0.35, -0.345], [-0.5, 0, -0.9]], [new THREE.SphereGeometry(0.075, 12, 10), WHITE, [0.2, 0.29, 0.385]], [new THREE.SphereGeometry(0.075, 12, 10), WHITE, [0.2, 0.29, -0.385]],
+    [cyl(0.165, 0.055), dark, [-0.33, 0.735, 0]], [cyl(0.165, 0.05), dark, [-0.33, 0.355, 0]], [new THREE.CylinderGeometry(0.17, 0.09, 0.02, 20), WHITE, [-0.33, 0.77, 0]],
+  ]), skin(), base);
+  const dust = mesh(cyl(0.13, 0.34, 16), phong({ color: 0xc9b79c, emissive: 0x000000 }), base, [-0.33, 0.38, 0]); dust.geometry.translate(0, 0.17, 0);
+  mesh(cyl(0.155, 0.35), phong({ color: 0xbfe6ff, transparent: true, opacity: 0.34, shininess: 140, specular: 0xffffff, depthWrite: false }), base, [-0.33, 0.55, 0]);
+  const tail = new THREE.Group(); tail.position.set(-0.4, 0.25, 0); base.add(tail); const V = (x, y) => new THREE.Vector3(x, y, 0);
+  mesh(fuse([[new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0), V(-0.13, -0.08), V(-0.27, 0), V(-0.35, 0.16)]), 14, 0.028, 7), INK], [new THREE.BoxGeometry(0.1, 0.12, 0.13), color, [-0.365, 0.22, 0], [0, 0, 0.35]], [cyl(0.013, 0.09, 6), WHITE, [-0.4, 0.32, 0.035], [0, 0, 0.35]], [cyl(0.013, 0.09, 6), WHITE, [-0.4, 0.32, -0.035], [0, 0, 0.35]]]), skin(), tail);
+  head.position.y = 0.74; const SC = [1.12, 0.94, 1];
+  mesh(fuse([
+    [new THREE.SphereGeometry(0.34, 28, 20), WHITE, [0, 0, 0], [0, 0, 0], SC], [new THREE.TorusGeometry(0.325, 0.045, 10, 24, Math.PI * 0.95), color, [0, 0.005, -0.02], [0.25, HP, 0], [1, 1, 1]],
+    [cyl(0.125, 0.09), color, [0.375, 0, 0], [0, 0, HP]], [cyl(0.125, 0.09), color, [-0.375, 0, 0], [0, 0, HP]], [cyl(0.07, 0.12), WHITE, [0.375, 0, 0], [0, 0, HP]], [cyl(0.07, 0.12), WHITE, [-0.375, 0, 0], [0, 0, HP]],
+    [cyl(0.016, 0.26, 8), INK, [0.4, 0.2, 0], [0, 0, -0.18]],
+  ]), skin(), head);
+  const bulb = mesh(new THREE.SphereGeometry(0.06, 12, 10), new THREE.MeshBasicMaterial({ color }), head, [0.425, 0.35, 0]);
+  const visor = mesh(new THREE.SphereGeometry(0.352, 26, 14, HP - 1.12, 2.24, 0.98, 1.16), new THREE.MeshBasicMaterial({ map: FACES.ok ||= faceTex('ok'), transparent: true }), head); visor.scale.set(...SC);
+  const add = o => ({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, ...o });
+  const jets = [-1, 1].map(s => { const j = mesh(new THREE.ConeGeometry(0.085, 0.42, 10), new THREE.MeshBasicMaterial(add({ color: 0xffb020, opacity: 0.85 })), base, [-0.6, 0.17, s * 0.17]); j.rotation.z = HP; return j; });
+  const aura = mesh(new THREE.RingGeometry(0.52, 0.62, 40), new THREE.MeshBasicMaterial(add({ color: 0xfde047, opacity: 0.75 })), g, [0, 0.03, 0]); aura.rotation.x = -HP;
+  const shade = mesh(new THREE.CircleGeometry(0.46, 24), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.38, depthWrite: false }), g, [0, 0.015, 0]); shade.rotation.x = -HP;
+  g.userData = { all, base, head, visor, bulb, tail, dust, jets, aura, rot: 0, hr: 0, kind: 'ok', color: new THREE.Color(color) }; return g;
+}
+const ANG = [0, -Math.PI / 2, Math.PI, Math.PI / 2], LOOK = [0.85, 0, -0.85, 0.3], swing = (o, k, a, q) => { let d = (a - o[k]) % 6.2832; if (d > Math.PI) d -= 6.2832; if (d < -Math.PI) d += 6.2832; return o[k] += d * q; };
+// v: { dir, turbo, down, moving, fill, i }
+export function poseVacuum(g, v, now, dt) {
+  const u = g.userData, up = v.dir === 3, d = Math.max(0, v.dir), turbo = v.turbo > 0, down = v.down > 0;
+  u.base.rotation.y = down ? now / 80 : swing(u, 'rot', ANG[d], 1 - Math.exp(-dt * 20)); u.head.rotation.y = down ? Math.sin(now / 60) * 0.5 : swing(u, 'hr', LOOK[d], 1 - Math.exp(-dt * 14));
+  u.head.rotation.x = up ? -0.95 : d === 1 ? -0.42 : -0.6; const bob = v.moving ? Math.sin(now / 62) : Math.sin(now / 420); u.head.position.y = 0.74 + bob * (v.moving ? 0.018 : 0.014); u.head.rotation.z = v.moving ? Math.sin(now / 124) * 0.035 : 0; u.all.position.y = v.moving ? Math.abs(Math.sin(now / 62)) * 0.012 : 0;
+  u.tail.rotation.y = Math.sin(now / (v.moving ? 110 : 330)) * 0.5; u.dust.scale.y = 0.06 + 0.94 * Math.min(1, v.fill || 0);
+  const s = 1.16 * (turbo ? 1.12 + 0.025 * Math.sin(now / 55) : 1) * (down ? Math.max(0.04, Math.min(1, v.down / 0.6)) : 1); g.scale.setScalar(s);
+  const fading = turbo && v.turbo < 2 && Math.floor(now / 130) % 2; u.aura.visible = turbo && !fading; u.aura.scale.setScalar(1 + 0.1 * Math.sin(now / 80)); u.jets.forEach((j, i) => { j.visible = turbo && !down; j.scale.y = 0.8 + 0.4 * Math.sin(now / 24 + i * 2); }); u.dust.material.emissive.set(turbo && !fading ? 0xb58a00 : 0); u.bulb.material.color.copy(u.color); if (turbo && !fading) u.bulb.material.color.set(0xfff27a);
+  const k = down ? 'down' : turbo ? 'turbo' : (now + v.i * 700) % 3400 < 130 ? 'blink' : 'ok'; if (u.kind !== k) { u.kind = k; u.visor.material.map = FACES[k] ||= faceTex(k); }
+}
+
 export function make3D(wrap, { coarse, colors, whole }) {
   const test = document.createElement('canvas'); if (!(test.getContext('webgl2') || test.getContext('webgl'))) return null;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, coarse ? 2 : 1.5)); renderer.shadowMap.enabled = !coarse; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = !coarse; renderer.shadowMap.type = THREE.PCFShadowMap;
   const cv = renderer.domElement; cv.className = 'bf-cv'; wrap.prepend(cv);
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 1, 200);
   const hemi = new THREE.HemisphereLight(0xffffff, 0x223, 1.25); scene.add(hemi);
-  const moon = new THREE.DirectionalLight(0xffffff, 2.1); moon.position.set(3, 22, 1); moon.target.position.set(10, 0, 11); moon.castShadow = !coarse; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 2, far: 50 }); moon.shadow.bias = -0.0008; moon.shadow.normalBias = 0.03; scene.add(moon, moon.target);
+  const moon = new THREE.DirectionalLight(0xffffff, 2.1); moon.position.set(3, 22, 1); moon.target.position.set(10, 0, 11); moon.castShadow = !coarse; moon.shadow.autoUpdate = false; moon.shadow.mapSize.set(coarse ? 1024 : 2048, coarse ? 1024 : 2048); Object.assign(moon.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 2, far: 50 }); moon.shadow.bias = -0.0008; moon.shadow.normalBias = 0.03; scene.add(moon, moon.target);
   const lamp = new THREE.PointLight(0xffffff, 9, 7, 1.6); scene.add(lamp);   // the light your own vacuum throws around itself
-  const lam = (c, o) => new THREE.MeshLambertMaterial({ color: c, ...o }), std = (c, o) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.45, metalness: 0.15, ...o }), glow = (c, o) => new THREE.MeshBasicMaterial({ color: c, ...o });
+  const lam = (c, o) => new THREE.MeshLambertMaterial({ color: c, ...o }), std = (c, o) => { const { roughness, metalness, ...q } = o || {}; return new THREE.MeshLambertMaterial({ color: c, ...q }); }, glow = (c, o) => new THREE.MeshBasicMaterial({ color: c, ...o });
+
+  const QK = 'gn.dustup.px'; let budget = 1.7e6; try { budget = Math.min(budget, Math.max(4e5, 1.3 * +localStorage.getItem(QK) || budget)); } catch { }
+
+  const keep = () => { try { localStorage.setItem(QK, Math.round(budget)); } catch { } };
 
   // ---- the house ----
   let house = null, crumbs = null, batts = [], snack = null, room = ROOMS[0]; const D = new THREE.Object3D();
@@ -66,19 +130,20 @@ export function make3D(wrap, { coarse, colors, whole }) {
     const ft = floorTex(room); ft.repeat.set(W / 5, H / 5); const fl = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.4, H - 0.4), lam(0xffffff, { map: ft })); fl.rotation.x = -Math.PI / 2; fl.position.set((W - 1) / 2, 0, (H - 1) / 2); fl.receiveShadow = true; house.add(fl);
     const loops = outlines(mz), outer = loops.filter(l => l.area > 0), holes = loops.filter(l => l.area < 0), side = std(room.wall, { roughness: 0.6 }), top = std(room.top, { roughness: 0.55 }), trim = glow(room.trim);
     const inside = (p, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > p[1]) !== (P[j][1] > p[1]) && p[0] < (P[j][0] - P[i][0]) * (p[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) c = !c; return c; };
-    const line = pts => { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], 0.62, p[1])), true, 'catmullrom', 0.01); house.add(new THREE.Mesh(new THREE.TubeGeometry(c, pts.length * 2, 0.032, 5, true), trim)); };
+    const lines = [], line = pts => { const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[0], 0.62, p[1])), true, 'catmullrom', 0.01); lines.push([new THREE.TubeGeometry(c, pts.length * 2, 0.032, 4, true), room.trim]); };
     for (const o of outer) {
       const edge = o.P.some(p => p[0] === 0 || p[1] === 0), pts = rounded(o.P, 0.17, 0.32), sh = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
       for (const q of holes) if (inside([q.P[0][0] + 0.01, q.P[0][1] + 0.01], o.P)) { const hp = rounded(q.P, 0.17, 0.32); sh.holes.push(new THREE.Path(hp.map(p => new THREE.Vector2(p[0], p[1])))); line(hp); }
       const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.52, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.07, bevelOffset: -0.07, bevelSegments: 2, curveSegments: 4 });
       geo.rotateX(Math.PI / 2); geo.translate(0, 0.6, 0); const m = new THREE.Mesh(geo, [top, side]); m.castShadow = m.receiveShadow = true; house.add(m); if (!edge) line(pts); else line(pts);
     }
+    trim.color.set(0xffffff); trim.vertexColors = true; house.add(new THREE.Mesh(fuse(lines), trim));
     // the pen: a glowing dust pile and its door
     const pile = new THREE.Mesh(new THREE.CircleGeometry(1.2, 24), glow(room.trim, { transparent: true, opacity: 0.12 })); pile.rotation.x = -Math.PI / 2; pile.scale.set(1.2, 0.36, 1); pile.position.set(10, 0.02, 11); house.add(pile);
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.08, 0.1), glow(0xffffff, { transparent: true, opacity: 0.75 })); door.position.set(10, 0.32, 10); house.add(door);
     // things left on the furniture
     const clutter = new THREE.Group(); let s = mz.seed * 7 + 3; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let y = 2; y < H - 1; y++) for (let x = 2; x < W / 2; x++) { if (mz.g[y * W + x] || mz.g[y * W + x - 1] || mz.g[(y - 1) * W + x] || mz.g[(y - 1) * W + x - 1] || R() > 0.62) continue; for (const px of [x - 0.5, W - 1 - x + 0.5]) { const p = prop((R() * 5) | 0, R); p.position.set(px, 0.6, y - 0.5); p.rotation.y = R() * 6; clutter.add(p); } }
+    for (let y = 2; y < H - 1; y++) for (let x = 2; x < W / 2; x++) { if (mz.g[y * W + x] || mz.g[y * W + x - 1] || mz.g[(y - 1) * W + x] || mz.g[(y - 1) * W + x - 1] || R() > 0.4) continue; for (const px of [x - 0.5, W - 1 - x + 0.5]) { const p = prop((R() * 5) | 0, R); p.position.set(px, 0.6, y - 0.5); p.rotation.y = R() * 6; clutter.add(p); } }
     house.add(bake(clutter));
     // crumbs and batteries
     crumbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 0), std(0xffe2a8, { emissive: 0xffb347, emissiveIntensity: 0.75 }), mz.crumbs.length); crumbs.frustumCulled = false; house.add(crumbs);
@@ -88,7 +153,7 @@ export function make3D(wrap, { coarse, colors, whole }) {
     else if (kind === 1) { const d = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.13, 12, 24), std(0xe0a56a)), i = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.125, 12, 24), std(0xff7ab8)); i.position.z = 0.035; const g = new THREE.Group(); g.add(d, i); g.rotation.x = -Math.PI / 2; snack.add(g); }
     else { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.26, 3), std(0xffd24a)); snack.add(c); }
     snack.children.forEach(c => { c.castShadow = true; }); snack.position.set(10, 0.35, 13); house.add(snack);
-    gone.clear();
+    gone.clear(); moon.shadow.needsUpdate = true;
   }
   // all the clutter as one mesh with its colours in the corners: one thing to draw instead of hundreds
   function bake(group) {
@@ -106,35 +171,19 @@ export function make3D(wrap, { coarse, colors, whole }) {
     return g;
   }
 
-  // ---- robot vacuums ----
-  const FACE = {}; const face = kind => FACE[kind] ||= canvasTex(128, 128, g => { g.fillStyle = '#0b1120'; g.beginPath(); g.arc(64, 64, 64, 0, 7); g.fill(); g.fillStyle = g.strokeStyle = kind === 'turbo' ? '#fde047' : kind === 'down' ? '#f87171' : '#7dd3fc'; g.lineWidth = 9; g.lineCap = 'round';
-    const eye = x => { if (kind === 'down') { g.beginPath(); g.moveTo(x - 11, 45); g.lineTo(x + 11, 67); g.moveTo(x + 11, 45); g.lineTo(x - 11, 67); g.stroke(); } else if (kind === 'blink') { g.beginPath(); g.moveTo(x - 11, 56); g.lineTo(x + 11, 56); g.stroke(); } else { g.beginPath(); g.roundRect(x - 10, 38, 20, 36, 9); g.fill(); if (kind === 'turbo') { g.fillStyle = '#0b1120'; g.beginPath(); g.moveTo(x - 16, x < 64 ? 30 : 52); g.lineTo(x + 16, x < 64 ? 52 : 30); g.lineTo(x + 16, 26); g.lineTo(x - 16, 26); g.fill(); g.fillStyle = '#fde047'; } } }; eye(43); eye(85);
-    g.lineWidth = 6; g.beginPath(); if (kind === 'down') g.arc(64, 100, 12, Math.PI, 0); else g.arc(64, 80, 13, 0.2, Math.PI - 0.2); g.stroke(); });
-  function vacuum(color) {
-    const g = new THREE.Group(), body = new THREE.Group(); g.add(body); const add = (geo, m, y = 0) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; body.add(o); return o; };
-    const L = pts => new THREE.LatheGeometry(pts.map(p => new THREE.Vector2(...p)), 36);
-    add(L([[0, 0.06], [0.4, 0.06], [0.45, 0.1], [0.45, 0.2], [0.41, 0.27], [0, 0.27]]), std(0xf1f5f9, { roughness: 0.3 }));
-    const ring = add(new THREE.TorusGeometry(0.435, 0.042, 10, 40), std(color, { emissive: color, emissiveIntensity: 0.85 }), 0.16); ring.rotation.x = Math.PI / 2;
-    const band = add(L([[0.31, 0.27], [0.4, 0.27], [0.385, 0.3], [0.32, 0.31]]), std(color));
-    const scr = new THREE.Mesh(new THREE.CircleGeometry(0.32, 32), new THREE.MeshBasicMaterial({ map: face('ok') })); scr.rotation.x = -Math.PI / 2; const sg = new THREE.Group(); sg.position.y = 0.305; sg.add(scr); g.add(sg);
-    const br = [-1, 1].map(s => { const b = new THREE.Group(); for (let i = 0; i < 3; i++) { const a = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.015, 0.025), lam(0x1f2937)); a.position.x = 0.1; const p = new THREE.Group(); p.rotation.y = i * 2.094; p.add(a); b.add(p); } b.position.set(0.32, 0.03, s * 0.26); body.add(b); return b; });
-    const light = new THREE.Mesh(new THREE.CircleGeometry(1.5, 20, -0.42, 0.84), glow(0xfff3c4, { transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending })); light.rotation.x = -Math.PI / 2; light.position.set(0.2, 0.035, 0); body.add(light);
-    const aura = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.03, 8, 40), glow(0xfde047, { transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending })); aura.rotation.x = Math.PI / 2; aura.position.y = 0.16; g.add(aura);
-    g.userData = { body, scr, sg, br, aura, light, ring, band, rot: 0, kind: '' }; scene.add(g); return g;
-  }
   // ---- dust bunnies: a fuzzy ball made of many thin shells, floppy ears, big eyes ----
   const furTex = (() => { const n = 128, d = new Uint8Array(n * n * 4); let s = 11; for (let i = 0; i < n * n; i++) { s = (s * 16807) % 2147483647; const v = 90 + (s % 166); d.set([255, 255, 255, v], i * 4); } const t = new THREE.DataTexture(d, n, n); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; })();
   const furGeo = (r, sx, sy, sz, len, shells) => { const pos = [], uv = [], col = [], nor = [], idx = []; for (let k = 0; k < shells; k++) { const f = k / (shells - 1), g = new THREE.SphereGeometry(1, 22, 16), p = g.attributes.position, b = pos.length / 3; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = r + len * f; pos.push(x * q * sx, y * q * sy - f * f * len * 0.5, z * q * sz); nor.push(x, y, z); uv.push(g.attributes.uv.getX(i) * 3.2, g.attributes.uv.getY(i) * 1.8); const c = 0.5 + 0.5 * f; col.push(c, c, c, k ? 1.12 - f * 0.62 : 9); } for (const i of g.index.array) idx.push(i + b); } const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); o.setIndex(idx); return o; };
   const bodyFur = furGeo(0.31, 1.05, 0.95, 1.05, 0.17, 12), earFur = furGeo(0.075, 1, 2.7, 0.75, 0.05, 6);
   function bunny(k) {
     const g = new THREE.Group(), b = new THREE.Group(); g.add(b); const fur = new THREE.MeshLambertMaterial({ color: FUR[k % FUR.length], map: furTex, vertexColors: true, alphaTest: 0.5, emissive: FUR[k % FUR.length], emissiveIntensity: 0.22 });
-    const body = new THREE.Mesh(bodyFur, fur); body.position.y = 0.38; body.castShadow = true; b.add(body);
+    const body = new THREE.Mesh(bodyFur, fur); body.position.y = 0.38; b.add(body); const shade = new THREE.Mesh(new THREE.CircleGeometry(0.4, 20), glow(0, { transparent: true, opacity: 0.34, depthWrite: false })); shade.rotation.x = -Math.PI / 2; shade.position.y = 0.016; g.add(shade);
     const ears = [-1, 1].map(s => { const p = new THREE.Group(); p.position.set(s * 0.16, 0.68, -0.04); const e = new THREE.Mesh(earFur, fur); e.position.y = 0.2; p.add(e); const inn = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), glow(0xffb7cf)); inn.scale.set(0.8, 2.4, 0.4); inn.position.set(0, 0.2, 0.075); p.add(inn); b.add(p); return p; });
     const eyes = [-1, 1].map(s => { const w = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 10), glow(0xffffff)); w.position.set(s * 0.145, 0.5, 0.39); w.scale.z = 0.6; const p = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), glow(0x111827)); p.position.z = 0.07; w.add(p); b.add(w); return [w, p]; });
     const brows = [-1, 1].map(s => { const m = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.035, 0.04), glow(0x1f1633)); m.position.set(s * 0.145, 0.635, 0.44); m.rotation.z = s * 0.38; b.add(m); return m; });
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), glow(0xff7a9c)); nose.position.set(0, 0.39, 0.5); b.add(nose);
     const tail = new THREE.Mesh(earFur, fur); tail.scale.set(1.3, 0.45, 1.6); tail.position.set(0, 0.33, -0.46); b.add(tail);
-    g.userData = { b, fur, ears, eyes, brows, base: new THREE.Color(FUR[k % FUR.length]), rot: 0, hop: k }; scene.add(g); return g;
+    g.userData = { b, fur, ears, eyes, brows, shade, base: new THREE.Color(FUR[k % FUR.length]), rot: 0, hop: k }; scene.add(g); return g;
   }
   const PALE = new THREE.Color(0xf4f7ff), vacs = new Map(), buns = new Map(), gone = new Set();
 
@@ -144,7 +193,7 @@ export function make3D(wrap, { coarse, colors, whole }) {
   const TC = new THREE.Color(); const puff = (x, y, n, color, { to, sp = 2.2, life = 0.6 } = {}) => { TC.set(color); for (let i = 0; i < n; i++) { const p = parts[pi = (pi + 1) % PN], a = Math.random() * 6.28, v = sp * (0.4 + Math.random()); Object.assign(p, { x, y: 0.2 + Math.random() * 0.4, z: y, vx: Math.cos(a) * v, vy: 1 + Math.random() * 2.2, vz: Math.sin(a) * v, life: life * (0.6 + Math.random() * 0.6), to, r: TC.r, g: TC.g, b: TC.b }); } };
 
   let VW = 1, VH = 1, base = null;
-  const resize = () => { VW = Math.max(2, wrap.clientWidth); VH = Math.max(2, wrap.clientHeight); renderer.setSize(VW, VH, false); camera.aspect = VW / VH; camera.updateProjectionMatrix(); fit(); };
+  const resize = () => { VW = Math.max(2, wrap.clientWidth); VH = Math.max(2, wrap.clientHeight); renderer.setPixelRatio(Math.min(coarse ? 2 : 1.5, devicePixelRatio || 1, Math.sqrt(budget / (VW * VH)))); renderer.setSize(VW, VH, false); camera.aspect = VW / VH; camera.updateProjectionMatrix(); fit(); };
   const v3 = new THREE.Vector3();
   // stand back just far enough that the whole house fits
   function fit() {
@@ -156,28 +205,28 @@ export function make3D(wrap, { coarse, colors, whole }) {
   }
   const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
   const project = (x, y, h = 0.6) => { v3.set(x, h, y).project(camera); return [(v3.x + 1) / 2 * VW, (1 - v3.y) / 2 * VH]; };
-  const turn = (o, a, k) => { let d = (a - o.rot) % 6.2832; if (d > Math.PI) d -= 6.2832; if (d < -Math.PI) d += 6.2832; o.rot += d * k; return o.rot; };
-  const ANG = [0, -Math.PI / 2, Math.PI, Math.PI / 2];
-  let panX = 0, slow = 0, frames = 0, low = false, kick = 0;
+  const turn = (o, a, k) => swing(o, 'rot', a, k);
+  let panX = 0, kick = 0, ft = 0, fn = 0, skip = 20, before = null;
 
   // s: { now, dt, vac: [{i,x,y,dir,turbo,down,safe,alive,me}], bun: [{k,x,y,dir,state,seat}], snackOn, battOn, ending, clear }
   function render(s) {
-    const { now, dt } = s; if (!house) return; if (!low) { frames++; if (frames > 40) slow = slow * 0.97 + (dt > 0.025 ? 0.03 : 0); if (frames > 170 && slow > 0.5) { low = true; moon.castShadow = false; renderer.setPixelRatio(1); resize(); } }
+    const { now, dt } = s; if (!house) return; 
+    // too slow for this device? Draw fewer pixels and remember it (a little sharper is tried next time). If that did not
+    // help, pixels were not the problem (a 30 or 50 Hz screen, say): go back to sharp and leave it
+    if (skip > 0) skip--; else if (s.real < 0.2 && before !== 'done') { ft += s.real; fn++; if (fn >= 30) { const avg = ft / fn; ft = fn = 0; skip = 12;
+      if (before && avg > before.avg * 0.93) { budget = before.budget; before = 'done'; keep(); resize(); }
+      else if (avg > 0.0195 && budget > 4e5) { before = { avg, budget }; budget = Math.max(4e5, Math.min(budget, VW * VH * renderer.getPixelRatio() ** 2) * (avg > 0.034 ? 0.5 : 0.72)); keep(); resize(); } else before = null; } }
     let me = null; const seen = new Set();
     for (const v of s.vac) {
-      seen.add(v.i); let g = vacs.get(v.i); if (!g) vacs.set(v.i, g = vacuum(colors[v.i % colors.length])); const u = g.userData; g.visible = v.alive && !(v.safe > 0 && Math.floor(now / 90) % 2); if (v.me && !me) me = v;
-      const spin = v.down > 0 ? now / 70 : 0; g.position.set(v.x, 0, v.y); u.body.rotation.y = v.down > 0 ? spin : turn(u, ANG[Math.max(0, v.dir)], Math.min(1, dt * 18));
-      const big = v.turbo > 0 ? 1.17 + 0.03 * Math.sin(now / 60) : 1, sq = v.down > 0 ? Math.max(0.05, Math.min(1, v.down / 0.7)) : 1; g.scale.set(big * sq, big * sq, big * sq);
-      u.sg.position.x = v.dir >= 0 ? DIRS[v.dir][0] * 0.05 : 0; u.sg.position.z = v.dir >= 0 ? DIRS[v.dir][1] * 0.05 : 0; u.br.forEach((b, i) => { b.rotation.y = now / 60 * (i ? 1 : -1); });
-      u.aura.visible = v.turbo > 0 && !(v.turbo < 2 && Math.floor(now / 130) % 2); u.aura.scale.setScalar(1 + 0.12 * Math.sin(now / 80)); u.light.visible = v.down <= 0;
-      const k = v.down > 0 ? 'down' : v.turbo > 0 ? 'turbo' : (now + v.i * 700) % 3400 < 130 ? 'blink' : 'ok'; if (u.kind !== k) { u.kind = k; u.scr.material.map = face(k); }
+      seen.add(v.i); let g = vacs.get(v.i); if (!g) { vacs.set(v.i, g = makeVacuum(colors[v.i % colors.length])); scene.add(g); } g.visible = v.alive && !(v.safe > 0 && Math.floor(now / 90) % 2); if (v.me && !me) me = v;
+      g.position.set(v.x, 0, v.y); poseVacuum(g, { ...v, fill: s.fill }, now, dt);
       if (v.turbo > 0 && Math.random() < dt * 22) puff(v.x, v.y, 1, 0xfde047, { sp: 0.8, life: 0.4 });
     }
     for (const [i, g] of vacs) if (!seen.has(i)) { scene.remove(g); vacs.delete(i); } seen.clear();
     const slot = new Set();   // two in the same spot of the pen would show through each other: only the first is drawn
     for (const b of s.bun) {
       seen.add(b.k); let g = buns.get(b.k); if (!g) buns.set(b.k, g = bunny(b.k)); const u = g.userData, sc = b.state === 'scared'; g.visible = b.state !== 'gone'; if (b.state === 'pen') { const q = Math.round(b.x); if (slot.has(q)) g.visible = false; slot.add(q); } if (!g.visible) continue;
-      const moving = b.state !== 'pen', hop = Math.abs(Math.sin(now / (sc ? 85 : 105) + u.hop)); g.position.set(b.x + (sc ? Math.sin(now / 25 + b.k) * 0.03 : 0), moving ? hop * 0.13 : hop * 0.05, b.y);
+      const moving = b.state !== 'pen', hop = Math.abs(Math.sin(now / (sc ? 85 : 105) + u.hop)); g.position.set(b.x + (sc ? Math.sin(now / 25 + b.k) * 0.03 : 0), moving ? hop * 0.13 : hop * 0.05, b.y); u.shade.position.y = 0.016 - g.position.y; u.shade.scale.setScalar(1 - hop * 0.18);
       // bodies face where they go, but never turn their back fully, so the eyes always read
       const a = b.dir === 0 ? 0.95 : b.dir === 2 ? -0.95 : b.dir === 3 ? 0.35 : 0; g.rotation.y = turn(u, a, Math.min(1, dt * 12)); const lk = Math.max(0, b.dir), dx = DIRS[lk][0], dy = DIRS[lk][1];
       u.b.scale.set(1.02 + (1 - hop) * 0.08, 0.94 + hop * 0.1, 1.02 + (1 - hop) * 0.08); u.b.rotation.x = -0.32;

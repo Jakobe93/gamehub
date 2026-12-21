@@ -17,17 +17,17 @@ function setup(p, o = {}) {
   const mode = p.length < 2 ? 'team' : MODES[o.mode] ? o.mode : 'team';
   const w = new World(p, { mode, seed: (Math.random() * 1e9) | 0 }), lv = typeof location === 'undefined' ? 0 : +new URLSearchParams(location.search).get('dulvl');   // testing aid: start at a later house
   if (lv > 1 && lv < 99) { w.lvl = lv | 0; w.begin(true); }
-  return { p, w, done: null };
+  return { p, w, t: 0, done: null };
 }
 function input(st, seat, i) { st.w.report(seat, +i.x, +i.y, i.d | 0, i.tr, i.e); }
-function step(st, dt) { for (let n = Math.max(1, Math.ceil(dt / 0.034)), k = 0; k < n && !st.w.done; k++) st.w.step(dt / n); st.done = st.w.done; }
+function step(st, dt) { st.t += dt; for (let n = Math.max(1, Math.ceil(dt / 0.034)), k = 0; k < n && !st.w.done; k++) st.w.step(dt / n); st.done = st.w.done; }
 const botInput = () => null;
-const r2 = v => Math.round(v * 100) / 100;
+const r2 = v => Math.round(v * 100) / 100, r3d = v => Math.round(v * 1000) / 1000;
 function bits(a) { let s = ''; for (let i = 0; i < a.length; i += 4) s += ((a[i] || 0) | (a[i + 1] || 0) << 1 | (a[i + 2] || 0) << 2 | (a[i + 3] || 0) << 3).toString(16); return s; }
 function snapshot(st) {
-  const w = st.w, s = { m: w.mode, sd: w.maze.seed, l: w.lvl, r: w.round, ph: w.ph, pt: r2(w.pt), c: Math.ceil(w.clock), cr: bits(w.left), ba: w.batt.join(''), sn: w.snack > 0 ? 1 : 0, ev: w.events,
-    v: w.v.map(v => [r2(v.m.x), r2(v.m.y), v.m.dir, v.alive ? 1 : 0, v.lives, v.score, r2(v.turbo), r2(v.down), r2(v.safe), v.ep, v.bunny]),
-    b: w.b.map(b => [r2(b.m.x), r2(b.m.y), b.m.dir, STATES.indexOf(b.state), b.seat]) };
+  const w = st.w, s = { t: r3d(st.t), m: w.mode, sd: w.maze.seed, l: w.lvl, r: w.round, ph: w.ph, pt: r2(w.pt), c: Math.ceil(w.clock), cr: bits(w.left), ba: w.batt.join(''), sn: w.snack > 0 ? 1 : 0, ev: w.events,
+    v: w.v.map(v => [r3d(v.m.x), r3d(v.m.y), v.m.dir, v.alive ? 1 : 0, v.lives, v.score, r2(v.turbo), r2(v.down), r2(v.safe), v.ep, v.bunny]),
+    b: w.b.map(b => [r3d(b.m.x), r3d(b.m.y), b.m.dir, STATES.indexOf(b.state), b.seat]) };
   if (st.done) s.done = st.done;
   return s;
 }
@@ -50,8 +50,8 @@ function mountDust(el, ctx) {
   if (new URLSearchParams(location.search).has('du2d')) no3 = true;
   else import('./dustup3d.js').then(m => { if (dead) return; r3 = m.make3D(wrap, { coarse: matchMedia('(pointer: coarse)').matches, colors: COLORS, whole: couch }); if (!r3) no3 = true; else if (maze) load3(); }).catch(e => { no3 = true; console.warn('Dust Up 3D unavailable', e); });
 
-  let snap = null, maze = null, mazeKey = '', at = 0, iv = 50, last = performance.now(), lastEv = -1, lastSend = 0, eatK = 0, hum = null, overKey = '', hudKey = '', bigKey = '', newBest = false;
-  const me = new Map(mine.map(i => [i, { mv: new Mover(0), ep: -1, wantAt: 0, held: -1 }])), pos = new Map(), eaten = new Map(), pops = [];
+  let snap = null, maze = null, mazeKey = '', shown = 0, gap = 0.04, last = performance.now(), lastEv = -1, lastSend = 0, eatK = 0, hum = null, overKey = '', hudKey = '', bigKey = '', newBest = false;
+  const me = new Map(mine.map(i => [i, { mv: new Mover(0), ep: -1, wantAt: 0, held: -1 }])), track = [], eaten = new Map(), pops = [];
   let left = new Uint8Array(0);
   const load3 = () => { r3.build(maze, snap.l + snap.r); r3.tiles(maze.crumbs); for (let i = 0; i < left.length; i++) if (!left[i]) r3.crumb(i, false); };
 
@@ -63,7 +63,7 @@ function mountDust(el, ctx) {
   // swipe, and keep swiping without lifting: every bit of movement in a new direction steers again
   const touch = new Map();
   const pd = e => { if (e.target.closest('.bf-over.on')) return; const b = wrap.getBoundingClientRect(); touch.set(e.pointerId, { x: e.clientX, y: e.clientY, i: couch ? mine[e.clientX - b.left < b.width / 2 ? 0 : 1] : mine[0] }); };
-  const pm = e => { const t = touch.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 16) return; steer(t.i, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3)); t.x = e.clientX; t.y = e.clientY; };
+  const pm = e => { const t = touch.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; const ax = Math.abs(dx), ay = Math.abs(dy); if (Math.max(ax, ay) < 11 || Math.max(ax, ay) < 1.25 * Math.min(ax, ay)) { if (Math.max(ax, ay) > 40) { t.x = e.clientX; t.y = e.clientY; } return; } steer(t.i, ax > ay ? (dx > 0 ? 0 : 2) : (dy > 0 ? 1 : 3)); t.x = e.clientX; t.y = e.clientY; };
   const pu = e => touch.delete(e.pointerId);
   wrap.addEventListener('pointerdown', pd); window.addEventListener('pointermove', pm); window.addEventListener('pointerup', pu); window.addEventListener('pointercancel', pu);
 
@@ -77,6 +77,7 @@ function mountDust(el, ctx) {
     for (const [i, m] of me) {
       const v = snap.v[i]; if (!v) continue;
       if (m.ep !== v[9]) { m.ep = v[9]; const x = Math.round(v[0]), y = Math.round(v[1]); m.mv.place(y * W + (x + W) % W, v[2]); m.mv.dir = -1; }
+      const ease = Math.exp(-dt * 16); m.mv.jx *= ease; m.mv.jy *= ease;   // a late turn slides into the new corridor instead of jumping
       const b = isBun(i) ? snap.b[v[10]] : null; if (snap.ph !== 'play' || !v[3] || v[7] > 0 || (b && (b[3] === 0 || b[3] === 3))) continue;
       if (m.held >= 0 && m.mv.dir !== m.held) m.mv.want = m.held; else if (m.mv.want >= 0 && now - m.wantAt > 900) m.mv.want = -1;
       const sp = b ? bunSpeed(STATES[b[3]], snap.l, false) * 1.05 : vacSpeed(v[6] > 0, snap.l);
@@ -87,7 +88,7 @@ function mountDust(el, ctx) {
       } });
       if (auto && m.mv.dir < 0) m.mv.want = pilot(i, m.mv.tile());
     }
-    if (now - lastSend > 45 && snap.ph === 'play') { lastSend = now; for (const [i, m] of me) { const d = { x: r2(m.mv.x), y: r2(m.mv.y), d: m.mv.dir, tr: m.mv.trail.slice(-8), e: m.ep }; if (i !== ctx.seat && ctx.inputAs) ctx.inputAs(i, d); else ctx.input(d); } }
+    if (now - lastSend > 45 && snap.ph === 'play') { lastSend = now; for (const [i, m] of me) { const d = { x: r3d(m.mv.x), y: r3d(m.mv.y), d: m.mv.dir, tr: m.mv.trail.slice(-8), e: m.ep }; if (i !== ctx.seat && ctx.inputAs) ctx.inputAs(i, d); else ctx.input(d); } }
   }
   // the testing aid's simple driver: nearest crumb or battery not close to a hunting bunny
   function pilot(i, t) {
@@ -96,16 +97,19 @@ function mountDust(el, ctx) {
     for (let a = 0; a < q.length; a++) { const n = q[a], c = maze.crumbAt[n]; if ((c >= 0 && left[c] && !eaten.has(c)) || (maze.batteries.includes(n) && snap.ba[maze.batteries.indexOf(n)] === '1')) return first.get(n); for (const [, m] of nb(n)) if (!d.has(m) && dg(m) > d.get(n) + 3) { d.set(m, d.get(n) + 1); first.set(m, first.get(n)); q.push(m); } }
     let bd = -1, r = -1; for (const [k, n] of nb(t)) if (dg(n) > bd) { bd = dg(n); r = k; } return r;
   }
-  const glide = (key, x, y) => { const p = pos.get(key); if (!p) return [x, y]; const q = Math.min(1.15, (performance.now() - at) / iv), dx = p.x1 - p.x0, dy = p.y1 - p.y0; return Math.abs(dx) + Math.abs(dy) > 2.5 ? [p.x1, p.y1] : [p.x0 + dx * q, p.y0 + dy * q]; };
+  // everyone else is drawn a moment in the past, between two known positions on the room's own clock, so an update that
+  // arrives early or late does not make them stutter
+  const glide = (kind, i, x, y) => { let b = track.length - 1; if (b < 1) return [x, y]; while (b > 1 && track[b - 1].t >= shown) b--; const A = track[b - 1], B = track[b], p = A[kind][i], n = B[kind][i]; if (!p || !n) return [x, y]; const dx = n[0] - p[0], dy = n[1] - p[1]; if (Math.abs(dx) + Math.abs(dy) > 2.5) return [n[0], n[1]]; const q = Math.max(0, Math.min(1.5, (shown - A.t) / Math.max(1e-3, B.t - A.t))); return [p[0] + dx * q, p[1] + dy * q]; };
+  const clock = real => { const e = track[track.length - 1]; if (!e) return; const goal = e.t + Math.min(0.2, (performance.now() - e.at) / 1000) - gap * 1.25, off = goal - shown; shown = Math.abs(off) > 0.3 ? goal : shown + Math.max(0, real + off * Math.min(1, real * 5)); };
   function draw() {
     raf = requestAnimationFrame(draw); const now = performance.now(), real = Math.min(0.25, (now - last) / 1000), dt = Math.min(0.05, real); last = now; if (!snap || !maze) return;
-    own(now, real);
+    own(now, real); clock(real); const lx = m => m.mv.x + m.mv.jx, ly = m => m.mv.y + m.mv.jy;
     const vac = [], bun = []; let ending = false;
-    snap.v.forEach((v, i) => { if (v[10] >= 0 || (snap.m === 'hunt' && i !== snap.r)) return; const m = me.get(i), live = m && v[7] <= 0 && m.ep === v[9], [x, y] = live ? [m.mv.x, m.mv.y] : glide('v' + i, v[0], v[1]); if (v[6] > 0 && v[6] < 2) ending = true; vac.push({ i, x, y, dir: live ? m.mv.dir < 0 ? 1 : m.mv.dir : v[2], turbo: v[6], down: v[7], safe: v[8], alive: !!v[3], me: !!m }); });
-    snap.b.forEach((b, k) => { const m = b[4] >= 0 ? me.get(b[4]) : null, live = m && (b[3] === 1 || b[3] === 2), [x, y] = live ? [m.mv.x, m.mv.y] : glide('b' + k, b[0], b[1]); bun.push({ k, x, y, dir: live ? m.mv.dir : b[2], state: STATES[b[3]], seat: b[4] }); });
+    snap.v.forEach((v, i) => { if (v[10] >= 0 || (snap.m === 'hunt' && i !== snap.r)) return; const m = me.get(i), live = m && v[7] <= 0 && m.ep === v[9], [x, y] = live ? [lx(m), ly(m)] : glide('v', i, v[0], v[1]); if (v[6] > 0 && v[6] < 2) ending = true; vac.push({ i, x, y, dir: live ? m.mv.dir < 0 ? 1 : m.mv.dir : v[2], turbo: v[6], down: v[7], safe: v[8], alive: !!v[3], me: !!m, moving: snap.ph === 'play' && !(live && m.mv.stopped) }); });
+    snap.b.forEach((b, k) => { const m = b[4] >= 0 ? me.get(b[4]) : null, live = m && (b[3] === 1 || b[3] === 2), [x, y] = live ? [lx(m), ly(m)] : glide('b', k, b[0], b[1]); bun.push({ k, x, y, dir: live ? m.mv.dir : b[2], state: STATES[b[3]], seat: b[4] }); });
     const k = cv.width / Math.max(1, wrap.clientWidth); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(k, 0, 0, k, 0, 0);
     let P;
-    if (r3) { r3.render({ now, dt, vac, bun, snackOn: !!snap.sn, battOn: [...snap.ba].map(Number), ending, clear: snap.ph === 'clear' }); P = r3.project; }
+    if (r3) { r3.render({ now, dt, real, fill: left.length ? 1 - left.reduce((n, x) => n + x, 0) / left.length : 0, vac, bun, snackOn: !!snap.sn, battOn: [...snap.ba].map(Number), ending, clear: snap.ph === 'clear' }); P = r3.project; }
     else if (no3) P = flat(vac, bun, now); else return;
     // names over people's characters, and points floating up
     g.textAlign = 'center'; g.lineJoin = 'round'; const tag = (t, x, y, c, s = 13) => { g.font = `700 ${s}px Rajdhani`; g.lineWidth = 4; g.strokeStyle = '#000b'; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
@@ -166,11 +170,10 @@ function mountDust(el, ctx) {
   raf = requestAnimationFrame(draw);
   return {
     update(s) {
-      const now = performance.now(); if (at) iv += (Math.min(260, Math.max(25, now - at)) - iv) * 0.2;
-      const put = (k, x, y) => { const p = pos.get(k); if (!p) pos.set(k, { x0: x, y0: y, x1: x, y1: y }); else { const q = Math.min(1.15, (now - at) / iv), far = Math.abs(p.x1 - p.x0) + Math.abs(p.y1 - p.y0) > 2.5; p.x0 = far ? p.x1 : p.x0 + (p.x1 - p.x0) * q; p.y0 = far ? p.y1 : p.y0 + (p.y1 - p.y0) * q; p.x1 = x; p.y1 = y; } };
+      const now = performance.now();
       const key = `${s.sd}:${s.l}:${s.r}`; const fresh = key !== mazeKey; snap = s;
-      if (fresh) { mazeKey = key; maze = new Maze(s.sd); eaten.clear(); pos.clear(); left = new Uint8Array(maze.crumbs.length).fill(1); if (r3) load3(); }
-      s.v.forEach((v, i) => put('v' + i, v[0], v[1])); s.b.forEach((b, i) => put('b' + i, b[0], b[1])); at = now;
+      if (fresh) { mazeKey = key; maze = new Maze(s.sd); eaten.clear(); track.length = 0; left = new Uint8Array(maze.crumbs.length).fill(1); if (r3) load3(); }
+      const e = track[track.length - 1]; if (e && s.t < e.t) track.length = 0; if (!e || s.t > e.t) { if (e && s.t > e.t) gap += (Math.min(0.25, s.t - e.t) - gap) * 0.15; track.push({ t: s.t, at: now, v: s.v, b: s.b }); if (track.length > 12) track.shift(); }
       for (let i = 0; i < left.length; i++) { const on = (parseInt(s.cr[i >> 2], 16) >> (i & 3)) & 1; if (!on) { if (left[i]) { left[i] = 0; eaten.delete(i); r3?.crumb(i, false); } } else if (eaten.has(i) && now - eaten.get(i) > 1200) { eaten.delete(i); r3?.crumb(i, true); } }
       events(s); showHud(s); banner(s); card(s);
     },
@@ -179,9 +182,9 @@ function mountDust(el, ctx) {
 }
 
 export default {
-  meta: { levels: true, couch: true, id: 'dustup', name: 'Dust Up', min: 1, max: 6, realtime: true, hz: 20, wide: true,
+  meta: { levels: true, couch: true, id: 'dustup', name: 'Dust Up', min: 1, max: 6, realtime: true, hz: 30, wide: true,
     blurb: 'You are a robot vacuum. Eat every crumb before the dust bunnies get you.',
-    rules: 'Steer your vacuum through the house and eat every crumb. The dust bunnies are after you: <b>Fluff</b> comes straight at you, <b>Lint</b> cuts you off, <b>Mopsy</b> guards the batteries, and <b>Tumble</b> wanders until you are close, then sprints. Grab a <b>battery</b> to go turbo for a few seconds: the bunnies turn pale and you can suck them up for 100, 300, 700, then 1,500 points. Snacks show up by the dust pile twice per house. The tunnel at the sides takes you across; bunnies are slow in it. No two houses are the same.<br><br><b>Controls.</b> Swipe the way you want to go (you can keep your finger down), or arrow keys / WASD. Turns can be asked for early. Sharing one computer: first person arrows, second WASD, third IJKL, fourth number pad 8456. Sharing one phone: left half and right half of the screen.<br><br><b>Modes.</b> <b>Clean-up</b>: together, three lives each, a new and faster house every time you finish one; extra life at 10,000. <b>Dust-off</b>: two minutes, most points wins; while turbo you can knock other vacuums out for 500. <b>Bunny hunt</b>: each player gets one minute as the vacuum while everyone else plays the bunnies (400 points for the catch). Solo is always Clean-up.',
+    rules: 'Steer your vacuum through the house and eat every crumb. The dust bunnies are after you: <b>Fluff</b> comes straight at you, <b>Lint</b> cuts you off, <b>Mopsy</b> guards the batteries, and <b>Tumble</b> wanders until you are close, then sprints. Grab a <b>battery</b> to go turbo for a few seconds: the bunnies turn pale and you can suck them up for 100, 300, 700, then 1,500 points. Snacks show up by the dust pile twice per house. The tunnel at the sides takes you across; bunnies are slow in it. No two houses are the same.<br><br><b>Controls.</b> Swipe the way you want to go (you can keep your finger down), or arrow keys / WASD. Ask for a turn early, or just after the corner: it still counts. Sharing one computer: first person arrows, second WASD, third IJKL, fourth number pad 8456. Sharing one phone: left half and right half of the screen.<br><br><b>Modes.</b> <b>Clean-up</b>: together, three lives each, a new and faster house every time you finish one; extra life at 10,000. <b>Dust-off</b>: two minutes, most points wins; while turbo you can knock other vacuums out for 500. <b>Bunny hunt</b>: each player gets one minute as the vacuum while everyone else plays the bunnies (400 points for the catch). Solo is always Clean-up.',
     options: [{ key: 'mode', label: 'Mode', def: 'team', choices: [['Clean-up (co-op)', 'team'], ['Dust-off (versus)', 'versus'], ['Bunny hunt', 'hunt']] }] },
   setup, input, step, snapshot, botInput,
   mount(el, ctx) { return mountDust(el, ctx); },
