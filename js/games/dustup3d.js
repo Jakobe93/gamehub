@@ -59,7 +59,7 @@ export function make3D(wrap, { coarse, colors, whole }) {
 
   // ---- the house ----
   let house = null, crumbs = null, batts = [], snack = null, room = ROOMS[0]; const D = new THREE.Object3D();
-  const free = o => o?.traverse(c => { c.geometry?.dispose(); if (c.material) { c.material.map?.dispose(); c.material.dispose(); } });
+  const free = o => o?.traverse(c => { c.geometry?.dispose(); for (const m of [c.material].flat()) if (m) { m.map?.dispose(); m.dispose(); } });
   function build(mz, lvl) {
     if (house) { scene.remove(house); free(house); } house = new THREE.Group(); scene.add(house); room = ROOMS[(lvl - 1) % ROOMS.length];
     renderer.setClearColor(room.bg); moon.color.set(room.moon); hemi.groundColor.set(room.wall).multiplyScalar(0.5);
@@ -174,8 +174,9 @@ export function make3D(wrap, { coarse, colors, whole }) {
       if (v.turbo > 0 && Math.random() < dt * 22) puff(v.x, v.y, 1, 0xfde047, { sp: 0.8, life: 0.4 });
     }
     for (const [i, g] of vacs) if (!seen.has(i)) { scene.remove(g); vacs.delete(i); } seen.clear();
+    const slot = new Set();   // two in the same spot of the pen would show through each other: only the first is drawn
     for (const b of s.bun) {
-      seen.add(b.k); let g = buns.get(b.k); if (!g) buns.set(b.k, g = bunny(b.k)); const u = g.userData, sc = b.state === 'scared'; g.visible = b.state !== 'gone'; if (!g.visible) continue;
+      seen.add(b.k); let g = buns.get(b.k); if (!g) buns.set(b.k, g = bunny(b.k)); const u = g.userData, sc = b.state === 'scared'; g.visible = b.state !== 'gone'; if (b.state === 'pen') { const q = Math.round(b.x); if (slot.has(q)) g.visible = false; slot.add(q); } if (!g.visible) continue;
       const moving = b.state !== 'pen', hop = Math.abs(Math.sin(now / (sc ? 85 : 105) + u.hop)); g.position.set(b.x + (sc ? Math.sin(now / 25 + b.k) * 0.03 : 0), moving ? hop * 0.13 : hop * 0.05, b.y);
       // bodies face where they go, but never turn their back fully, so the eyes always read
       const a = b.dir === 0 ? 0.95 : b.dir === 2 ? -0.95 : b.dir === 3 ? 0.35 : 0; g.rotation.y = turn(u, a, Math.min(1, dt * 12)); const lk = Math.max(0, b.dir), dx = DIRS[lk][0], dy = DIRS[lk][1];
