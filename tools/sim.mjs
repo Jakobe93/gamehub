@@ -1,7 +1,7 @@
 // Bot-vs-bot run of every game with bots: node tools/sim.mjs [game,game] [runs]
 import { clone } from '../js/engine.js';
 const only = process.argv[2];
-const ids = only ? only.split(',') : ['tictactoe','connect4','checkers','chess','fivedice','farkle','ludo','hearts','spades','euchre','cribbage','liars','durak','landlord','wordsmith','trivia','holdem','drawpoker','blackjack','baccarat','clash','fleet','backgammon','stackup','dominoes','roulette','craps','slots','snakepit','conquest','susstation','mahjong','chinesecheckers','megacheckers','starswarm','airhockey','solitaire','blockfall','pool','shuffle','ninepots','bubbles','dashrun'];
+const ids = only ? only.split(',') : ['tictactoe','connect4','checkers','chess','fivedice','farkle','ludo','hearts','spades','euchre','cribbage','liars','durak','landlord','wordsmith','trivia','holdem','drawpoker','blackjack','baccarat','clash','fleet','backgammon','stackup','dominoes','roulette','craps','slots','snakepit','conquest','susstation','mahjong','chinesecheckers','megacheckers','starswarm','airhockey','solitaire','blockfall','pool','shuffle','ninepots','bubbles','dashrun','dustup'];
 const runs = +(process.argv[3] || 3);
 { const fs = await import('fs'); const v = JSON.parse(fs.readFileSync(new URL('./version.json', import.meta.url))).version, app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8').match(/BUILD = '([^']+)'/)?.[1];
   if (v !== app) { console.log(`VERSION MISMATCH: tools/version.json ${v} vs js/app.js BUILD ${app}`); process.exit(1); } }

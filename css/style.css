@@ -1214,3 +1214,13 @@ select.inp { appearance: auto; }
 @media (max-width: 420px) { .bs-levels { grid-template-columns: repeat(5, 1fr); } }
 /* Dash Run */
 .dr-score { font: 700 44px Rajdhani; color: #fde68a; letter-spacing: .04em; text-shadow: 0 2px 8px #0008; }
+/* Dust Up */
+.du-hud { position: absolute; inset: 0 0 auto 0; display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; padding: 8px 10px; pointer-events: none; z-index: 2; }
+.du-side { display: grid; gap: 4px; justify-items: start; align-content: start; } .du-side.r { justify-items: end; }
+.du-chip { display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 7px; border-radius: 8px; background: #070b16b8; color: #e2e8f0; font: 600 14px Rajdhani; border-left: 3px solid var(--c); }
+.du-chip i { display: none; } .du-chip b { font-size: 17px; color: #fff; font-variant-numeric: tabular-nums; } .du-chip em { font: 700 11px Rajdhani; color: var(--c); letter-spacing: 1px; } .du-chip span { max-width: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.du-chip.turbo { background: #4a3d06cc; } .du-chip.turbo b { color: #fde047; } .du-chip.out { opacity: .45; }
+.du-mid { text-align: center; color: #fff; font: 700 22px Rajdhani; line-height: 1; text-shadow: 0 2px 6px #000; } .du-mid span { display: block; font: 600 12px Rajdhani; color: #cbd5e1; margin-top: 3px; } .du-mid.hot b { color: #fca5a5; }
+.du-big { position: absolute; left: 0; right: 0; top: 40%; display: none; justify-items: center; gap: 4px; text-align: center; pointer-events: none; z-index: 2; padding: 14px 10px; background: linear-gradient(90deg, #070b1600, #070b16d9 25%, #070b16d9 75%, #070b1600); } .du-big.on { display: grid; animation: pop .25s; }
+.du-big b { font: 700 clamp(30px, 6vw, 46px) Rajdhani; color: #fff; } .du-big span { font: 600 16px Rajdhani; color: #cbd5e1; }
+@media (max-width: 640px) { .du-chip { font-size: 12px; padding: 2px 7px 2px 5px; gap: 5px; } .du-chip b { font-size: 14px; } .du-chip span { max-width: 58px; } }
