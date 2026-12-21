@@ -108,8 +108,9 @@ function snapshot(st, seat, frame) {
 const ART = {};
 const img = p => { if (!ART[p]) { const im = new Image(); im.src = asset(p); ART[p] = im; } return ART[p]; };
 const ok = im => im && im.complete && im.naturalWidth > 0;
-const NAMES = ['', 'red', 'orange', 'yellow', 'green', 'cyan', 'blue', 'purple', 'pink'];
-const HEX = ['', '#ef4444', '#f97316', '#facc15', '#22c55e', '#22d3ee', '#3b82f6', '#a855f7', '#ec4899', '#94a3b8', '#fbbf24', '', '#111', '#fff'];
+// colour 1, 2, 3 ... in the order that keeps a board with few colours easy to tell apart
+const NAMES = ['', 'red', 'blue', 'green', 'yellow', 'purple', 'cyan', 'orange', 'pink'];
+const HEX = ['', '#ef4444', '#3b82f6', '#22c55e', '#facc15', '#a855f7', '#22d3ee', '#f97316', '#ec4899', '#94a3b8', '#fbbf24', '', '#111', '#fff'];
 const SPRITE = k => k >= 1 && k <= 8 ? `assets/bubbles/b-${NAMES[k]}.png` : k === STONE ? 'assets/bubbles/s-stone.png' : k === STAR ? 'assets/bubbles/s-star.png' : k === BOMB ? 'assets/bubbles/s-bomb.png' : 'assets/bubbles/s-rainbow.png';
 const WORLDS = ['lagoon', 'candy', 'forest'];
 const LAUNCH = { lagoon: '', candy: '-candy', forest: '-forest' };
@@ -135,7 +136,7 @@ function mountBubbles(el, ctx) {
 
   let room = null, mode = 'race', board = null, startAt = 0, ackId = 0, lastReport = 0, finished = 0, pics = [], world = 'lagoon';
   let level = 0, picking = false, sent = 0, startCount = 0, shotDots = 0;
-  let angle = Math.PI / 2, flying = null, slide = 0, shake = 0, aiming = false, keyDir = 0;
+  let angle = Math.PI / 2, mouth = 3.6, flying = null, slide = 0, shake = 0, aiming = false, keyDir = 0;
   const fx = [], texts = [];
   const settle = () => { for (const k of ['l-base', 'l-barrel']) img(`assets/bubbles/${k}${LAUNCH[world]}.png`); img(`assets/bubbles/bg-${world}.jpg`); };
 
@@ -171,7 +172,7 @@ function mountBubbles(el, ctx) {
     if (!live() || flying) return;
     const { path } = board.trace(angle);
     let len = 0; for (let i = 1; i < path.length; i++) len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]);
-    flying = { kind: board.queue[0], path, len, d: 0, a: angle };
+    flying = { kind: board.queue[0], path, len, d: Math.min(mouth, len), a: angle };
     snd(Math.random() < 0.5 ? 'bub-shoot1' : 'bub-shoot2', 0.55, 0.95 + Math.random() * 0.1, 'flip');
   };
   const pd = e => {
@@ -299,15 +300,15 @@ function mountBubbles(el, ctx) {
       let firstBounce = left; { let acc = 0; for (let i = 1; i < path.length - 1; i++) { acc += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]); if (Math.abs(path[i][0] - R) < 0.2 || Math.abs(path[i][0] - (FW - R)) < 0.2) { firstBounce = acc; break; } } }
       const show = Math.min(left, firstBounce + 7), step = 1.05; shotDots = (shotDots + dt * 3) % step;
       g.fillStyle = '#ffffffcc';
-      for (let d = 1.6 + shotDots; d < show; d += step) { const [px, py] = along(path, d), [qx, qy] = P(px, py), fade = Math.min(1, (show - d) / 3); g.globalAlpha = fade * 0.85; g.beginPath(); g.arc(qx, qy, u * 0.16, 0, 7); g.fill(); }
+      for (let d = mouth + 1.3 + shotDots; d < show; d += step) { const [px, py] = along(path, d), [qx, qy] = P(px, py), fade = Math.min(1, (show - d) / 3); g.globalAlpha = fade * 0.85; g.beginPath(); g.arc(qx, qy, u * 0.16, 0, 7); g.fill(); }
       g.globalAlpha = 1;
     }
     // launcher: barrel behind the base, the loaded bubble on top
     const base = img(`assets/bubbles/l-base${LAUNCH[world]}.png`), barrel = img(`assets/bubbles/l-barrel${LAUNCH[world]}.png`), [lx, ly] = P(...SHOOT);
-    if (ok(barrel)) { const bw = 2.5 * u, bh = bw * barrel.naturalHeight / barrel.naturalWidth; g.save(); g.translate(lx, ly + u * 0.6); g.rotate(Math.PI / 2 - angle); g.drawImage(barrel, -bw / 2, -bh * 0.95, bw, bh); g.restore(); }
+    if (ok(barrel)) { const bw = 2.2 * u, bh = bw * barrel.naturalHeight / barrel.naturalWidth; mouth = bh / u * 0.84; g.save(); g.translate(lx, ly); g.rotate(Math.PI / 2 - angle); g.drawImage(barrel, -bw / 2, -bh * 0.95, bw, bh); g.restore(); }
     if (ok(base)) { let bh = 4.1 * u, bw = bh * base.naturalWidth / base.naturalHeight; if (bw > 6.2 * u) { bw = 6.2 * u; bh = bw * base.naturalHeight / base.naturalWidth; } g.drawImage(base, lx - bw / 2, ly - u * 0.25, bw, bh); }
     if (board.queue && !board.over) {
-      if (!flying) bubble(board.queue[0], SHOOT[0], SHOOT[1]);
+      if (!flying) bubble(board.queue[0], SHOOT[0] + Math.cos(angle) * mouth, SHOOT[1] - Math.sin(angle) * mouth, 0.8);
       const [nx, ny] = P(...NEXT); g.fillStyle = '#05081488'; g.beginPath(); g.arc(nx, ny, u * 1.05, 0, 7); g.fill(); g.strokeStyle = '#ffffff40'; g.lineWidth = 1.5; g.stroke();
       bubble(board.queue[1], NEXT[0], NEXT[1], 0.78);
       g.fillStyle = '#e2e8f0aa'; g.font = `700 ${Math.round(u * 0.62)}px Rajdhani`; g.textAlign = 'center'; g.fillText('SWAP', nx, ny + u * 1.62);
