@@ -1,6 +1,6 @@
 # gamehub
 
-Game Night: a static web app (installable PWA) with 42 party, board, card, casino and arcade games (five real-time games, Blockfall, Air Hockey, Star Swarm, Snake Pit and Sus Station, on `js/rt.js`) for up to 6 players.
+Game Night: a static web app (installable PWA) with 43 party, board, card, casino and arcade games (five real-time games, Blockfall, Air Hockey, Star Swarm, Snake Pit and Sus Station, on `js/rt.js`) for up to 6 players.
 Not a FiveM resource: nxt-md lists it under `tools/repos-other.json` (ignore), so the resource
 checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 
@@ -13,7 +13,7 @@ checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 - Player text reaches the page as text (`h()` text nodes / `textContent`), never `innerHTML`.
 - Variants of one game share a lobby card: `FAMILIES` in `js/games/index.js` (Checkers, Poker).
 - Original names only for trademarked games (Landlord, Wordsmith, Five Dice, Sketchy, Spy Words,
-  Liar's Table), no third-party logos or artwork.
+  Liar's Table, Nine Pots), no third-party logos or artwork.
 
 ## Checks before a push
 

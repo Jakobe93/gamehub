@@ -1172,3 +1172,33 @@ select.inp { appearance: auto; }
 .sb-banner { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: none; text-align: center; background: #0d1222ee; border: 1px solid #ffffff22; border-radius: 14px; padding: 14px 22px; color: #e2e8f0; z-index: 3; pointer-events: none; animation: pop .25s; }
 .sb-banner.on { display: block; } .sb-banner h2 { margin: 0; font: 700 30px Rajdhani; letter-spacing: .1em; } .sb-banner p { margin: 4px 0 0; font: 700 20px Rajdhani; }
 @media (max-width: 520px) { .sb-hud { grid-template-columns: 1fr 1fr; } .sb-status { grid-column: 1 / -1; grid-row: 2; font-size: 13px; } }
+/* Nine Pots */
+.np { display: grid; gap: 8px; }
+.np-top { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 10px; align-items: start; justify-content: center; }
+.np-board { position: relative; aspect-ratio: 1; width: 100%; background-size: cover; border-radius: 12px; box-shadow: 0 8px 24px #0009; }
+.np-pot { position: absolute; transform: translate(-50%, -50%); width: 15%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; }
+.np-pot.centre { width: 21%; }
+.np-pot.flash { animation: npflash .9s ease-out; }
+@keyframes npflash { 0% { box-shadow: 0 0 0 0 #fde047; } 40% { box-shadow: 0 0 0 10px #fde04799; } 100% { box-shadow: 0 0 0 0 #fde04700; } }
+.np-lab { position: absolute; top: 4%; font: 700 clamp(10px, 2.6vw, 15px) Rajdhani, sans-serif; color: #f8fafc; text-shadow: 0 1px 2px #000; white-space: nowrap; }
+.np-lab.red { color: #fca5a5; }
+.np-pile { position: relative; width: 46%; aspect-ratio: 1; } .np-pile img { position: absolute; inset: 0; width: 100%; filter: drop-shadow(0 2px 2px #0008); }
+.np-n { position: absolute; bottom: 6%; font: 700 clamp(11px, 2.8vw, 16px) Rajdhani; color: #fde047; text-shadow: 0 1px 2px #000; }
+.np-seats { display: grid; gap: 4px; align-content: start; }
+.np-seat { display: grid; grid-template-columns: 10px 1fr auto auto auto; gap: 6px; align-items: center; padding: 5px 8px; border-radius: 8px; background: #0b0f1a; border: 1px solid #ffffff12; font: 600 14px Rajdhani, sans-serif; }
+.np-seat i { width: 10px; height: 10px; border-radius: 50%; } .np-seat .np-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-seat .np-dl { position: relative; padding: 0 5px; border-radius: 6px; background: #f8fafc; color: #111; font-weight: 700; margin-left: -4px; }
+.np-seat .np-ch { color: #fde047; font-weight: 700; } .np-seat .np-cc { color: #94a3b8; font-size: 12px; }
+.np-seat.on { border-color: #fde04788; background: #fde0470f; } .np-seat.out { opacity: .4; } .np-seat.folded .np-nm { text-decoration: line-through; opacity: .6; }
+.np-show { display: grid; gap: 4px; padding: 8px; border-radius: 10px; background: #0b0f1acc; }
+.np-sh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 600 14px Rajdhani; } .np-sh.win { color: #fde047; } .np-five { display: flex; gap: 2px; }
+.np-run { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; min-height: 56px; padding: 6px; border-radius: 10px; background: #0b3d2a66; }
+.np-rc { position: relative; display: grid; justify-items: center; animation: pop .2s; } .np-rc i { width: 70%; height: 3px; border-radius: 2px; margin-top: 2px; }
+.np-rc b { position: absolute; top: -8px; right: -6px; background: #fde047; color: #111; border-radius: 8px; padding: 0 4px; font: 700 11px Rajdhani; }
+.np-rc.got .card { box-shadow: 0 0 0 2px #fde047; }
+.np-sum { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #0b0f1a; font: 600 14px Rajdhani; text-align: center; } .np-sum div { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; color: #cbd5e1; }
+.np-hand { display: grid; gap: 4px; justify-items: center; } .np-suit { display: flex; flex-wrap: wrap; justify-content: center; } .np-suit .card { margin-right: -10px; } .np-suit .card:last-child { margin-right: 0; }
+.np-act { gap: 6px; flex-wrap: wrap; }
+@media (max-width: 640px) { .np-top { grid-template-columns: 1fr; } .np-seats { grid-template-columns: 1fr 1fr; } }
+.np-show, .np-run { --cardw: clamp(30px, 7.5vw, 44px); } .np-hand { --cardw: clamp(38px, 11vw, 58px); }
+.np-show .card.small, .np-run .card.small, .np-hand .card.small { width: var(--cardw); height: calc(var(--cardw) * 1.4); }
