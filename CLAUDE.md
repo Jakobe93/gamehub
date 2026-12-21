@@ -1,6 +1,6 @@
 # gamehub
 
-Game Night: a static web app (installable PWA) with 44 party, board, card, casino and arcade games (six real-time games, Blockfall, Pop Shot, Air Hockey, Star Swarm, Snake Pit and Sus Station, on `js/rt.js`) for up to 6 players.
+Game Night: a static web app (installable PWA) with 45 party, board, card, casino and arcade games (seven real-time games, Blockfall, Pop Shot, Dash Run, Air Hockey, Star Swarm, Snake Pit and Sus Station, on `js/rt.js`) for up to 6 players.
 Not a FiveM resource: nxt-md lists it under `tools/repos-other.json` (ignore), so the resource
 checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 

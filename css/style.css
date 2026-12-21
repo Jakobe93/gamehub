@@ -1212,3 +1212,5 @@ select.inp { appearance: auto; }
 .bs-lv span i, .bs-stars i { font-style: normal; color: #ffffff2e; } .bs-lv span i.on, .bs-stars i.on { color: #fde68a; }
 .bs-stars { font-size: 40px; letter-spacing: .15em; text-shadow: 0 2px 8px #0008; }
 @media (max-width: 420px) { .bs-levels { grid-template-columns: repeat(5, 1fr); } }
+/* Dash Run */
+.dr-score { font: 700 44px Rajdhani; color: #fde68a; letter-spacing: .04em; text-shadow: 0 2px 8px #0008; }

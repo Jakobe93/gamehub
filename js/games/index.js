@@ -38,6 +38,7 @@ import starswarm from './starswarm.js';
 import airhockey from './airhockey.js';
 import blockfall from './blockfall.js';
 import bubbles from './bubbles.js';
+import dashrun from './dashrun.js';
 import solitaire from './solitaire.js';
 import pool from './pool.js';
 import shuffle from './shuffle.js';
@@ -49,12 +50,12 @@ const CAT = {
   casino: [slots, roulette, craps, holdem, blackjack, drawpoker, baccarat],
   board: [chinesecheckers, megacheckers, mahjong, conquest, fleet, backgammon, dominoes, landlord, wordsmith, chess, checkers, ludo, connect4, tictactoe],
   dice: [fivedice, farkle],
-  arcade: [bubbles, shuffle, pool, blockfall, starswarm, airhockey, snakepit],
+  arcade: [dashrun, bubbles, shuffle, pool, blockfall, starswarm, airhockey, snakepit],
   party: [susstation, sketchy, spywords, trivia],
 };
 for (const [cat, games] of Object.entries(CAT)) for (const g of games) g.meta.cat = cat;
 
-export const GAME_LIST = [bubbles, ninepots, shuffle, pool, blockfall, solitaire, airhockey, starswarm, chinesecheckers, megacheckers, mahjong, susstation, conquest, snakepit, fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, slots, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
+export const GAME_LIST = [dashrun, bubbles, ninepots, shuffle, pool, blockfall, solitaire, airhockey, starswarm, chinesecheckers, megacheckers, mahjong, susstation, conquest, snakepit, fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, slots, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
 export const GAMES = Object.fromEntries(GAME_LIST.map(g => [g.meta.id, g]));
 
 // Variants of one game share a single card in the lobby (and on the home screen), with a picker for the variant
