@@ -303,7 +303,7 @@ function render(el, st, ctx) {
   // poker showdown, then the run
   if (st.showdown && st.phase !== 'bet' && (S.shown === 0 || st.phase === 'summary')) wrap.append(h('div', { class: 'np-show' }, st.showdown.map(s => h('div', { class: 'np-sh' }, h('span', null, `${s.seat === me ? 'You' : st.p[s.seat].name}: ${s.name}`), h('div', { class: 'np-five' }, s.cards.map(c => cardEl(c, { small: true, k: null })))))));
   if (st.run.length || st.phase === 'run') {
-    const tail = shownRun.slice(-14);
+    const tail = shownRun.slice(innerWidth < 640 ? -8 : -14);
     wrap.append(h('div', { class: 'np-run' }, tail.map((e, i) => h('div', { class: 'np-rc' + (e.got.length ? ' got' : '') }, cardEl(e.card, { small: true, k: null }), h('i', { style: { background: COLORS[e.seat] } }), e.got.length ? h('b', null, `+${e.take}`) : null))));
   }
   if (st.phase === 'summary' && !catching) {
@@ -317,8 +317,10 @@ function render(el, st, ctx) {
   const hand = st.hands[me] || [], myTurn = st.turn === me && !catching && !st.done;
   const leadOk = myTurn && st.phase === 'run' ? leadOptions(st, me) : [];
   if (Array.isArray(hand) && hand.length && hand[0]) {
-    const bySuit = 'SHDC'.split('').map(s => hand.filter(c => c.s === s).sort((a, b) => a.r - b.r)).filter(x => x.length);
-    wrap.append(h('div', { class: 'np-hand' }, bySuit.map(row => h('div', { class: 'np-suit' }, row.map(c => { const ok = leadOk.some(x => same(x, c)); return cardEl(c, { small: true, k: null, dim: leadOk.length && !ok, onclick: ok ? () => ctx.send({ type: 'lead', card: c }) : null }); })))));
+    // two rows, reds and blacks, suits kept together; each row overlaps its cards just enough to fit the screen
+    const suit = s => hand.filter(c => c.s === s).sort((a, b) => a.r - b.r);
+    const rows = [[...suit('H'), ...suit('D')], [...suit('S'), ...suit('C')]].filter(x => x.length);
+    wrap.append(h('div', { class: 'np-hand' }, rows.map(row => h('div', { class: 'np-suit', style: { '--n': row.length } }, row.map(c => { const ok = leadOk.some(x => same(x, c)); return cardEl(c, { small: true, k: null, dim: leadOk.length && !ok, onclick: ok ? () => ctx.send({ type: 'lead', card: c }) : null }); })))));
   } else if (st.hands[me] && !st.done) wrap.append(h('p', { class: 'muted center' }, 'No cards left'));
   const bar = h('div', { class: 'row center np-act' });
   if (myTurn && st.phase === 'widow') bar.append(btn('Take the widow', () => ctx.send({ type: 'widow', take: true }), 'primary'), btn('Keep my hand', () => ctx.send({ type: 'widow', take: false }), 'ghost'));

@@ -1174,7 +1174,7 @@ select.inp { appearance: auto; }
 @media (max-width: 520px) { .sb-hud { grid-template-columns: 1fr 1fr; } .sb-status { grid-column: 1 / -1; grid-row: 2; font-size: 13px; } }
 /* Nine Pots */
 .np { display: grid; gap: 8px; }
-.np-top { display: grid; grid-template-columns: minmax(0, 420px) 1fr; gap: 10px; align-items: start; justify-content: center; }
+.np-top { display: grid; grid-template-columns: minmax(0, min(420px, 48vh)) 1fr; gap: 10px; align-items: start; justify-content: center; }
 .np-board { position: relative; aspect-ratio: 1; width: 100%; background-size: cover; border-radius: 12px; box-shadow: 0 8px 24px #0009; }
 .np-pot { position: absolute; transform: translate(-50%, -50%); width: 15%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; }
 .np-pot.centre { width: 21%; }
@@ -1197,8 +1197,17 @@ select.inp { appearance: auto; }
 .np-rc b { position: absolute; top: -8px; right: -6px; background: #fde047; color: #111; border-radius: 8px; padding: 0 4px; font: 700 11px Rajdhani; }
 .np-rc.got .card { box-shadow: 0 0 0 2px #fde047; }
 .np-sum { display: grid; gap: 4px; padding: 8px 10px; border-radius: 10px; background: #0b0f1a; font: 600 14px Rajdhani; text-align: center; } .np-sum div { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; color: #cbd5e1; }
-.np-hand { display: grid; gap: 4px; justify-items: center; } .np-suit { display: flex; flex-wrap: wrap; justify-content: center; } .np-suit .card { margin-right: -10px; } .np-suit .card:last-child { margin-right: 0; }
+.np-hand { display: grid; gap: 6px; justify-items: center; } .np-suit { display: flex; justify-content: center; max-width: 100%; }
+.np-suit .card { flex: none; margin-right: min(4px, calc((min(100vw - 28px, 760px) - var(--n) * var(--cardw)) / max(1, var(--n) - 1))); } .np-suit .card:last-child { margin-right: 0; }
 .np-act { gap: 6px; flex-wrap: wrap; }
-@media (max-width: 640px) { .np-top { grid-template-columns: 1fr; } .np-seats { grid-template-columns: 1fr 1fr; } }
-.np-show, .np-run { --cardw: clamp(30px, 7.5vw, 44px); } .np-hand { --cardw: clamp(38px, 11vw, 58px); }
-.np-show .card.small, .np-run .card.small, .np-hand .card.small { width: var(--cardw); height: calc(var(--cardw) * 1.4); }
+@media (max-width: 640px) { .np-top { grid-template-columns: 1fr; justify-items: center; } .np-board { width: min(100%, 36vh, 36dvh); } .np-seats { grid-template-columns: 1fr 1fr; width: 100%; } }
+.np-show, .np-run { --npw: clamp(40px, 10.5vw, 56px); } .np-hand { --npw: clamp(52px, 15.5vw, min(72px, 8vh)); }
+.np-show .card.small, .np-run .card.small, .np-hand .card.small { --cardw: var(--npw); }
+/* Pop Shot */
+.bs-pick { max-width: min(560px, 94vw); }
+.bs-levels { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.bs-lv { display: grid; gap: 1px; padding: 6px 2px; border-radius: 10px; border: 1px solid #ffffff2a; background: #0b1224cc; color: #e2e8f0; font: 700 18px Rajdhani; cursor: pointer; }
+.bs-lv span { font-size: 11px; color: #fde68a; letter-spacing: .05em; } .bs-lv.done { border-color: #fde68a66; } .bs-lv:not(.locked):hover { background: #1e3a8acc; }
+.bs-lv.locked { opacity: .45; cursor: default; } .bs-lv.locked span { color: #94a3b8; }
+.bs-stars { font-size: 40px; color: #fde68a; letter-spacing: .15em; text-shadow: 0 2px 8px #0008; }
+@media (max-width: 420px) { .bs-levels { grid-template-columns: repeat(5, 1fr); } }
