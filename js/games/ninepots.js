@@ -20,12 +20,16 @@ const START_CHIPS = 100, BET = 2, MAX_RAISES = 3;
 const byRank = (a, b) => a.r - b.r || 'SHDC'.indexOf(a.s) - 'SHDC'.indexOf(b.s);
 const hasPay = hand => POTS.some(p => p.card && hand.some(c => same(c, p.card))) || (hand.some(c => same(c, { r: 13, s: 'D' })) && hand.some(c => same(c, { r: 14, s: 'D' })))
   || 'SHDC'.split('').some(s => [7, 8, 9].every(r => hand.some(c => c.r === r && c.s === s)));
+// people play every card of theirs in the run themselves; bots' cards (and everyone's with Runs on automatic) play on their own
+const manual = (st, s) => !st.auto && !st.p[s].bot;
+const cardName = c => `${rankLabel(c.r)}${suitSym(c.s)}`;
 const active = st => st.p.map((_, i) => i).filter(i => !st.out[i]);
 const nextActive = (st, from) => { for (let k = 1; k <= st.p.length; k++) { const s = (from + k) % st.p.length; if (!st.out[s]) return s; } return from; };
 
 function setup(p, o = {}) {
   const rounds = [5, 8, 12, 0].includes(+o.rounds) ? +o.rounds : 8;
-  const st = { p, chips: p.map(() => START_CHIPS), pots: Object.fromEntries(POTS.map(x => [x.k, 0])), dealer: Math.floor(Math.random() * p.length), round: 0, rounds, betting: o.betting !== 'off',
+  const st = { p, chips: p.map(() => START_CHIPS), pots: Object.fromEntries(POTS.map(x => [x.k, 0])), dealer: Math.floor(Math.random() * p.length), round: 0, rounds, betting: o.betting !== 'off', auto: o.runs === 'auto' || (!!o.local && p.filter(x => !x.bot).length > 1), need: null,   // sharing one device would mean passing it for every card
+   
     out: p.map(() => false), phase: 'deal', hands: [], widow: [], run: [], msg: '', log: [], done: null, runN: 0 };
   newRound(st);
   return st;
@@ -43,7 +47,7 @@ function newRound(st) {
   st.hands = st.p.map(() => []); st.widow = [];
   d.forEach((c, k) => { const slot = k % (n + 1); if (slot === n) st.widow.push(c); else st.hands[order[slot]].push(c); });
   st.hands.forEach(hd => hd.sort(byRank)); st.widow.sort(byRank);
-  st.run = []; st.runN = 0; st.lead = null; st.showdown = null; st.summary = null; st.swapped = null;
+  st.run = []; st.runN = 0; st.lead = null; st.need = null; st.showdown = null; st.summary = null; st.swapped = null;
   st.folded = st.p.map((_, i) => st.out[i]);
   if (hasPay(st.hands[st.dealer])) { st.msg = `${st.p[st.dealer].name} holds a pay card, so the widow goes to auction`; startAuction(st); }
   else { st.phase = 'widow'; st.turn = st.dealer; st.msg = `Round ${st.round}: ${st.p[st.dealer].name} deals and may swap for the widow`; }
@@ -122,14 +126,15 @@ function runOn(st) {
       while (!opts.length && tries < st.p.length) { s = nextActive(st, s); opts = leadOptions(st, s); tries++; }
       if (!opts.length) return endRound(st, null);   // nobody holds the colour: stuck
       st.lead.seat = s;
-      if (opts.length > 1) { st.turn = s; return; }   // a real choice
+      st.turn = s;
+      if (opts.length > 1 || manual(st, s)) return;   // a choice, or a person's own card to play
       st.lead = null; play(st, s, opts[0]);
     } else {
       const last = st.run[st.run.length - 1];
       if (!st.hands[last.seat].length) return endRound(st, last.seat);
       const next = { r: last.card.r + 1, s: last.card.s }, holder = last.card.r === 14 ? -1 : holderOf(st, next);
-      if (holder >= 0) play(st, holder, next);
-      else st.lead = { seat: last.seat, colour: !isRed(last.card.s) };   // stop: the last player leads the other colour
+      if (holder >= 0) { if (manual(st, holder)) { st.need = next; st.turn = holder; return; } play(st, holder, next); }
+      else { st.lead = { seat: last.seat, colour: !isRed(last.card.s) }; st.msg = `The run stops at the ${cardName(last.card)}`; }   // stop: the last player leads the other colour
     }
     const last = st.run[st.run.length - 1];
     if (!st.hands[last.seat].length) return endRound(st, last.seat);
@@ -206,10 +211,11 @@ function act(st, seat, a) {
     st.turn = s; return;
   }
   if (st.phase === 'run') {
-    if (a.type !== 'lead' || !st.lead) fail('Not your lead');
+    if (st.need) { if (a.type !== 'card' || !a.card || !same(a.card, st.need)) fail(`The run needs the ${cardName(st.need)}`); const c = st.need; st.need = null; play(st, seat, c); if (!st.hands[seat].length) return endRound(st, seat); runOn(st); return; }
+    if (a.type !== 'lead' || !st.lead || !a.card) fail('Not your lead');
     const opts = leadOptions(st, seat);
     if (!opts.some(c => same(c, a.card))) fail('Lead your lowest card' + (st.lead.colour === null ? '' : ` of the ${st.lead.colour ? 'red' : 'black'} suits`));
-    st.lead = null; play(st, seat, a.card); runOn(st); return;
+    st.lead = null; play(st, seat, a.card); if (!st.hands[seat].length) return endRound(st, seat); runOn(st); return;
   }
   fail('Not now');
 }
@@ -243,6 +249,7 @@ function botPlan(st, seat) {
     return { type: lv === 5 && strength < 9 ? 'fold' : strength < 1 && lv >= 3 ? 'fold' : 'call' };
   }
   if (st.phase === 'run') {
+    if (st.need) return { type: 'card', card: st.need };   // took over a seat in the middle of a run
     const opts = leadOptions(st, seat);
     if (lv === 1) return { type: 'lead', card: opts[Math.floor(Math.random() * opts.length)] };
     let pick = opts[0], bestV = -Infinity;
@@ -250,7 +257,7 @@ function botPlan(st, seat) {
       let v;
       if (lv === 5) {
         // play the rest of the round out from here (the others choosing the same way, greedily)
-        const sim = JSON.parse(JSON.stringify(st)); sim.lead = null; play(sim, seat, c); runOn(sim);
+        const sim = JSON.parse(JSON.stringify(st)); sim.auto = true; sim.lead = null; play(sim, seat, c); runOn(sim);
         let guard = 0; while (sim.phase === 'run' && guard++ < 30) { const o = leadOptions(sim, sim.turn); const cc = o.sort((x, y) => chain(sim.hands[sim.turn], y) - chain(sim.hands[sim.turn], x))[0]; sim.lead = null; play(sim, sim.turn, cc); runOn(sim); }
         v = sim.chips[seat] - st.chips[seat];
       } else {
@@ -297,8 +304,12 @@ function render(el, st, ctx) {
   wrap.append(h('div', { class: 'np-top' }, board, seats));
   // status
   let status = st.msg;
+  const mineNow = st.turn === me && !catching && !st.done, need = st.phase === 'run' ? st.need : null, opts = mineNow && st.phase === 'run' && !need ? leadOptions(st, me) : [];
   if (catching) status = 'The run…';
-  else if (!st.done && st.turn === me) status = st.phase === 'widow' ? 'Swap your hand for the widow (unseen), or keep it?' : st.phase === 'auction' ? `Bid for the widow? High bid: ${st.bid.high || 'none'}` : st.phase === 'bet' ? `Poker: ${st.cur - st.bets[me] > 0 ? `${st.cur - st.bets[me]} to call` : 'check or bet'}` : st.phase === 'run' ? `Lead your lowest ${st.lead?.colour === null || !st.lead ? '' : (st.lead.colour ? 'red ' : 'black ')}card: pick which` : status;
+  else if (need) status = st.turn === me ? `You have the ${cardName(need)}: play it` : `${st.p[st.turn].name} has the ${cardName(need)}`;
+  else if (opts.length) status = `${st.run.length ? st.msg + '. ' : ''}You lead: ${opts.length > 1 ? 'pick one of your lowest' : 'play your lowest'} ${st.lead?.colour == null ? '' : st.lead.colour ? 'red ' : 'black '}card${opts.length > 1 ? 's' : ''}`;
+  else if (st.phase === 'run' && st.turn != null) status = `${st.run.length ? st.msg + '. ' : ''}${st.p[st.turn].name} leads`;
+  else if (!st.done && st.turn === me) status = st.phase === 'widow' ? 'Swap your hand for the widow (unseen), or keep it?' : st.phase === 'auction' ? `Bid for the widow? High bid: ${st.bid.high || 'none'}` : st.phase === 'bet' ? `Poker: ${st.cur - st.bets[me] > 0 ? `${st.cur - st.bets[me]} to call` : 'check or bet'}` : status;
   wrap.append(h('div', { class: 'status' }, status));
   // poker showdown, then the run
   if (st.showdown && st.phase !== 'bet' && (S.shown === 0 || st.phase === 'summary')) wrap.append(h('div', { class: 'np-show' }, st.showdown.map(s => h('div', { class: 'np-sh' }, h('span', null, `${s.seat === me ? 'You' : st.p[s.seat].name}: ${s.name}`), h('div', { class: 'np-five' }, s.cards.map(c => cardEl(c, { small: true, k: null })))))));
@@ -315,14 +326,15 @@ function render(el, st, ctx) {
   }
   // my hand and my choices
   const hand = st.hands[me] || [], myTurn = st.turn === me && !catching && !st.done;
-  const leadOk = myTurn && st.phase === 'run' ? leadOptions(st, me) : [];
+  const leadOk = myTurn && need ? [need] : opts, playIt = c => ctx.send({ type: need ? 'card' : 'lead', card: c });
   if (Array.isArray(hand) && hand.length && hand[0]) {
     // two rows, reds and blacks, suits kept together; each row overlaps its cards just enough to fit the screen
     const suit = s => hand.filter(c => c.s === s).sort((a, b) => a.r - b.r);
     const rows = [[...suit('H'), ...suit('D')], [...suit('S'), ...suit('C')]].filter(x => x.length);
-    wrap.append(h('div', { class: 'np-hand' }, rows.map(row => h('div', { class: 'np-suit', style: { '--n': row.length } }, row.map(c => { const ok = leadOk.some(x => same(x, c)); return cardEl(c, { small: true, k: null, dim: leadOk.length && !ok, onclick: ok ? () => ctx.send({ type: 'lead', card: c }) : null }); })))));
+    wrap.append(h('div', { class: 'np-hand' }, rows.map(row => h('div', { class: 'np-suit', style: { '--n': row.length } }, row.map(c => { const ok = leadOk.some(x => same(x, c)); const e = cardEl(c, { small: true, k: null, dim: leadOk.length && !ok, onclick: ok ? () => playIt(c) : null }); if (ok) e.classList.add('np-go'); return e; })))));
   } else if (st.hands[me] && !st.done) wrap.append(h('p', { class: 'muted center' }, 'No cards left'));
   const bar = h('div', { class: 'row center np-act' });
+  if (leadOk.length) bar.append(...leadOk.map(c => btn(`Play ${cardName(c)}`, () => playIt(c), 'primary')));
   if (myTurn && st.phase === 'widow') bar.append(btn('Take the widow', () => ctx.send({ type: 'widow', take: true }), 'primary'), btn('Keep my hand', () => ctx.send({ type: 'widow', take: false }), 'ghost'));
   if (myTurn && st.phase === 'auction') { const amt = st.bid.high + 1; bar.append(btn(`Bid ${amt}`, () => ctx.send({ type: 'bid', amt }), 'primary', st.chips[me] < amt), btn(`Bid ${amt + 4}`, () => ctx.send({ type: 'bid', amt: amt + 4 }), 'ghost', st.chips[me] < amt + 4), btn('Pass', () => ctx.send({ type: 'pass' }), 'ghost')); }
   if (myTurn && st.phase === 'bet') {
@@ -338,8 +350,8 @@ function render(el, st, ctx) {
 export default {
   meta: { id: 'ninepots', name: 'Nine Pots', min: 2, max: 6, levels: true, hidden: true, botDelay: 900,
     blurb: 'The Canadian pots-and-runs classic: poker, then a race to go out.',
-    rules: 'Everyone starts with 100 chips and antes one into each of the <b>nine pots</b> every round. Cards are dealt to every player plus a spare hand, the <b>widow</b>: the dealer may swap for it unseen, or it goes to auction (you can\'t buy it while you hold a pay card).<br><br><b>Poker:</b> one round of betting (bets of 2, up to three raises), then the best five cards in a hand win the <b>Poker</b> pot. That player leads the run.<br><b>The run:</b> lead your lowest card. Whoever holds the next card of that suit plays it, and so on up to the ace. When nobody has the next card (or after an ace), the last player leads their lowest card of the other colour (or the next player who has one does).<br><b>Pay cards:</b> play the <b>10♠, J♦, Q♣, K♥</b> or <b>A♠</b> to take its pot; <b>K♦ then A♦</b> in a row takes A-K♦; <b>7-8-9</b> of one suit in a row takes 7-8-9.<br><b>Go out</b> first to take the centre pot and a chip from everyone for each card they still hold. Pots nobody wins stay for the next round.<br><br>After the last round, everything left on the board goes to a final five-card showdown. Most chips wins. Play chips only.',
-    options: [{ key: 'rounds', label: 'Rounds', def: 8, choices: [['5', 5], ['8', 8], ['12', 12], ['Until one is left (40 max)', 0]] }, { key: 'betting', label: 'Poker betting', def: 'on', choices: [['On', 'on'], ['Off', 'off']] }] },
+    rules: 'Everyone starts with 100 chips and antes one into each of the <b>nine pots</b> every round. Cards are dealt to every player plus a spare hand, the <b>widow</b>: the dealer may swap for it unseen, or it goes to auction (you can\'t buy it while you hold a pay card).<br><br><b>Poker:</b> one round of betting (bets of 2, up to three raises), then the best five cards in a hand win the <b>Poker</b> pot. That player leads the run.<br><b>The run:</b> lead your lowest card. Whoever holds the next card of that suit plays it, and so on up to the ace. When it is yours it lights up: tap it to play it. When nobody has the next card (or after an ace), the last player leads their lowest card of the other colour (or the next player who has one does).<br><b>Pay cards:</b> play the <b>10♠, J♦, Q♣, K♥</b> or <b>A♠</b> to take its pot; <b>K♦ then A♦</b> in a row takes A-K♦; <b>7-8-9</b> of one suit in a row takes 7-8-9.<br><b>Go out</b> first to take the centre pot and a chip from everyone for each card they still hold. Pots nobody wins stay for the next round.<br><br>With several people on one device the runs always play by themselves, so it need not be passed around for every card.<br><br>After the last round, everything left on the board goes to a final five-card showdown. Most chips wins. Play chips only.',
+    options: [{ key: 'rounds', label: 'Rounds', def: 8, choices: [['5', 5], ['8', 8], ['12', 12], ['Until one is left (40 max)', 0]] }, { key: 'runs', label: 'Your cards in a run', def: 'own', choices: [['I play them', 'own'], ['Automatic', 'auto']] }, { key: 'betting', label: 'Poker betting', def: 'on', choices: [['On', 'on'], ['Off', 'off']] }] },
   setup, act,
   turn: st => st.done ? [] : st.phase === 'summary' ? humanSeats(st) : st.turn == null ? [] : [st.turn],
   view(st, seat) {
