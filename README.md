@@ -6,7 +6,7 @@ Open the link on any phone, tablet or computer. No install, no account. To play 
 
 **Install it like an app:** on iPhone, Share → *Add to Home Screen*; on Android, menu → *Install app*; on a computer, the install icon in the address bar.
 
-47 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
+48 games for up to 6 players: online rooms with 4-letter join codes, pass-and-play on one device, and bots for empty seats. Casino games use play chips only. Nothing is real money.
 
 ## Bot difficulty
 
@@ -18,7 +18,7 @@ Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlik
 
 **Party:** Sus Station (find the traitor: tasks, kills, meetings and votes), Sketchy (draw and guess), Spy Words, Trivia.
 
-**Board:** Checkers (one card with three variants: Classic, Mega free-for-all for 2–4 on a giant cross board, and Chinese Checkers on the 121-hole star for 2–6), Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Ludo, Connect Four, Tic Tac Toe.
+**Board:** Frontier (settle a hex island: trails, camps, lodges, trading and a hungry bear), Checkers (one card with three variants: Classic, Mega free-for-all for 2–4 on a giant cross board, and Chinese Checkers on the 121-hole star for 2–6), Mahjong (Hong Kong style, four seats, claims and fan scoring), Conquest (world conquest with dice battles and cards on a painted map), Fleet (naval battle with sonar, torpedoes and barrages), Backgammon, Dominoes, Landlord (property trading), Wordsmith (crossword tiles), Chess (with Stockfish), Ludo, Connect Four, Tic Tac Toe.
 
 **Cards:** Nine Pots (the Canadian pots-and-runs classic: nine pots, a widow, a poker round, then the run; play chips), Solitaire (Klondike draw 1 or 3, Spider 1, 2 or 4 suits; alone or a race on the same deal), Color Clash (match colours, shed your hand), Stack Up (build piles 1 to 12, race to empty your stock), Cribbage (six boards, including a Lake Superior depth map), Euchre, Hearts, Spades, Durak, Liar's Table.
 
@@ -86,6 +86,7 @@ After the 50th game: a launcher-style hub, real accounts with chips that carry o
 - Dust Up's 3D view uses the same three.js; its house, vacuums and bunnies are all built in code.
 - Dash Run's 3D view uses [three.js](https://threejs.org) (MIT) and 3D models by [Quaternius](https://quaternius.com) (CC0, sources and notes in `tools/art/3d/`); its runner is animated in code, its temple golem is our own (modelled and animated in Blender), and its trains and barriers are built in code. Where WebGL is missing it falls back to the flat view.
 - Sound effects in `assets/sfx/` were made with [ElevenLabs](https://elevenlabs.io) sound generation; any sound without a file is synthesized in the browser.
+- Frontier's land, goods, card pictures and sounds were made with [ElevenLabs](https://elevenlabs.io); its pieces are drawn in code.
 - The Conquest map and the Sus Station art were made with [ElevenLabs](https://elevenlabs.io) image generation, painted over each game's own layout (`tools/art/`).
 - The card backs, casino chips and table felt, the chess and checkers woods and marble, the Mahjong table and tile backs, the Fleet ships and ocean, the Snake Pit arena, the cribbage maple, the carved chess set, all of Star Swarm's ships, aliens, bosses, power-ups and space backdrops, the five Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and both worlds, mallets, pucks and arcade, the home banner and the app icon were also made with ElevenLabs image generation.
 - Lake Superior shoreline (Cribbage board): [Natural Earth](https://www.naturalearthdata.com) 1:10m lakes, public domain. Its depth bands are artistic, not survey data.

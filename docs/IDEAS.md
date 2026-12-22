@@ -8,7 +8,6 @@ Mini Golf shipped in 1.36.0 (2026-12-21).
 ## Next
 
 - Sketchy: many more categories (about 1,500 words). Trivia: about ten times the questions. Back-burner.
-- Frontier: an original island trading and building board game.
 - A fill-in-the-blank party card game: original name and cards, custom cards from the lobby.
 
 ## Mini Golf, next updates (Jakobe picked these 2026-12-21, this order proposed)
