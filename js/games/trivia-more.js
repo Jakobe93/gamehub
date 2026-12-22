@@ -152,7 +152,7 @@ export const MORE = [
   ['Nature', 'Which is the largest cat species?', 'Tiger', 'Lion', 'Jaguar', 'Leopard'],
   ['Nature', 'What kind of animal is a Komodo dragon?', 'Lizard', 'Snake', 'Crocodile', 'Turtle'],
   ['Nature', 'Where do salmon swim to lay their eggs?', 'Upstream in rivers', 'The deep ocean', 'Coral reefs', 'Lakes only'],
-  ['Nature', 'Which animal sleeps hanging upside down?', 'Bat', 'Sloth', 'Owl', 'Koala'],
+  ['Nature', 'Which animal sleeps hanging upside down?', 'Bat', 'Raccoon', 'Owl', 'Koala'],
   ['Nature', 'What is the slowest-moving mammal of these?', 'Sloth', 'Koala', 'Tortoise', 'Panda'],
   // Pop Culture
   ['Pop Culture', 'Which band sang "Hey Jude"?', 'The Beatles', 'The Rolling Stones', 'Queen', 'The Who'],
