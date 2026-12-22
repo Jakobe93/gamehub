@@ -1,0 +1,640 @@
+// Dreadgate rules: a dark tower defense for 1 to 6 on the real-time engine (js/rt.js). The host runs everything here.
+// Monsters walk a road to the gate; players build towers on the stone plots, steer a hero, and pick relics between
+// waves. Everyone has their own gold, towers, hero and relics; the gate's health is shared.
+export const W = 900, H = 1200;
+
+// ---------- monsters ----------
+// hp, speed (units a second), armour (against steel), ward (against magic), gold, lives lost at the gate, melee damage
+export const MOBS = {
+  ghoul: { name: 'Ghoul', hp: 44, sp: 60, gold: 5, dmg: 7, r: 15, cost: 1 },
+  skeleton: { name: 'Bonewalker', hp: 74, sp: 52, arm: 0.35, gold: 7, dmg: 10, r: 15, cost: 1.7 },
+  hound: { name: 'Flayhound', hp: 38, sp: 118, gold: 5, dmg: 8, r: 15, cost: 1.3 },
+  gargoyle: { name: 'Gargoyle', hp: 66, sp: 74, arm: 0.2, gold: 8, dmg: 0, r: 16, fly: 1, cost: 2, info: 'Flies over soldiers and heroes' },
+  wraith: { name: 'Wraith', hp: 82, sp: 62, ward: 0.35, gold: 10, dmg: 12, r: 15, veil: 1, cost: 2.6, info: 'Veiled: towers can\'t aim at it until an Eye or a hero is near' },
+  cultist: { name: 'Cultist', hp: 125, sp: 48, ward: 0.3, gold: 12, dmg: 9, r: 15, cost: 3, info: 'Heals the monsters around it' },
+  bloat: { name: 'Bloatcorpse', hp: 290, sp: 38, gold: 15, dmg: 20, r: 20, lives: 2, cost: 5, info: 'Bursts into maggots' },
+  maggot: { name: 'Maggot', hp: 24, sp: 88, gold: 1, dmg: 4, r: 9, cost: 0.4 },
+  brute: { name: 'Brute', hp: 480, sp: 34, arm: 0.25, gold: 22, dmg: 42, r: 23, lives: 3, cost: 7.5 },
+  knight: { name: 'Black Knight', hp: 330, sp: 45, arm: 0.65, gold: 20, dmg: 30, r: 18, lives: 2, cost: 6.5, info: 'Heavy armour: use magic or plague' },
+  gravelord: { name: 'The Gravelord', boss: 1, hp: 4600, sp: 24, arm: 0.35, gold: 250, dmg: 90, r: 40, lives: 20, cost: 0, spell: 'raise' },
+  matron: { name: 'The Drowned Matron', boss: 1, hp: 5400, sp: 24, ward: 0.35, gold: 280, dmg: 80, r: 42, lives: 20, cost: 0, spell: 'spawn' },
+  tyrant: { name: 'The Furnace Tyrant', boss: 1, hp: 6400, sp: 23, arm: 0.4, ward: 0.15, gold: 300, dmg: 130, r: 42, lives: 20, cost: 0, spell: 'slam' },
+  paleking: { name: 'The Pale King', boss: 1, hp: 7600, sp: 23, arm: 0.35, ward: 0.35, gold: 400, dmg: 120, r: 42, lives: 20, cost: 0, spell: 'dread' },
+};
+export const MOB_IDS = Object.keys(MOBS);
+export const AFFIX = {
+  swift: ['Swift', 'Moves 45% faster'], iron: ['Ironhide', 'Much more armour'], vamp: ['Undying', 'Heals itself unless it burns or is poisoned'],
+  shield: ['Shielded', 'A barrier soaks up damage first'], split: ['Teeming', 'Bursts into ghouls'], ward: ['Warded', 'Resists magic'],
+};
+export const AFFIX_IDS = Object.keys(AFFIX);
+
+// ---------- towers ----------
+// lv: three levels, then two final forms (a, b). dmg types: steel (armour), magic (ward), plague (nothing stops it)
+export const TOWERS = {
+  bolt: { name: 'Bolt Tower', info: 'Steel. Quick, long reach, one target at a time.', type: 'steel', lv: [
+    { cost: 70, dmg: 13, rate: 0.7, range: 170 }, { cost: 65, dmg: 23, rate: 0.66, range: 182 }, { cost: 120, dmg: 38, rate: 0.6, range: 196 }],
+    a: { name: 'Repeater', info: 'Fires at four monsters at once', cost: 270, dmg: 34, rate: 0.48, range: 200, multi: 4 },
+    b: { name: 'Siege Arbalest', info: 'A huge spear that goes through armour and everything behind', cost: 290, dmg: 195, rate: 1.9, range: 310, pen: 0.7, pierce: 1 } },
+  pyre: { name: 'Pyre Shrine', info: 'Magic. Fire splashes and keeps burning.', type: 'magic', lv: [
+    { cost: 100, dmg: 19, rate: 1.3, range: 145, splash: 50, burn: 6 }, { cost: 90, dmg: 33, rate: 1.25, range: 153, splash: 54, burn: 11 }, { cost: 170, dmg: 56, rate: 1.2, range: 162, splash: 60, burn: 18 }],
+    a: { name: 'Hellmouth', info: 'Breathes a constant stream of fire at close range', cost: 330, dmg: 19, rate: 0.15, range: 145, cone: 1, burn: 30 },
+    b: { name: 'Skyfall', info: 'Calls down meteors that leave the ground burning', cost: 350, dmg: 210, rate: 3.6, range: 300, splash: 92, burn: 24, meteor: 1 } },
+  frost: { name: 'Rime Spire', info: 'Magic. Slows everything around it.', type: 'magic', lv: [
+    { cost: 90, dmg: 5, rate: 0.8, range: 118, slow: 0.28, aura: 1 }, { cost: 80, dmg: 10, rate: 0.8, range: 126, slow: 0.36, aura: 1 }, { cost: 150, dmg: 18, rate: 0.8, range: 136, slow: 0.44, aura: 1 }],
+    a: { name: 'Deep Winter', info: 'Freezes everything in reach solid every few seconds', cost: 280, dmg: 30, rate: 0.8, range: 150, slow: 0.46, aura: 1, freeze: 1.5 },
+    b: { name: 'Shatterspire', info: 'Chilled monsters take 30% more damage from everyone', cost: 300, dmg: 26, rate: 0.8, range: 150, slow: 0.5, aura: 1, vuln: 0.3 } },
+  crypt: { name: 'Crypt', info: 'Raises three skeletons who hold monsters on the road.', type: 'steel', lv: [
+    { cost: 80, units: 3, uhp: 70, dmg: 7, rate: 1, range: 150 }, { cost: 75, units: 3, uhp: 125, dmg: 12, rate: 1, range: 158 }, { cost: 140, units: 3, uhp: 210, dmg: 20, rate: 1, range: 166 }],
+    a: { name: 'Dread Knights', info: 'Three armoured giants who barely die', cost: 280, units: 3, uhp: 560, uarm: 0.45, dmg: 46, rate: 1, range: 175, big: 1 },
+    b: { name: 'Revenants', info: 'Five fast killers who explode when they fall', cost: 280, units: 5, uhp: 170, dmg: 38, rate: 0.75, range: 175, burst: 110 } },
+  storm: { name: 'Storm Obelisk', info: 'Magic. Lightning jumps between monsters.', type: 'magic', lv: [
+    { cost: 130, dmg: 24, rate: 1.5, range: 155, jumps: 3 }, { cost: 115, dmg: 40, rate: 1.45, range: 163, jumps: 4 }, { cost: 210, dmg: 64, rate: 1.4, range: 172, jumps: 5 }],
+    a: { name: 'Tempest', info: 'Lightning jumps between ten monsters', cost: 380, dmg: 82, rate: 1.15, range: 182, jumps: 10 },
+    b: { name: 'Judgement', info: 'One giant strike on the strongest monster, and a stun', cost: 390, dmg: 430, rate: 2.5, range: 250, jumps: 1, stun: 0.8, strong: 1 } },
+  plague: { name: 'Plague Cauldron', info: 'Plague. Poison clouds that ignore armour and wards.', type: 'plague', lv: [
+    { cost: 110, dps: 15, rate: 2.6, range: 150, pool: 52, dur: 3.6 }, { cost: 100, dps: 27, rate: 2.5, range: 158, pool: 56, dur: 3.8 }, { cost: 180, dps: 44, rate: 2.4, range: 166, pool: 60, dur: 4 }],
+    a: { name: 'Contagion', info: 'Poisoned monsters leave a new cloud when they die', cost: 340, dps: 66, rate: 2.2, range: 175, pool: 66, dur: 4.2, spread: 1 },
+    b: { name: 'Rotmaker', info: 'Poison halves armour and wards, and slows', cost: 330, dps: 52, rate: 2.2, range: 180, pool: 70, dur: 4.4, corrode: 0.5, slow: 0.22 } },
+  eye: { name: 'Watching Eye', info: 'Shows veiled monsters and makes towers around it stronger.', type: 'aid', lv: [
+    { cost: 110, range: 135, buff: 0.1 }, { cost: 90, range: 150, buff: 0.15 }, { cost: 150, range: 165, buff: 0.2, haste: 0.08 }],
+    a: { name: 'War Totem', info: 'Towers around it hit 35% harder and 15% faster', cost: 300, range: 175, buff: 0.35, haste: 0.15 },
+    b: { name: 'Blood Altar', info: 'Monsters that die near it pay 50% more gold', cost: 260, range: 185, buff: 0.2, haste: 0.08, greed: 0.5 } },
+};
+export const TOWER_IDS = Object.keys(TOWERS);
+export const statOf = (k, lv, form) => form ? TOWERS[k][form] : TOWERS[k].lv[lv - 1];
+export const AIMS = ['first', 'strong', 'close', 'last'];
+const SELL = 0.7;
+
+// ---------- heroes ----------
+export const HEROES = {
+  warden: { name: 'Oathkeeper', info: 'Armoured and slow to die. Holds three monsters at once.', hp: 440, dmg: 22, rate: 0.9, range: 34, sp: 125, hold: 3, arm: 0.3, type: 'steel', skill: 'Leap Slam', sinfo: 'Leaps anywhere and stuns everything he lands on', cd: 26 },
+  witch: { name: 'Ash Witch', info: 'Throws fire from a distance.', hp: 240, dmg: 24, rate: 1, range: 165, sp: 130, hold: 1, type: 'magic', splash: 34, skill: 'Meteor', sinfo: 'Drops a meteor and leaves the ground burning', cd: 30 },
+  hunter: { name: 'Nightstalker', info: 'Fast arrows, sees veiled monsters from far away.', hp: 260, dmg: 14, rate: 0.45, range: 200, sp: 160, hold: 1, type: 'steel', sight: 230, skill: 'Black Rain', sinfo: 'Arrows rain on one spot for three seconds', cd: 28 },
+  caller: { name: 'Bonecaller', info: 'Drains life and raises the dead.', hp: 280, dmg: 20, rate: 0.95, range: 150, sp: 125, hold: 1, type: 'plague', leech: 0.35, skill: 'Raise Dead', sinfo: 'Five skeletons claw out of the ground to fight for a while', cd: 30 },
+};
+export const HERO_IDS = Object.keys(HEROES);
+
+// ---------- relics: magic (blue), rare (yellow), unique (orange) ----------
+export const RELICS = {
+  whet: ['Whetstone', '+10% steel damage', 1, { steel: 0.1 }], ember: ['Ember Shard', '+10% magic damage', 1, { magic: 0.1 }], vial: ['Black Vial', '+12% plague damage', 1, { plague: 0.12 }],
+  hourglass: ['Cracked Hourglass', 'Towers attack 7% faster', 1, { rate: 0.07 }], lens: ['Raven\'s Lens', '+7% tower range', 1, { range: 0.07 }], purse: ['Grave Robber\'s Purse', '+10% gold from kills', 1, { gold: 0.1 }],
+  heart: ['Iron Heart', 'Hero: +30% health, +20% damage', 1, { hhp: 0.3, hdmg: 0.2 }], sigil: ['Cold Sigil', 'Hero skill recharges 15% faster', 1, { cd: 0.15 }],
+  crown: ['Warlord\'s Crown', '+16% damage from every tower', 2, { steel: 0.16, magic: 0.16, plague: 0.16 }], fang: ['Wolf Fang', 'Towers have a 12% chance to hit for 2.5 times the damage', 2, { crit: 0.12 }],
+  chain: ['Chain of Frost', 'Your slows are 25% stronger', 2, { slow: 0.25 }], hammer: ['Mason\'s Hammer', 'Building and upgrading costs 10% less', 2, { cheap: 0.1 }],
+  banner: ['Rotting Banner', 'Soldiers: +45% health and damage', 2, { unit: 0.45 }], bell: ['Funeral Bell', 'Towers attack 14% faster', 2, { rate: 0.14 }], tome: ['Forbidden Tome', 'Hero: +60% damage, skill 20% faster', 2, { hdmg: 0.6, cd: 0.2 }],
+  axe: ['The Headsman', 'Your towers kill anything under 12% health (not bosses)', 3, { exec: 0.12 }], tithe: ['Blood Tithe', 'After each wave gain 10% of your gold, up to 120', 3, { interest: 0.1 }],
+  strings: ['Twin Strings', 'Your Bolt Towers fire one more bolt', 3, { strings: 1 }], coal: ['Undying Coal', 'Monsters that die burning explode', 3, { coal: 1 }],
+  rod: ['Stormcaller\'s Rod', 'Your lightning jumps 3 more times', 3, { jumps: 3 }], frozen: ['Frozen Heart', 'Slowed monsters take 25% more from your towers', 3, { shatter: 0.25 }],
+  oath: ['Gatekeeper\'s Oath', 'The gate heals 3 now and 1 after every wave', 3, { oath: 1 }],
+};
+export const RELIC_IDS = Object.keys(RELICS);
+
+// ---------- maps ----------
+// roads: points the road goes through; plots: where towers stand
+export const MAPS = [
+  { id: 'hollow', name: 'Hollowgrave', boss: 'gravelord', gold: 230, hp: 1.15, mobs: [['ghoul', 1], ['hound', 2], ['skeleton', 3], ['gargoyle', 5], ['bloat', 6], ['wraith', 7], ['brute', 9], ['cultist', 10]],
+    roads: [[[170, -40], [170, 120], [330, 200], [640, 190], [760, 300], [640, 420], [300, 430], [160, 550], [300, 670], [620, 680], [750, 800], [620, 920], [380, 930], [330, 1040], [520, 1110], [700, 1240]]],
+    plots: [[330, 100], [520, 100], [330, 310], [470, 310], [610, 305], [860, 230], [780, 440], [470, 550], [330, 550], [620, 550], [60, 480], [120, 700], [320, 800], [470, 800], [610, 800], [840, 880], [250, 960], [500, 1010]] },
+  { id: 'abbey', name: 'The Drowned Abbey', boss: 'matron', gold: 240, hp: 1.24, mobs: [['maggot', 1], ['ghoul', 1], ['skeleton', 2], ['bloat', 4], ['hound', 4], ['wraith', 5], ['cultist', 6], ['gargoyle', 7], ['brute', 9], ['knight', 11]],
+    roads: [[[760, -40], [760, 130], [600, 220], [300, 210], [170, 330], [240, 470], [520, 490], [720, 580], [700, 740], [480, 800], [230, 830], [170, 980], [320, 1090], [460, 1240]]],
+    plots: [[620, 110], [430, 110], [440, 320], [320, 330], [590, 340], [70, 420], [380, 590], [230, 590], [560, 610], [840, 640], [820, 480], [560, 900], [360, 940], [340, 710], [820, 800], [60, 860], [480, 1030], [180, 1120]] },
+  { id: 'cinder', name: 'Cinderpit', boss: 'tyrant', gold: 290, hp: 0.94, mobs: [['hound', 1], ['ghoul', 1], ['skeleton', 2], ['gargoyle', 3], ['brute', 5], ['cultist', 6], ['wraith', 7], ['knight', 8], ['bloat', 9]],
+    roads: [[[140, -40], [150, 140], [260, 280], [210, 440], [330, 560], [450, 660], [450, 800], [300, 900], [330, 1040], [450, 1120], [450, 1240]], [[760, -40], [750, 140], [640, 280], [690, 440], [570, 560], [450, 660], [450, 800], [600, 900], [570, 1040], [450, 1120], [450, 1240]]],
+    plots: [[300, 120], [450, 210], [600, 120], [120, 330], [780, 330], [370, 400], [530, 400], [450, 500], [190, 610], [710, 610], [300, 740], [600, 740], [450, 930], [160, 860], [740, 860], [220, 1030], [680, 1030], [450, 1020]] },
+  { id: 'keep', name: 'Palecrown Keep', boss: 'paleking', gold: 310, hp: 1.06, mobs: [['skeleton', 1], ['hound', 1], ['ghoul', 1], ['wraith', 3], ['gargoyle', 4], ['knight', 5], ['cultist', 6], ['brute', 7], ['bloat', 8]],
+    roads: [[[450, -40], [450, 120], [240, 200], [140, 360], [280, 480], [520, 500], [720, 600], [740, 780], [560, 880], [300, 890], [200, 1010], [340, 1110], [450, 1240]], [[450, -40], [450, 120], [660, 200], [780, 360], [640, 480], [380, 500], [180, 620], [170, 780], [340, 880], [600, 890], [700, 1010], [560, 1110], [450, 1240]]],
+    plots: [[450, 230], [330, 330], [570, 330], [450, 400], [60, 230], [840, 230], [60, 500], [840, 500], [300, 620], [450, 620], [600, 620], [300, 760], [450, 760], [600, 760], [70, 900], [830, 900], [450, 1000], [330, 1000], [570, 1000]] },
+];
+export const DIFFS = { grim: { name: 'Grim', hp: 1, lives: 20, elite: 1, gold: 1 }, dire: { name: 'Dire', hp: 1.3, lives: 15, elite: 1.6, gold: 1.05 }, damned: { name: 'Damned', hp: 1.7, lives: 10, elite: 2.4, gold: 1.1 } };
+export const WAVES = 15;
+
+// a smooth road through the points, sampled every few units, with the distance along it
+export function buildRoad(pts) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)], n = Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 6);
+    for (let k = 0; k < n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t, f = a => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2 + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t3);
+      out.push([f(0), f(1)]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  const d = [0]; for (let i = 1; i < out.length; i++) d.push(d[i - 1] + Math.hypot(out[i][0] - out[i - 1][0], out[i][1] - out[i - 1][1]));
+  return { p: out, d, len: d[d.length - 1] };
+}
+export function roadAt(road, dist, lane = 0) {
+  const { p, d } = road; let lo = 0, hi = d.length - 1; dist = dist < 0 ? 0 : dist > road.len ? road.len : dist;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (d[m] <= dist) lo = m; else hi = m; }
+  const t = (dist - d[lo]) / (d[hi] - d[lo] || 1), dx = p[hi][0] - p[lo][0], dy = p[hi][1] - p[lo][1], l = Math.hypot(dx, dy) || 1;
+  return [p[lo][0] + dx * t - dy / l * lane, p[lo][1] + dy * t + dx / l * lane, dx / l, dy / l];
+}
+export const ROADS = MAPS.map(m => m.roads.map(buildRoad));
+// the closest spot on any road: where soldiers stand
+export function nearRoad(map, x, y) {
+  let best = null, bd = 1e12;
+  ROADS[map].forEach((r, ri) => { for (let i = 0; i < r.p.length; i += 2) { const q = r.p[i]; if (q[1] < 10 || q[1] > H - 20) continue; const dd = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (dd < bd) { bd = dd; best = [q[0], q[1], r.d[i], ri]; } } });
+  return [...best, Math.sqrt(bd)];
+}
+
+const rnd = n => Math.floor(Math.random() * n);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const d2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
+function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+// ---------- waves ----------
+// the same map always sends the same waves, so you can learn them
+export function waveFor(map, w) {
+  const m = MAPS[map], r = rng(map * 977 + w * 131 + 7), groups = [];
+  const late = Math.max(0, w - WAVES);
+  let budget = 7 + w * 2.3 + w * w * 0.12 + late * 3;
+  const boss = w === WAVES || (w > WAVES && w % 10 === 0);
+  const known = m.mobs.filter(([, from]) => from <= w).map(([k]) => k), fresh = m.mobs.filter(([, from]) => from === w).map(([k]) => k);
+  if (boss) { groups.push({ k: w === WAVES ? m.boss : MAPS[Math.floor(r() * 4)].boss, n: 1, gap: 0, at: 4, road: 0 }); budget *= 0.55; }
+  const kinds = []; if (fresh.length) kinds.push(fresh[0]);
+  while (kinds.length < Math.min(known.length, w < 3 ? 1 + (w > 1) : w < 8 ? 2 : 3)) { const k = known[Math.floor(r() ** 0.8 * known.length)]; if (!kinds.includes(k)) kinds.push(k); }
+  let at = 0;
+  kinds.forEach((k, i) => {
+    const share = budget / kinds.length * (i === 0 && fresh.length && w > 1 ? 0.7 : 1.1), n = Math.max(k === 'brute' || k === 'knight' || k === 'bloat' ? 1 : 3, Math.round(share / MOBS[k].cost));
+    const gap = clamp(26 / n, 0.32, MOBS[k].cost > 4 ? 3 : 1.15) * (k === 'hound' || k === 'maggot' ? 0.6 : 1);
+    groups.push({ k, n, gap, at, road: m.roads.length > 1 ? (i + w) % 2 : 0, both: m.roads.length > 1 && w > 4 });
+    at += n * gap * (0.45 + r() * 0.3) + 1.5;
+  });
+  return groups;
+}
+
+// ---------- setup ----------
+export function setup(p, o = {}) {
+  const map = clamp(MAPS.findIndex(m => m.id === o.map), 0, 3), diff = DIFFS[o.diff] ? o.diff : 'grim', n = p.length;
+  const f = 1 + 0.66 * (n - 1);   // co-op: tougher monsters and more gold in all, shared between more people
+  const st = { p, map, diff, endless: o.length === 'endless', n, tf: f, share: f / n, t: 0, phase: 'heroes', pt: 45, wave: 0, speed: 1, lives: DIFFS[diff].lives, max: DIFFS[diff].lives,
+    E: [], T: [], S: [], X: [], L: [], later: [], queue: [], ev: [], id: 1, tv: 1, auraT: 0, kills: 0, spawnDone: true, done: null, P: [] };
+  st.P = p.map((q, i) => ({ seat: i, name: q.name, bot: !!q.bot, level: q.level || 2, hero: q.bot ? HERO_IDS[(i + rnd(4)) % 4] : 'warden', ready: !!q.bot, gold: Math.round(MAPS[map].gold * (n === 1 ? 1 : 0.55 + 0.45 / n)),
+    relics: [], mod: {}, offer: null, kills: 0, dmg: 0, xp: 0, hl: 1, spent: 0, think: 1 + i * 0.4,
+    h: { x: 0, y: 0, tx: 0, ty: 0, hp: 1, max: 1, cd: 0, skill: 0, dead: 0, face: 1, act: 0 } }));
+  return st;
+}
+const heroMax = (st, q) => HEROES[q.hero].hp * (1 + 0.14 * (q.hl - 1)) * (1 + (q.mod.hhp || 0)) * (1 + 0.03 * Math.max(0, st.wave - 1));
+const heroDmg = (st, q) => HEROES[q.hero].dmg * (1 + 0.16 * (q.hl - 1)) * (1 + (q.mod.hdmg || 0));
+function placeHeroes(st) {
+  const r = ROADS[st.map][0];
+  st.P.forEach((q, i) => { const [x, y] = roadAt(r, r.len * 0.55 + i * 40, 0); Object.assign(q.h, { x, y, tx: x, ty: y }); q.h.max = q.h.hp = heroMax(st, q); });
+}
+function begin(st) { placeHeroes(st); st.phase = 'build'; st.pt = 40; st.first = true; st.spawnDone = true; }
+
+// ---------- gold and relics ----------
+const pay = (q, g) => { q.gold += g; };
+const priceOf = (q, c) => Math.round(c * (1 - (q.mod.cheap || 0)));
+function rebuildMods(q) { q.mod = {}; for (const r of q.relics) for (const [k, v] of Object.entries(RELICS[r][3])) q.mod[k] = (q.mod[k] || 0) + v; if (q.mod.cheap > 0.3) q.mod.cheap = 0.3; if (q.mod.cd > 0.5) q.mod.cd = 0.5; }
+const UNIQUE = r => RELICS[r][2] === 3;
+function rollRelic(q, rarity, not = []) {
+  const uses = k => TOWER_IDS.includes(k) && q.uses?.[k];
+  let pool = RELIC_IDS.filter(r => RELICS[r][2] === rarity && !not.includes(r) && !(UNIQUE(r) && q.relics.includes(r)));
+  if (rarity === 3) { const need = { strings: 'bolt', coal: 'pyre', rod: 'storm', frozen: 'frost' }, fit = pool.filter(r => !need[r] || uses(need[r])); if (fit.length) pool = fit; }
+  return pool[rnd(pool.length)];
+}
+const rarityRoll = (st, luck = 0) => { const r = Math.random() * (1 - luck); return r < 0.12 + st.wave * 0.004 ? 3 : r < 0.45 ? 2 : 1; };
+function offerRelics(st, luck = 0) {
+  for (const q of st.P) { const o = []; for (let i = 0; i < 3; i++) { const r = rollRelic(q, rarityRoll(st, luck), o) || rollRelic(q, 1, o); if (r) o.push(r); } q.offer = o; }
+}
+function takeRelic(st, q, r) {
+  q.relics.push(r); rebuildMods(q); st.tv++;
+  if (r === 'oath') st.lives = Math.min(st.max + 10, st.lives + 3);
+  st.ev.push(['rel', q.seat, RELIC_IDS.indexOf(r)]);
+}
+
+// ---------- monsters ----------
+function spawn(st, k, o = {}) {
+  const m = MOBS[k], w = st.wave, late = Math.max(0, w - WAVES);
+  let hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (1 + 0.1 * (w - 1) + 0.011 * (w - 1) ** 2) * (late ? 1.09 ** late : 1);
+  if (m.boss) hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (late ? 1.4 ** (late / 5) : 1) * 1.7;
+  const e = { id: st.id++, k, d: 0, road: 0, lane: (Math.random() - 0.5) * 34, x: 0, y: 0, sp: m.sp * (0.94 + Math.random() * 0.12), arm: m.arm || 0, ward: m.ward || 0, af: [], slow: 0, slowT: 0, stun: 0, by: [], cd: 1, spell: 7, seen: 0, bt: 0, ...o };
+  if (o.elite) {
+    hp *= 3.2; const n = st.diff === 'damned' ? 2 : st.wave > 9 ? 1 + rnd(2) : 1, pool = [...AFFIX_IDS];
+    for (let i = 0; i < n; i++) e.af.push(pool.splice(rnd(pool.length), 1)[0]);
+    if (e.af.includes('swift')) e.sp *= 1.45;
+    if (e.af.includes('iron')) e.arm = Math.min(0.85, e.arm + 0.45);
+    if (e.af.includes('ward')) e.ward = Math.min(0.85, e.ward + 0.5);
+    if (e.af.includes('shield')) e.sh = e.shm = hp * 0.5;
+  }
+  e.hp = e.max = hp;
+  const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y;
+  st.E.push(e); return e;
+}
+function startWave(st) {
+  st.wave++; st.first = false; st.phase = 'wave'; st.spawnDone = false; st.waveT = 0; st.callable = false;
+  const eliteP = st.wave < 4 ? 0 : (0.022 + st.wave * 0.0022) * DIFFS[st.diff].elite, t0 = st.t;
+  for (const g of waveFor(st.map, st.wave)) for (let i = 0; i < g.n; i++) st.queue.push({ at: t0 + 1 + g.at + i * g.gap, k: g.k, road: g.both ? i % 2 : g.road, elite: !MOBS[g.k].boss && g.k !== 'maggot' && Math.random() < eliteP });
+  // a sure elite every fourth wave
+  if (st.wave >= 4 && st.wave % 4 === 0) { const c = st.queue.filter(q => !MOBS[q.k].boss && q.k !== 'maggot' && MOBS[q.k].cost < 6); if (c.length) c[Math.floor(c.length * 0.7)].elite = true; }
+  st.queue.sort((a, b) => a.at - b.at);
+  st.ev.push(['wave', st.wave, waveFor(st.map, st.wave).some(g => MOBS[g.k].boss) ? 1 : 0]);
+}
+function endWave(st) {
+  st.ev.push(['clear', st.wave]);
+  for (const q of st.P) {
+    pay(q, Math.round((18 + st.wave * 4) * (0.6 + 0.4 * st.share)));
+    if (q.mod.interest) { const g = Math.min(120, Math.floor(q.gold * 0.1)); pay(q, g); }
+    if (q.mod.oath) st.lives = Math.min(st.max + 10, st.lives + q.mod.oath);
+    q.h.max = heroMax(st, q);
+  }
+  if (st.wave >= WAVES && !st.endless) return finish(st, true);
+  const relic = st.wave % 3 === 0;
+  if (relic) offerRelics(st, st.wave === WAVES ? 0.5 : 0);
+  st.phase = 'build'; st.pt = relic ? 24 : 14;
+}
+function finish(st, win) {
+  st.phase = 'over'; const table = st.P.map(q => ({ seat: q.seat, name: q.name, kills: q.kills, dmg: Math.round(q.dmg), hero: q.hero, hl: q.hl, relics: q.relics.length })).sort((a, b) => b.dmg - a.dmg);
+  const lost = st.max - st.lives, stars = !win ? 0 : lost <= 0 ? 3 : st.lives >= st.max * 0.5 ? 2 : 1;
+  st.done = { w: win ? st.P.map(q => q.seat) : [], win, table, stars, wave: st.wave, map: st.map, diff: st.diff, endless: st.endless, kills: st.kills, lives: Math.max(0, st.lives), coop: st.n > 1 };
+}
+
+// ---------- damage ----------
+const visible = (st, e) => !MOBS[e.k].veil || e.seen > st.t;
+function hurt(st, e, dmg, type, q, src) {
+  if (e.dead || e.d < 0) return 0;
+  const mod = src === 'hero' ? {} : q?.mod || {};
+  if (src !== 'hero' && src !== 'dot') {
+    dmg *= 1 + (mod[type] || 0);
+    if (mod.crit && Math.random() < mod.crit) { dmg *= 2.5; st.ev.push(['crit', e.x | 0, e.y | 0, Math.round(dmg)]); }
+  } else if (src === 'dot') dmg *= 1 + (mod[type] || 0);
+  const soft = e.corr > st.t ? 0.5 : 1;
+  if (type === 'steel') dmg *= 1 - e.arm * soft * (1 - (src?.pen || 0));
+  else if (type === 'magic') dmg *= 1 - e.ward * soft;
+  if (e.vuln > st.t) dmg *= 1.3;
+  if (mod.shatter && e.slowT > st.t) dmg *= 1 + mod.shatter;
+  if (e.sh > 0) { const a = Math.min(e.sh, dmg); e.sh -= a; dmg -= a; if (e.sh <= 0) st.ev.push(['brk', e.x | 0, e.y | 0]); }
+  const real = Math.min(dmg, e.hp); e.hp -= dmg; if (q) q.dmg += real; if (src?.id) src.done = (src.done || 0) + real;
+  if (e.hp > 0 && mod.exec && !MOBS[e.k].boss && e.hp < e.max * mod.exec) e.hp = 0;
+  if (e.hp <= 0) kill(st, e, q);
+  return real;
+}
+function kill(st, e, q) {
+  if (e.dead) return; e.dead = true;
+  const m = MOBS[e.k]; st.kills++; if (q) q.kills++;
+  let g = m.gold * DIFFS[st.diff].gold * (e.elite ? 4 : 1) * (1 + 0.018 * Math.min(20, st.wave));
+  if (st.T.some(t => t.greed && d2(t.x, t.y, e.x, e.y) < t.r2)) g *= 1.5;
+  for (const o of st.P) pay(o, g * st.share * (1 + (o.mod.gold || 0)));
+  st.ev.push(['die', e.x | 0, e.y | 0, MOB_IDS.indexOf(e.k), e.elite ? 1 : 0, Math.round(g * st.share)]);
+  if (e.k === 'bloat') for (let i = 0; i < 5; i++) spawn(st, 'maggot', { d: Math.max(0, e.d - i * 9), road: e.road });
+  if (e.af.includes('split')) for (let i = 0; i < 4; i++) spawn(st, 'ghoul', { d: Math.max(0, e.d - i * 14), road: e.road });
+  if (e.pois?.spread && e.pois.t > st.t) st.X.push({ x: e.x, y: e.y, r: 48, dps: e.pois.dps * 0.8, type: 'plague', k: 'pl', t: st.t + 2.4, q: e.pois.q, tw: e.pois.tw, nx: 0, spread: 1 });
+  if (e.burn?.t > st.t && e.burn.q?.mod.coal) { const b = e.burn.q; st.ev.push(['boom', e.x | 0, e.y | 0, 55]); st.later.push({ at: st.t + 0.05, fn: () => splash(st, e.x, e.y, 55, Math.min(e.max * 0.18, 60 + st.wave * 14), 'magic', b, 'dot') }); }
+  // experience goes to heroes close to the kill, and a little to everyone
+  for (const o of st.P) { if (o.h.dead) continue; const near = d2(o.h.x, o.h.y, e.x, e.y) < 230 * 230; o.xp += m.gold * (e.elite ? 3 : 1) * (near ? 1 : 0.35); while (o.hl < 12 && o.xp >= xpFor(o.hl)) { o.xp -= xpFor(o.hl); o.hl++; o.h.max = heroMax(st, o); o.h.hp = o.h.max; st.ev.push(['lvl', o.seat]); } }
+  if (e.elite && (Math.random() < 0.4 || st.n > 2 && Math.random() < 0.3)) st.L.push({ id: st.id++, x: e.x, y: e.y, rar: rarityRoll(st, 0.25), t: st.t + 22 });
+  if (m.boss) for (let i = 0; i < Math.min(3, st.n); i++) st.L.push({ id: st.id++, x: e.x - 30 + i * 30, y: e.y, rar: 3, t: st.t + 40 });
+}
+const xpFor = l => 55 + l * 45 + l * l * 12;
+function splash(st, x, y, r, dmg, type, q, src, o = {}) {
+  let n = 0;
+  for (const e of [...st.E]) { if (e.dead) continue; const rr = r + MOBS[e.k].r * 0.6; if (d2(x, y, e.x, e.y) < rr * rr) { n++; hurt(st, e, dmg, type, q, src); if (!e.dead) { if (o.burn) burn(st, e, o.burn, q, src?.id ? src : null); if (o.stun) stun(st, e, o.stun); } } }
+  return n;
+}
+const burn = (st, e, dps, q, tw) => { if (!(e.burn?.t > st.t) || e.burn.dps <= dps) e.burn = { dps, t: st.t + 3, q, tw }; };
+const slow = (st, e, s, dur, q) => { s = Math.min(0.75, s * (1 + (q?.mod.slow || 0))) * (MOBS[e.k].boss ? 0.5 : 1); if (!(e.slowT > st.t) || s >= e.slow) { e.slow = s; e.slowT = st.t + dur; } };
+const stun = (st, e, s) => { const b = MOBS[e.k].boss ? 0.3 : e.elite ? 0.6 : 1; e.stun = Math.max(e.stun, st.t + s * b); };
+
+// ---------- towers ----------
+function refresh(st, t) {
+  const s = statOf(t.k, t.lv, t.form), q = st.P[t.o];
+  Object.assign(t, { s, range: s.range * (1 + (q.mod.range || 0)), greed: s.greed }); t.r2 = t.range * t.range; st.tv++;
+  if (s.units) { while (t.u.length > s.units) { const u = t.u.pop(); u.dead = true; } }
+}
+export function build(st, seat, plot, k) {
+  const q = st.P[seat], pl = MAPS[st.map].plots[plot]; if (!pl || !TOWERS[k] || st.T.some(t => t.plot === plot)) return false;
+  const c = priceOf(q, TOWERS[k].lv[0].cost); if (q.gold < c) return false;
+  q.gold -= c; q.spent += c; (q.uses ||= {})[k] = (q.uses[k] || 0) + 1;
+  const t = { id: st.id++, plot, k, o: seat, lv: 1, form: '', x: pl[0], y: pl[1], cd: 0.4, aim: k === 'storm' ? 1 : 0, worth: c, u: [], off: 0, done: 0, buff: 0, haste: 0, fz: 4 };
+  if (k === 'crypt') { const [x, y, , , dist] = nearRoad(st.map, pl[0], pl[1]); t.rx = x; t.ry = y; t.far = dist; }
+  st.T.push(t); refresh(st, t); st.ev.push(['bld', t.x, t.y, seat]); st.auraT = 0; return true;
+}
+export function upgradeCost(q, t) { return t.form ? 0 : t.lv < 3 ? priceOf(q, TOWERS[t.k].lv[t.lv].cost) : null; }
+export function upgrade(st, seat, id, form) {
+  const q = st.P[seat], t = st.T.find(x => x.id === id); if (!t || t.o !== seat || t.form) return false;
+  const next = t.lv < 3 ? TOWERS[t.k].lv[t.lv] : (form === 'a' || form === 'b') ? TOWERS[t.k][form] : null; if (!next) return false;
+  const c = priceOf(q, next.cost); if (q.gold < c) return false;
+  q.gold -= c; q.spent += c; t.worth += c; if (t.lv < 3) t.lv++; else t.form = form;
+  refresh(st, t); for (const u of t.u) { u.max = unitHp(q, t); u.hp = u.max; } st.ev.push(['up', t.x, t.y, seat, t.form ? 1 : 0]); st.auraT = 0; return true;
+}
+function sell(st, seat, id) {
+  const i = st.T.findIndex(x => x.id === id), t = st.T[i]; if (!t || t.o !== seat) return;
+  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.tv++; st.ev.push(['sell', t.x, t.y]);
+}
+function auras(st) {
+  for (const t of st.T) { t.buff = 0; t.haste = 0; }
+  for (const a of st.T) if (a.s.buff) for (const t of st.T) if (t !== a && t.k !== 'eye' && d2(a.x, a.y, t.x, t.y) < a.r2) { t.buff = Math.max(t.buff, a.s.buff); t.haste = Math.max(t.haste, a.s.haste || 0); }
+}
+function reveal(st) {
+  for (const e of st.E) {
+    if (!MOBS[e.k].veil) continue;
+    if (st.T.some(t => t.k === 'eye' && d2(t.x, t.y, e.x, e.y) < t.r2) || st.P.some(q => !q.h.dead && d2(q.h.x, q.h.y, e.x, e.y) < (HEROES[q.hero].sight || 100) ** 2)) e.seen = st.t + 0.6;
+  }
+}
+function targets(st, t, n) {
+  const c = [];
+  for (const e of st.E) if (!e.dead && e.y > -10 && visible(st, e) && d2(t.x, t.y, e.x, e.y) < t.r2) c.push(e);
+  if (!c.length) return c;
+  const left = e => ROADS[st.map][e.road].len - e.d;
+  const by = [(a, b) => left(a) - left(b), (a, b) => b.hp - a.hp, (a, b) => d2(t.x, t.y, a.x, a.y) - d2(t.x, t.y, b.x, b.y), (a, b) => left(b) - left(a)][t.aim];
+  return c.sort(by).slice(0, n);
+}
+function stepTower(st, t, dt) {
+  const s = t.s, q = st.P[t.o];
+  if (t.k === 'eye') return;
+  if (t.off > st.t) return;   // knocked out by a boss
+  if (t.k === 'crypt') return stepCrypt(st, t, dt);
+  t.cd -= dt * (1 + t.haste + (q.mod.rate || 0));
+  const dm = (s.dmg || 0) * (1 + t.buff);
+  if (s.freeze) { t.fz -= dt; if (t.fz <= 0) { let n = 0; for (const e of st.E) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { stun(st, e, s.freeze); e.ice = st.t + s.freeze; n++; } if (n) { t.fz = 5; st.ev.push(['ice', t.x, t.y, Math.round(t.range)]); } else t.fz = 0.2; } }
+  if (t.cd > 0) return;
+  if (s.aura) {
+    t.cd = s.rate; let n = 0;
+    for (const e of [...st.E]) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { n++; slow(st, e, s.slow, 1.1, q); if (s.vuln) e.vuln = st.t + 1.1; hurt(st, e, dm, 'magic', q, t); }
+    if (n) st.ev.push(['rime', t.x, t.y, Math.round(t.range)]);
+    return;
+  }
+  const want = s.multi ? s.multi + (q.mod.strings || 0) : t.k === 'bolt' && !s.pierce ? 1 + (q.mod.strings || 0) : 1;
+  const aim = targets(st, t, want); if (!aim.length) { t.cd = 0.08; return; }
+  t.cd = s.rate; const e = aim[0];
+  if (s.cone) {
+    const a = Math.atan2(e.y - t.y, e.x - t.x); t.ang = a;
+    for (const o of [...st.E]) { if (o.dead || d2(t.x, t.y, o.x, o.y) > t.r2) continue; let da = Math.abs(Math.atan2(o.y - t.y, o.x - t.x) - a); if (da > Math.PI) da = Math.PI * 2 - da; if (da < 0.42) { hurt(st, o, dm, 'magic', q, t); if (!o.dead) burn(st, o, s.burn * (1 + t.buff), q, t); } }
+    st.ev.push(['cone', t.id, Math.round(a * 100), Math.round(t.range)]); return;
+  }
+  if (t.k === 'bolt') {
+    if (s.pierce) {
+      const a = Math.atan2(e.y - t.y, e.x - t.x), cx = Math.cos(a), cy = Math.sin(a);
+      for (const o of [...st.E]) { if (o.dead) continue; const px = o.x - t.x, py = o.y - t.y, al = px * cx + py * cy; if (al > 0 && al < t.range + 40 && Math.abs(px * cy - py * cx) < 16 + MOBS[o.k].r * 0.5) hurt(st, o, dm, 'steel', q, Object.assign(t, { pen: s.pen })); }
+      st.ev.push(['spear', t.id, Math.round(t.x + cx * (t.range + 40)), Math.round(t.y + cy * (t.range + 40))]); return;
+    }
+    for (const o of aim) { st.ev.push(['bolt', t.id, o.id]); st.later.push({ at: st.t + 0.12, fn: () => hurt(st, o, dm, 'steel', q, t) }); }
+    return;
+  }
+  if (t.k === 'pyre') {
+    const lead = MOBS[e.k].boss ? 0 : s.meteor ? 0.8 : 0.35, [x, y] = e.stun > st.t || e.by.length ? [e.x, e.y] : roadAt(ROADS[st.map][e.road], e.d + e.sp * (e.slowT > st.t ? 1 - e.slow : 1) * lead, e.lane);
+    st.ev.push([s.meteor ? 'met' : 'fire', t.id, Math.round(x), Math.round(y), Math.round(s.splash)]);
+    st.later.push({ at: st.t + lead || st.t + 0.3, fn: () => { splash(st, x, y, s.splash, dm, 'magic', q, t, { burn: s.burn * (1 + t.buff) }); if (s.meteor) st.X.push({ x, y, r: s.splash * 0.8, dps: 26 * (1 + t.buff), type: 'magic', k: 'fi', t: st.t + 3.5, q, tw: t, nx: 0 }); } });
+    return;
+  }
+  if (t.k === 'storm') {
+    if (s.strong) { const b = st.E.filter(o => !o.dead && visible(st, o) && o.y > -10 && d2(t.x, t.y, o.x, o.y) < t.r2).sort((a, c) => c.hp - a.hp)[0]; st.ev.push(['jdg', t.id, b.x | 0, b.y | 0]); hurt(st, b, dm, 'magic', q, t); if (!b.dead) stun(st, b, s.stun); return; }
+    let cur = e, power = dm; const hit = [e], path = [];
+    for (let j = s.jumps + (q.mod.jumps || 0); j > 0 && cur; j--) {
+      path.push(cur.x | 0, cur.y | 0); hurt(st, cur, power, 'magic', q, t); power *= 0.88;
+      let nx = null, bd = 115 * 115; for (const o of st.E) if (!o.dead && !hit.includes(o)) { const dd = d2(cur.x, cur.y, o.x, o.y); if (dd < bd) { bd = dd; nx = o; } }
+      if (nx) hit.push(nx); cur = nx;
+    }
+    st.ev.push(['zap', t.id, path]); return;
+  }
+  if (t.k === 'plague') {
+    const [x, y] = roadAt(ROADS[st.map][e.road], e.d + (e.by.length ? 0 : e.sp * 0.7), 0);
+    st.ev.push(['vial', t.id, Math.round(x), Math.round(y)]);
+    st.later.push({ at: st.t + 0.5, fn: () => st.X.push({ x, y, r: s.pool, dps: s.dps * (1 + t.buff), type: 'plague', k: 'pl', t: st.t + s.dur, q, tw: t, nx: 0, spread: s.spread, corrode: s.corrode, slow: s.slow }) });
+  }
+}
+
+// ---------- soldiers ----------
+const unitHp = (q, t) => t.s.uhp * (1 + (q.mod.unit || 0));
+function stepCrypt(st, t, dt) {
+  const s = t.s, q = st.P[t.o];
+  t.u = t.u.filter(u => !u.dead);
+  if (t.u.length < s.units) { t.rt = (t.rt ?? 0.3) - dt * (t.fresh === undefined ? 4 : 1); if (t.rt <= 0) { t.rt = 5.5; if (t.u.length + 1 >= s.units) t.fresh = 1; mkUnit(st, t, q, t.x, t.y + 10); } }
+}
+function mkUnit(st, t, q, x, y, o = {}) {
+  const u = { id: st.id++, o: q.seat, tw: t, x, y, hp: 1, max: 1, cd: 0, foe: null, kind: t ? (t.form === 'a' ? 1 : t.form === 'b' ? 2 : 0) : 3, rest: 0, slot: t ? [0, 1, 2, 3, 4].find(i => !t.u.some(v => v.slot === i)) : rnd(5), ...o };
+  if (t) { u.max = u.hp = unitHp(q, t); t.u.push(u); }
+  st.S.push(u); return u;
+}
+const SLOT = [[-22, -8], [22, -8], [0, 16], [-30, 20], [30, 20]];
+function stepUnit(st, u, dt) {
+  const t = u.tw, q = st.P[u.o], s = t?.s, hold = t ? [t.rx, t.ry] : [u.hx, u.hy];
+  if (u.life && (u.life -= dt) <= 0) { u.dead = true; st.ev.push(['dust', u.x | 0, u.y | 0]); return; }
+  if (t && t.k !== 'crypt') { u.dead = true; return; }
+  const dmg = (t ? s.dmg * (1 + t.buff) * (1 + (q.mod.unit || 0)) : u.dmg), rate = t ? s.rate : 0.9, arm = t ? s.uarm || 0 : 0, sp = t?.form === 'b' ? 130 : 85;
+  u.arm = arm;
+  if (u.foe && (u.foe.dead || d2(u.foe.x, u.foe.y, hold[0], hold[1]) > 120 * 120)) { release(u.foe, u); u.foe = null; }
+  if (!u.foe) {   // take the nearest walker, one nobody holds first
+    let best = null, bs = 1e12;
+    for (const e of st.E) { if (e.dead || MOBS[e.k].fly || e.free > st.t || e.y < 5 || !visible(st, e)) continue; const dd = d2(e.x, e.y, hold[0], hold[1]); if (dd > 82 * 82) continue; const sc = dd + (e.by.length ? 40000 * e.by.length : 0); if (sc < bs) { bs = sc; best = e; } }
+    if (best) { u.foe = best; best.by.push(u); }
+  }
+  u.mv = 0;
+  if (u.foe) {
+    const e = u.foe, side = u.x < e.x ? -1 : 1, gx = e.x + side * (MOBS[e.k].r + 13), gy = e.y + (u.slot % 3 - 1) * 6, dd = Math.hypot(gx - u.x, gy - u.y);
+    u.face = -side;
+    if (dd > 7) { const v = Math.min(dd, sp * 1.25 * dt); u.x += (gx - u.x) / dd * v; u.y += (gy - u.y) / dd * v; u.mv = 1; }
+    else { u.at = 1; u.cd -= dt; if (u.cd <= 0) { u.cd = rate; u.sw = st.t + 0.25; hurt(st, e, dmg, 'steel', q, t || 'hero'); if (t?.form === 'b' && Math.random() < 0.25) st.ev.push(['hit', e.x | 0, e.y | 0]); } }
+    u.rest = 0;
+  } else {
+    const gx = hold[0] + SLOT[u.slot][0], gy = hold[1] + SLOT[u.slot][1], dd = Math.hypot(gx - u.x, gy - u.y);
+    if (dd > 3) { const v = Math.min(dd, sp * dt); u.face = gx > u.x ? 1 : -1; u.x += (gx - u.x) / dd * v; u.y += (gy - u.y) / dd * v; u.mv = 1; }
+    if ((u.rest += dt) > 2) u.hp = Math.min(u.max, u.hp + u.max * 0.12 * dt);
+  }
+}
+const release = (e, u) => { const i = e.by.indexOf(u); if (i >= 0) e.by.splice(i, 1); };
+function hitUnit(st, u, dmg) {
+  u.hp -= dmg * (1 - (u.arm || 0)); u.rest = 0;
+  if (u.hp > 0 || u.dead) return;
+  u.dead = true; if (u.foe) release(u.foe, u); st.ev.push(['dust', u.x | 0, u.y | 0]);
+  if (u.tw?.s.burst) { st.ev.push(['boom', u.x | 0, u.y | 0, 62]); const q = st.P[u.o]; st.later.push({ at: st.t + 0.02, fn: () => splash(st, u.x, u.y, 62, u.tw.s.burst * (1 + u.tw.buff), 'magic', q, u.tw) }); }
+}
+
+// ---------- heroes ----------
+function stepHero(st, q, dt) {
+  const h = q.h, d = HEROES[q.hero]; h.skill = Math.max(0, h.skill - dt);
+  if (h.dead) { if ((h.dead -= dt) <= 0) { h.dead = 0; h.hp = h.max = heroMax(st, q); st.ev.push(['rise', q.seat]); } return; }
+  h.max = heroMax(st, q); h.cd -= dt; h.mv = 0;
+  const dd = Math.hypot(h.tx - h.x, h.ty - h.y);
+  if (dd > 4) { const v = Math.min(dd, d.sp * dt); h.face = h.tx > h.x ? 1 : -1; h.x += (h.tx - h.x) / dd * v; h.y += (h.ty - h.y) / dd * v; h.mv = 1; if (h.foes?.length) { for (const e of h.foes) release(e, h); h.foes = []; } }
+  else {
+    // hold walkers that come close
+    h.foes = (h.foes || []).filter(e => { const ok = !e.dead && d2(e.x, e.y, h.x, h.y) < 62 * 62; if (!ok) release(e, h); return ok; });
+    if (h.foes.length < d.hold) for (const e of st.E) { if (h.foes.length >= d.hold) break; if (e.dead || MOBS[e.k].fly || e.free > st.t || e.by.length) continue; if (d2(e.x, e.y, h.x, h.y) < 44 * 44) { h.foes.push(e); e.by.push(h); } }
+  }
+  if (h.cd <= 0) {
+    let best = h.foes?.[0] || null, bd = d.range * d.range;
+    if (!best || d.range > 60) { best = null; for (const e of st.E) { if (e.dead || e.y < 0) continue; const x = d2(e.x, e.y, h.x, h.y); if (x < bd + (d.range < 60 ? 900 : 0) && (!best || e.d > best.d)) best = e; } }
+    if (best) {
+      h.cd = d.rate; h.sw = st.t + 0.3; h.face = best.x > h.x ? 1 : -1; const dm = heroDmg(st, q);
+      if (d.range > 60) st.ev.push(['harr', q.seat, best.id]); else st.ev.push(['hit', best.x | 0, best.y | 0]);
+      const b = best; st.later.push({ at: st.t + (d.range > 60 ? 0.14 : 0.1), fn: () => {
+        if (d.splash) splash(st, b.x, b.y, d.splash, dm, d.type, q, 'hero', { burn: dm * 0.25 }); else { const did = hurt(st, b, dm, d.type, q, 'hero'); if (d.leech) h.hp = Math.min(h.max, h.hp + did * d.leech); if (q.hero === 'warden') for (const e of h.foes || []) if (e !== b) hurt(st, e, dm * 0.5, d.type, q, 'hero'); } } });
+    }
+  }
+  if (!h.foes?.length) h.hp = Math.min(h.max, h.hp + h.max * 0.035 * dt);
+  for (let i = st.L.length - 1; i >= 0; i--) { const l = st.L[i]; if (d2(l.x, l.y, h.x, h.y) < 46 * 46) { st.L.splice(i, 1); const r = rollRelic(q, l.rar) || rollRelic(q, 2); st.ev.push(['loot', q.seat, RELIC_IDS.indexOf(r)]); takeRelic(st, q, r); } }
+}
+function hitHero(st, q, dmg) {
+  const h = q.h; if (h.dead) return; h.hp -= dmg * (1 - (HEROES[q.hero].arm || 0));
+  if (h.hp <= 0) { h.dead = 14 + q.hl; h.hp = 0; for (const e of h.foes || []) release(e, h); h.foes = []; h.tx = h.x; h.ty = h.y; st.ev.push(['fall', q.seat]); }
+}
+function castSkill(st, q, x, y) {
+  const h = q.h, d = HEROES[q.hero]; if (h.dead || h.skill > 0 || st.phase === 'over' || st.phase === 'heroes') return;
+  x = clamp(x, 10, W - 10); y = clamp(y, 10, H - 10);
+  const pw = 1 + 0.16 * (q.hl - 1) + 0.05 * st.wave, dm = 1 + (q.mod.hdmg || 0) * 0.5; h.skill = d.cd * (1 - (q.mod.cd || 0)); h.cast = st.t + 0.5;
+  st.ev.push(['cast', q.seat, x | 0, y | 0]);
+  if (q.hero === 'warden') { for (const e of h.foes || []) release(e, h); h.foes = []; const [nx, ny] = [x, y]; h.x = h.tx = nx; h.y = h.ty = ny; st.later.push({ at: st.t + 0.4, fn: () => { st.ev.push(['boom', x | 0, y | 0, 100]); splash(st, x, y, 100, 95 * pw * dm, 'steel', q, 'hero', { stun: 2.2 }); } }); }
+  else if (q.hero === 'witch') st.later.push({ at: st.t + 0.8, fn: () => { st.ev.push(['boom', x | 0, y | 0, 95]); splash(st, x, y, 95, 210 * pw * dm, 'magic', q, 'hero', { burn: 20 * pw }); st.X.push({ x, y, r: 80, dps: 24 * pw, type: 'magic', k: 'fi', t: st.t + 5, q, nx: 0 }); } });
+  else if (q.hero === 'hunter') { for (let i = 0; i < 12; i++) st.later.push({ at: st.t + 0.3 + i * 0.25, fn: () => splash(st, x, y, 105, 24 * pw * dm, 'steel', q, 'hero') }); }
+  else for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28, u = mkUnit(st, null, q, x + Math.cos(a) * 26, y + Math.sin(a) * 20, { hx: x, hy: y, slot: i, life: 20, dmg: 12 * pw * dm }); u.hp = u.max = 110 * pw; }
+}
+
+// ---------- the monsters' turn ----------
+function stepMob(st, e, dt) {
+  const m = MOBS[e.k];
+  if (e.burn) { if (e.burn.t > st.t) { const did = hurt(st, e, e.burn.dps * dt, 'magic', e.burn.q, 'dot'); if (e.burn.tw) e.burn.tw.done += did; if (e.dead) return; } else e.burn = null; }
+  if (e.pois) { if (e.pois.t > st.t) { const did = hurt(st, e, e.pois.dps * dt, 'plague', e.pois.q, 'dot'); if (e.pois.tw) e.pois.tw.done += did; if (e.dead) return; } else e.pois = null; }
+  if (e.af.includes('vamp') && !e.burn && !e.pois && (e.healed = e.healed || 0) < e.max) { const g = Math.min(e.max - e.hp, e.max * 0.02 * dt); e.hp += g; e.healed += g; }
+  if (e.stun > st.t) return;
+  if (e.k === 'cultist' && (e.spell -= dt) <= 0) { e.spell = 3; let n = 0; for (const o of st.E) if (o !== e && !o.dead && o.hp < o.max && d2(o.x, o.y, e.x, e.y) < 95 * 95) { o.hp = Math.min(o.max, o.hp + o.max * (MOBS[o.k].boss ? 0.01 : 0.1)); n++; } if (n) st.ev.push(['heal', e.x | 0, e.y | 0]); }
+  if (m.boss && e.y > 20) bossSpell(st, e, dt, m);
+  e.by = e.by.filter(b => !b.dead && (b.hp > 0));
+  const held = m.fly ? [] : e.by.filter(b => d2(b.x, b.y, e.x, e.y) < (m.r + 34) ** 2);
+  // nothing can be held for ever: bosses throw everyone off after a few seconds, others break loose in the end
+  if (held.length && !(e.free > st.t) && (e.held = (e.held || 0) + dt) > (m.boss ? 5 : 35)) { e.held = 0; e.free = st.t + (m.boss ? 7 : 20); st.ev.push(['stomp', e.x | 0, e.y | 0]); }
+  if (e.free > st.t) { for (const b of e.by) { if (b.foe === e) b.foe = null; if (b.foes) b.foes = b.foes.filter(x => x !== e); } e.by = []; }
+  else if (held.length) {
+    e.mv = 0; e.cd -= dt;
+    if (e.cd <= 0) {
+      e.cd = m.boss ? 1.6 : 1.05; e.sw = st.t + 0.3; const b = held[0], dmg = m.dmg * (1 + 0.07 * (st.wave - 1)) * (e.elite ? 1.8 : 1) * (0.75 + 0.25 * DIFFS[st.diff].hp);
+      const list = m.boss ? held : [b];
+      for (const o of list) { const q = st.P.find(p => p.h === o); if (q) hitHero(st, q, dmg); else hitUnit(st, o, dmg); }
+      if (m.boss) st.ev.push(['stomp', e.x | 0, e.y | 0]);
+    }
+    return;
+  }
+  e.mv = 1; const sl = e.slowT > st.t ? 1 - e.slow : 1;
+  e.d += e.sp * sl * dt; const road = ROADS[st.map][e.road], [x, y, dx] = roadAt(road, e.d, e.lane); e.x = x; e.y = y; if (Math.abs(dx) > 0.25) e.face = dx > 0 ? 1 : -1;
+  if (e.d >= road.len - 45) {
+    e.dead = true; e.gone = true; for (const b of e.by) if (b.foe === e) b.foe = null;
+    const cost = Math.min(m.lives || 1, m.boss ? st.max : 9); st.lives -= cost * (e.elite ? 2 : 1); st.ev.push(['leak', cost, e.x | 0, e.y | 0]);
+    if (st.lives <= 0) { st.lives = 0; finish(st, false); }
+  }
+}
+function bossSpell(st, e, dt, m) {
+  if ((e.spell -= dt) > 0) return;
+  e.spell = 9; const low = e.hp < e.max * 0.5;
+  const knock = (r, s) => { for (const t of st.T) if (d2(t.x, t.y, e.x, e.y) < r * r) { t.off = st.t + s; st.tv++; } st.ev.push(['dread', e.x | 0, e.y | 0, r]); };
+  if (m.spell === 'raise') { for (let i = 0; i < (low ? 7 : 5); i++) spawn(st, 'skeleton', { d: Math.max(0, e.d - 20 + i * 16), road: e.road }); st.ev.push(['call', e.x | 0, e.y | 0]); }
+  else if (m.spell === 'spawn') { for (let i = 0; i < (low ? 14 : 9); i++) spawn(st, 'maggot', { d: Math.max(0, e.d - 30 + i * 9), road: e.road }); e.hp = Math.min(e.max, e.hp + e.max * 0.015); st.ev.push(['call', e.x | 0, e.y | 0]); }
+  else if (m.spell === 'slam') { knock(190, low ? 4.5 : 3); for (const u of st.S) if (d2(u.x, u.y, e.x, e.y) < 130 * 130) hitUnit(st, u, 160); for (const q of st.P) if (d2(q.h.x, q.h.y, e.x, e.y) < 130 * 130) hitHero(st, q, 110); }
+  else { knock(240, 3); for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'wraith', { d: e.d + 20 + i * 20, road: e.road }); e.spell = low ? 7 : 10; }
+}
+
+// ---------- the clock ----------
+export function step(st, dt) {
+  st.ev = [];
+  if (st.phase === 'over') return;
+  let left = dt * (st.phase === 'heroes' ? 1 : st.speed);
+  while (left > 1e-6 && st.phase !== 'over') { const h = Math.min(1 / 30, left); left -= h; tick(st, h); }
+  if (st.ev.length > 90) { const keep = st.ev.filter(e => !['rime', 'hit', 'cone', 'bolt'].includes(e[0])); st.ev = keep.slice(0, 90); }
+}
+function tick(st, dt) {
+  st.t += dt;
+  if (st.phase === 'heroes') { st.pt -= dt; if (st.P.every(q => q.ready) || st.pt <= 0) begin(st); return; }
+  for (let i = st.later.length - 1; i >= 0; i--) if (st.later[i].at <= st.t) { const l = st.later.splice(i, 1)[0]; l.fn(); if (st.phase === 'over') return; }
+  while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite }); }
+  if ((st.auraT -= dt) <= 0) { st.auraT = 0.25; auras(st); reveal(st); }
+  for (const t of st.T) stepTower(st, t, dt);
+  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); } } }
+  st.X = st.X.filter(x => x.t > st.t); st.L = st.L.filter(l => l.t > st.t);
+  for (const u of st.S) if (!u.dead) stepUnit(st, u, dt);
+  for (const q of st.P) stepHero(st, q, dt);
+  for (const e of [...st.E]) if (!e.dead) { stepMob(st, e, dt); if (st.phase === 'over') return; }
+  st.S = st.S.filter(u => !u.dead); st.E = st.E.filter(e => !e.dead);
+  if (st.phase === 'wave') {
+    st.waveT += dt; if (!st.queue.length) st.callable = st.wave < WAVES || st.endless;
+    if (!st.queue.length && !st.E.length) endWave(st);
+  } else if (st.phase === 'build') {
+    st.callable = true; st.pt -= dt;
+    if (st.pt <= 0) { autoPick(st); startWave(st); }
+  }
+}
+function autoPick(st) { for (const q of st.P) if (q.offer) { takeRelic(st, q, q.offer[rnd(q.offer.length)]); q.offer = null; } }
+
+// ---------- what players may do ----------
+const num = v => typeof v === 'number' && isFinite(v);
+export function input(st, seat, i) {
+  const q = st.P[seat]; if (!q || st.phase === 'over') return;
+  if (st.phase === 'heroes') { if (HEROES[i.hero]) q.hero = i.hero; if (i.ready) q.ready = true; return; }
+  if (num(i.build) && typeof i.k === 'string') build(st, seat, i.build | 0, i.k);
+  else if (num(i.up)) upgrade(st, seat, i.up | 0, i.form);
+  else if (num(i.sell)) sell(st, seat, i.sell | 0);
+  else if (num(i.aimt)) { const t = st.T.find(x => x.id === i.aimt); if (t && t.o === seat && num(i.v)) { t.aim = clamp(i.v | 0, 0, 3); st.tv++; } }
+  else if (num(i.rally) && num(i.x) && num(i.y)) { const t = st.T.find(x => x.id === i.rally); if (t && t.o === seat && t.k === 'crypt') { let [x, y] = nearRoad(st.map, i.x, i.y); const dd = Math.sqrt(d2(x, y, t.x, t.y)); if (dd <= t.range + 25) { t.rx = x; t.ry = y; st.tv++; } } }
+  else if (i.move && num(i.x) && num(i.y)) { if (!q.h.dead) { q.h.tx = clamp(i.x, 15, W - 15); q.h.ty = clamp(i.y, 15, H - 25); } }
+  else if (i.cast && num(i.x) && num(i.y)) castSkill(st, q, i.x, i.y);
+  else if (num(i.pick) && q.offer?.[i.pick | 0]) { takeRelic(st, q, q.offer[i.pick | 0]); q.offer = null; }
+  else if (num(i.give)) { const o = st.P[i.give | 0]; if (o && o !== q && q.gold >= 50) { q.gold -= 50; o.gold += 50; st.ev.push(['give', seat, o.seat]); } }
+  else if (num(i.speed)) st.speed = clamp(i.speed | 0, 1, 3);
+  else if (i.next && st.callable && !st.P.some(o => !o.bot && o.offer)) {
+    // calling a wave early pays for the seconds you gave up
+    const early = st.phase === 'build' && !st.first ? Math.floor(st.pt * 1.2) : 0; if (early > 0) { for (const o of st.P) pay(o, early); st.ev.push(['early', early]); }
+    autoPick(st); startWave(st);
+  }
+}
+
+// ---------- computer players ----------
+// They build where the road is longest within reach, mix towers, upgrade before spreading out, and walk the hero to trouble.
+const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0.9, eye: 0.25 };
+const cover = {};
+function coverage(map, plot, range) { const key = map + ':' + plot + ':' + Math.round(range / 10); if (cover[key] != null) return cover[key]; const [x, y] = MAPS[map].plots[plot]; let n = 0; for (const r of ROADS[map]) for (let i = 0; i < r.p.length; i++) if (r.p[i][1] > 0 && r.p[i][1] < H && d2(r.p[i][0], r.p[i][1], x, y) < range * range) n++; return cover[key] = n / ROADS[map].length; }
+export function botInput(st, seat) {
+  const q = st.P[seat]; if (!q || st.phase === 'over' || st.phase === 'heroes' || st.t < q.think) return null;
+  const lv = q.level; q.think = st.t + [0, 2.6, 1.6, 1, 0.7, 0.45][lv] * (0.8 + Math.random() * 0.4);
+  if (q.offer) { const v = q.offer.map(r => RELICS[r][2] + Math.random() * (lv > 2 ? 0.4 : 3)); return { pick: v.indexOf(Math.max(...v)) }; }
+  const h = q.h, len = e => ROADS[st.map][e.road].len;
+  if (!h.dead && st.E.length) {
+    const lead = st.E.reduce((a, e) => !MOBS[e.k].fly && len(e) - e.d < len(a) - a.d ? e : a);
+    if (h.skill <= 0 && lv > 1) {
+      let best = null, bn = 0; for (const e of st.E) { let n = 0; for (const o of st.E) if (d2(e.x, e.y, o.x, o.y) < 90 * 90) n += MOBS[o.k].cost || 14; if (n > bn && e.y > 40) { bn = n; best = e; } }
+      if (best && (bn > 6 + st.wave * 0.5 || len(lead) - lead.d < 350)) return { cast: 1, x: best.x, y: best.y };
+    }
+    if (st.L.length && lv > 2 && Math.random() < 0.5) return { move: 1, x: st.L[0].x, y: st.L[0].y };
+    if (h.hp < h.max * 0.3 && lv > 2) { const r = ROADS[st.map][0], [x, y] = roadAt(r, r.len * 0.9, 0); if (d2(h.x, h.y, x + 60, y) > 900) return { move: 1, x: x + 60, y }; }
+    else if (h.hp > h.max * 0.5 && Math.random() < 0.5) {
+      const ahead = roadAt(ROADS[st.map][lead.road], clamp(lead.d + 70, 0, len(lead) - 120), 0);
+      if (!h.foes?.length && d2(h.x, h.y, ahead[0], ahead[1]) > (HEROES[q.hero].range > 60 ? 130 : 60) ** 2) return { move: 1, x: ahead[0], y: ahead[1] };
+    }
+  }
+  if (lv === 1 && Math.random() < 0.4) return null;
+  // spend: an upgrade that is affordable, or the next tower
+  const mine = st.T.filter(t => t.o === seat), plots = MAPS[st.map].plots.map((_, i) => i).filter(i => !st.T.some(t => t.plot === i));
+  const count = k => st.T.filter(t => t.k === k).length, veil = MAPS[st.map].mobs.find(m => m[0] === 'wraith')[1];
+  const wantN = Math.min(2 + Math.floor(st.wave * 0.7), Math.ceil(MAPS[st.map].plots.length / st.n) + 1);
+  const ups = mine.filter(t => !t.form).map(t => ({ t, c: upgradeCost(q, t) ?? priceOf(q, TOWERS[t.k].a.cost), v: coverage(st.map, t.plot, t.range) * (t.k === 'eye' ? 0.5 : 1) * (lv > 2 ? 1 : Math.random()) })).sort((a, b) => b.v - a.v);
+  if (plots.length && mine.length < wantN) {
+    let k = null;
+    if (!count('eye') && st.wave >= veil - 2 && mine.length >= 2) k = 'eye';
+    else { const w = TOWER_IDS.filter(x => x !== 'eye' || (lv > 3 && count('eye') < 2 && st.T.length > 6)).map(x => [x, PLAN[x] / (1 + count(x)) * (lv > 2 ? 0.8 + Math.random() * 0.4 : Math.random())]).sort((a, b) => b[1] - a[1]); k = q.next || w[0][0]; }
+    q.next = k; const c = priceOf(q, TOWERS[k].lv[0].cost);
+    if (q.gold >= c) {
+      q.next = null; const s = TOWERS[k].lv[0];
+      const val = i => k === 'eye' ? st.T.filter(t => d2(t.x, t.y, ...MAPS[st.map].plots[i]) < s.range ** 2).length + Math.random() : coverage(st.map, i, s.range) * (lv > 2 ? 0.92 + Math.random() * 0.16 : 0.3 + Math.random());
+      return { build: plots.reduce((a, b) => val(b) > val(a) ? b : a), k };
+    }
+    if (ups.length && mine.length >= 3 && lv < 3) { const u = ups[0]; if (q.gold >= u.c) return { up: u.t.id, form: Math.random() < 0.5 ? 'a' : 'b' }; }
+    return null;
+  }
+  const u = ups[0]; if (u && q.gold >= u.c) return { up: u.t.id, form: Math.random() < 0.5 ? 'a' : 'b' };
+  return null;
+}
+
+// ---------- what each screen gets ----------
+const r0 = Math.round;
+export function snapshot(st, seat, frame) {
+  const q = st.P[seat], s = { ph: st.phase, pt: r0(st.pt), w: st.wave, li: st.lives, mx: st.max, sp: st.speed, map: st.map, df: st.diff, en: st.endless ? 1 : 0, cl: st.callable && st.phase !== 'heroes' ? 1 : 0, t: r0(st.t * 100) / 100, ev: st.ev };
+  if (st.phase === 'heroes') { s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), o.ready ? 1 : 0]); return s; }
+  s.E = []; for (const e of st.E) s.E.push(e.id, MOB_IDS.indexOf(e.k), r0(e.x), r0(e.y), Math.max(1, r0(e.hp / e.max * 100)), (e.face < 0 ? 1 : 0) | (e.mv ? 2 : 0) | (e.sw > st.t ? 4 : 0) | (e.stun > st.t ? 8 : 0) | (e.ice > st.t ? 16 : 0) | (e.slowT > st.t ? 32 : 0) | (e.burn ? 64 : 0) | (e.pois ? 128 : 0) | (visible(st, e) ? 0 : 256) | (e.vuln > st.t ? 512 : 0), e.elite ? e.af.reduce((a, x) => a | 1 << AFFIX_IDS.indexOf(x), 0) : 0, e.shm ? r0(Math.max(0, e.sh) / e.shm * 100) : 0);
+  s.S = []; for (const u of st.S) s.S.push(u.id, u.kind, r0(u.x), r0(u.y), r0(u.hp / u.max * 100), (u.face < 0 ? 1 : 0) | (u.mv ? 2 : 0) | (u.sw > st.t ? 4 : 0), u.o);
+  s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), r0(o.h.x), r0(o.h.y), r0(o.h.hp / o.h.max * 100), (o.h.face < 0 ? 1 : 0) | (o.h.mv ? 2 : 0) | (o.h.sw > st.t ? 4 : 0) | (o.h.cast > st.t ? 8 : 0), r0(o.h.dead), o.hl, Math.floor(o.gold), o.offer ? 1 : 0]);
+  s.X = []; for (const x of st.X) s.X.push(r0(x.x), r0(x.y), r0(x.r), x.k === 'fi' ? 1 : 0, r0((x.t - st.t) * 10));
+  s.L = []; for (const l of st.L) s.L.push(l.id, r0(l.x), r0(l.y), l.rar);
+  if (st.sentTv?.[seat] !== st.tv || frame % 30 === 0) {   // towers only when something changed, and now and then to be safe
+    (st.sentTv ||= {})[seat] = st.tv;
+    s.T = st.T.map(t => [t.id, t.plot, TOWER_IDS.indexOf(t.k), t.lv, t.form ? (t.form === 'a' ? 1 : 2) : 0, t.o, t.aim, r0(t.range), t.worth, r0(t.done), t.off > st.t ? r0((t.off - st.t) * 10) : 0, t.rx ? r0(t.rx) : 0, t.ry ? r0(t.ry) : 0]);
+  }
+  if (q) s.me = { g: Math.floor(q.gold), sk: r0(q.h.skill * 10) / 10, scd: HEROES[q.hero].cd * (1 - (q.mod.cd || 0)), xp: q.hl >= 12 ? 100 : r0(q.xp / xpFor(q.hl) * 100), hp: r0(q.h.hp), hm: r0(q.h.max), of: q.offer, rl: q.relics, ch: q.mod.cheap || 0, mod: q.mod };
+  if (st.done) s.done = st.done;
+  return s;
+}
