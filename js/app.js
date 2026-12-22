@@ -24,8 +24,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.39.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 30; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.40.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 31; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -243,10 +243,15 @@ function gameOpts(game) {
   for (const o of game.meta.options || []) if (!(o.key in saved)) saved[o.key] = o.keep ? LS.get(`opt.${game.meta.id}.${o.key}`, o.def) : o.def;   // keep: remembered on this device
   return saved;
 }
+// pick any number of them; none picked means everything
+function multiEl(o, vals, host) {
+  const on = Array.isArray(vals[o.key]) ? vals[o.key] : [], set = v => host ? () => { vals[o.key] = v; refresh(); } : null, chip = (label, lit, f) => h('button', { class: 'mchip' + (lit ? ' on' : ''), 'aria-pressed': String(lit), disabled: !host, onclick: f }, label);
+  return h('div', { class: 'opt multi' }, h('span', null, o.label), h('div', { class: 'mchips' }, chip('Everything', !on.length, set([])), o.choices.map(([label, v]) => chip(label, on.includes(v), set(on.includes(v) ? on.filter(x => x !== v) : on.length + 1 === o.choices.length ? [] : [...on, v])))));
+}
 function optionsEl(game, host) {
   if (!game.meta.options?.length) return null;
   const vals = gameOpts(game);
-  return h('div', null, game.meta.options.map(o => o.text ?
+  return h('div', null, game.meta.options.map(o => o.multi ? multiEl(o, vals, host) : o.text ?
     h('div', { class: 'opt text' }, h('span', null, o.label), h('textarea', { class: 'inp', rows: o.rows || 2, maxlength: o.max || 2000, placeholder: o.placeholder || '', disabled: !host, value: vals[o.key] || '', oninput: host ? e => { vals[o.key] = e.target.value; if (o.keep) LS.set(`opt.${game.meta.id}.${o.key}`, e.target.value); } : null, onchange: host ? () => { if (S.mode === 'host') S.net.broadcast(lobbyMsg()); } : null })) :
     h('div', { class: 'opt' }, h('span', null, o.label),
     h('div', { class: 'seg' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, label))))));

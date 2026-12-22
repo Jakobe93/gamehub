@@ -58,6 +58,8 @@ h3::before { content: ''; flex: none; width: 3px; height: 11px; background: var(
 .seg { display: inline-flex; background: var(--nx-plate); border: 1px solid var(--nx-line); border-radius: var(--nx-r); overflow: hidden; flex-wrap: wrap; }
 .seg button { height: 34px; padding: 0 12px; background: none; border: 0; color: var(--nx-dim); font: 700 13px 'Rajdhani', sans-serif; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--nx-line); }
+.opt.multi { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; align-items: stretch; gap: 6px; } .mchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mchip { min-height: 34px; padding: 0 12px; background: var(--nx-plate); border: 1px solid var(--nx-line); border-radius: var(--nx-r); color: var(--nx-dim); font: 700 14px 'Rajdhani', sans-serif; letter-spacing: .03em; cursor: pointer; } .mchip.on { background: var(--nx-act-bg); color: #e6f8fd; border-color: var(--nx-act-line); }
 .seg button.on { background: var(--nx-act-bg); color: #e6f8fd; box-shadow: inset 0 0 0 1px var(--nx-act-line); }
 .hk { display: inline-flex; align-items: center; justify-content: center; height: 22px; min-width: 22px; padding: 0 6px 2px; border-radius: 4px; font: 700 12px 'Rajdhani', sans-serif; color: #dbe6f5; background: #1a2030; border: 1px solid #34405a; box-shadow: inset 0 -2px 0 #0b0c11, 1px 2px 3px rgba(0,0,0,.6); }
 .hbar { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding: 8px 12px; margin-top: 10px; background: var(--nx-plate); border-radius: 5px; font-weight: 700; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--nx-txt); }
@@ -270,7 +272,7 @@ details summary { cursor: pointer; color: var(--nx-cyan-t); margin-bottom: 6px; 
 .ws-rack .tile.sel { transform: translateY(-8px); box-shadow: 0 0 0 3px var(--accent); }
 
 /* sketchy */
-.sk-word { letter-spacing: .12em; } .timer { color: var(--accent2); letter-spacing: 0; margin-left: 8px; }
+.sk-word { letter-spacing: .12em; white-space: pre-wrap; } .timer { color: var(--accent2); letter-spacing: 0; margin-left: 8px; }
 .sk-canvas { width: 100%; aspect-ratio: 4/3; background: #fff; border-radius: var(--nx-r); display: block; touch-action: none; }
 .sk-canvas.live { box-shadow: 0 0 0 3px var(--accent); cursor: crosshair; }
 .sk-tools { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 8px 0; align-items: center; }

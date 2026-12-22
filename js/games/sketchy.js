@@ -1,27 +1,28 @@
 import { h, btn, scoreStrip, COLORS } from '../ui.js';
 import { fail, say, shuffle } from '../engine.js';
+import { LIST, CATS } from './sketchy-words.js';
 
-const WORDS = ['apple','banana','pizza','burger','taco','donut','cake','cookie','ice cream','popcorn','sandwich','hot dog','carrot','pineapple','cheese','egg','bacon','sushi','pretzel','watermelon',
-  'cat','dog','fish','bird','horse','cow','pig','sheep','chicken','duck','rabbit','turtle','snake','frog','shark','whale','octopus','crab','spider','bee','butterfly','snail','elephant','giraffe','lion','tiger','zebra','monkey','penguin','owl','bat','kangaroo','dinosaur','unicorn','dragon','moose','beaver','polar bear',
-  'house','castle','tent','igloo','lighthouse','bridge','tower','barn','school','hospital','church','pyramid','windmill','skyscraper',
-  'car','bus','train','airplane','helicopter','rocket','bicycle','skateboard','boat','submarine','tractor','truck','motorcycle','ambulance','canoe',
-  'sun','moon','star','cloud','rain','snowman','rainbow','lightning','volcano','mountain','island','beach','tree','flower','cactus','mushroom','leaf','waterfall','tornado',
-  'hat','glasses','shoe','sock','shirt','crown','ring','watch','umbrella','backpack','scarf','mitten','boot',
-  'guitar','drum','piano','trumpet','violin','microphone','headphones',
-  'phone','computer','television','camera','robot','lamp','clock','key','lock','candle','scissors','hammer','ladder','bucket','broom','toothbrush','pillow','bed','chair','table','door','window','stairs',
-  'ball','kite','balloon','trophy','medal','dice','puzzle','yo-yo',
-  'soccer','hockey','basketball','baseball','bowling','golf','fishing','surfing','skiing','camping',
-  'ghost','pirate','wizard','ninja','astronaut','zombie','vampire','mermaid','superhero','alien','clown','cowboy','king','queen',
-  'heart','smile','fire','bone','skull','anchor','arrow','sword','shield','map','compass','treasure','magnet','battery',
-  'snowflake','campfire','hammock','fountain','mailbox','traffic light','stop sign','parachute','rollercoaster','ferris wheel'];
+const CAT_OF = new Map(LIST.map(x => [x[0], x[1]]));
+
+// this device remembers the words it has offered, so games keep bringing new ones
+const KEY = 'gn.sketchy.seen'; let seen = new Set(); try { seen = new Set(JSON.parse(localStorage.getItem(KEY)) || []); } catch { }
+const remember = ws => { ws.forEach(w => seen.add(w)); if (seen.size > LIST.length * 0.7) seen = new Set([...seen].slice(-500)); try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { } };
+// three to choose from: an easy, a middling and a hard one where the categories have them, and one of the table's own in a mix
+function offer(st) {
+  const fresh = (a, f = x => x) => { const n = a.filter(x => !st.used.includes(f(x))); return n.length ? n : a; };
+  if (st.list === 'only') return shuffle((st.mine.filter(w => !st.used.includes(w)).length >= 3 ? st.mine.filter(w => !st.used.includes(w)) : st.mine).slice()).slice(0, 3);
+  const pool = LIST.filter(x => !st.cats.length || st.cats.includes(x[1])), out = [];
+  for (const d of [0, 1, 2, 1, 2, 2, 0]) { if (out.length === 3) break; const left = fresh(pool.filter(x => x[2] === d && !out.includes(x[0])), x => x[0]), unseen = left.filter(x => !seen.has(x[0])), from = unseen.length ? unseen : left; if (from.length) out.push(from[Math.floor(Math.random() * from.length)][0]); }
+  if (st.list === 'mix' && st.mine.length) { const m = fresh(st.mine); out[1] = m[Math.floor(Math.random() * m.length)]; }
+  remember(out.filter(w => CAT_OF.has(w))); return shuffle([...new Set(out)]);
+}
 
 const DRAW_MS = 80000, CHOOSE_MS = 15000, REVEAL_MS = 5000;
 const norm = s => String(s).toLowerCase().replace(/[^a-z]/g, '');
 function lev(a, b) { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }
 
 function startTurn(st, now) {
-  st.phase = 'choose'; let pool = (st.pool || WORDS).filter(w => !st.used.includes(w)); if (pool.length < 3) { st.used = []; pool = st.pool || WORDS; }
-  st.choices = shuffle(pool.slice()).slice(0, 3);
+  st.phase = 'choose'; st.choices = offer(st); st.used.push(...st.choices);
   st.word = null; st.ink = []; st.correct = []; st.hints = 0; st.endsAt = st.timed ? now + CHOOSE_MS : 0; st.chat = st.chat.slice(-30);
 }
 function endTurn(st, now) {
@@ -39,7 +40,7 @@ function advance(st, now) {
   st.drawer = st.turnNo % st.p.length;
   startTurn(st, now);
 }
-const hintWord = st => st.word.split('').map((ch, i) => ch === ' ' || ch === '-' ? ch : st.revealIdx.slice(0, st.hints).includes(i) ? ch : '_').join(' ');
+const hintWord = st => st.word.split('').map((ch, i) => ch === ' ' || ch === '-' ? ch : st.revealIdx.slice(0, st.hints).includes(i) ? ch : '_').join('\u00a0').replace(/\u00a0 \u00a0/g, '   ');   // a word stays on one line, with a clear gap to the next
 
 // Flood fill from (x, y) with colour c, matching pixels close to the start colour (strokes are antialiased)
 function flood(g, W, H, x, y, c) {
@@ -65,13 +66,13 @@ function flood(g, W, H, x, y, c) {
 
 export default {
   meta: { id: 'sketchy', name: 'Sketchy', min: 2, max: 6, bots: false, hidden: true, blurb: 'Draw it, guess it. Fastest guess scores most.',
-    rules: 'Players take turns drawing. The drawer picks one of three words and has 80 seconds to draw it, and everyone else types guesses. Faster correct guesses score more, and the drawer scores for each player who gets it. Letter hints appear as time runs down.<br><br><b>On one device:</b> the drawer peeks at the word, draws, and everyone shouts guesses. The drawer taps whoever got it first.<br><br>Add your own words in the options (inside jokes welcome), mixed in with ours or on their own.',
-    options: [{ key: 'list', label: 'Words', def: 'builtin', choices: [['Ours', 'builtin'], ['Ours + yours', 'mix'], ['Only yours', 'only']] },
+    rules: 'Players take turns drawing. The drawer picks one of three words and has 80 seconds to draw it, and everyone else types guesses. Faster correct guesses score more, and the drawer scores for each player who gets it. Everyone sees the category, and letter hints appear as time runs down.<br><br>There are thousands of words in fourteen <b>categories</b>: pick the ones you want, or leave it on everything. The three on offer are usually an easy one, a trickier one and a hard one.<br><br><b>On one device:</b> the drawer peeks at the word, draws, and everyone shouts guesses. The drawer taps whoever got it first.<br><br>Add your own words in the options (inside jokes welcome), mixed in with ours or on their own.',
+    options: [{ key: 'cats', label: 'Categories', multi: true, def: [], choices: Object.entries(CATS).map(([k, n]) => [n, k]) }, { key: 'list', label: 'Words', def: 'builtin', choices: [['Ours', 'builtin'], ['Ours + yours', 'mix'], ['Only yours', 'only']] },
       { key: 'custom', label: 'Your words, separated by commas', text: true, def: '', placeholder: 'the boss, karaoke, grandma\'s couch' }] },
   setup(p, opts) {
     const mine = [...new Set(String(opts.custom || '').split(/[,\n]/).map(w => w.trim().toLowerCase().replace(/[^a-z' -]/g, '').slice(0, 24)).filter(w => w.length >= 2))].slice(0, 300);
-    const pool = opts.list === 'only' && mine.length >= 3 ? mine : opts.list === 'mix' || opts.list === 'only' ? [...new Set([...WORDS, ...mine])] : null;
-    const st = { p, pool, scores: p.map(() => 0), rounds: p.length >= 4 ? 2 : 3, turnNo: 0, drawer: 0, used: [], chat: [], log: [], done: null, timed: !opts.local, local: !!opts.local };
+    const list = opts.list === 'only' && mine.length >= 3 ? 'only' : opts.list === 'mix' || opts.list === 'only' ? 'mix' : 'builtin', cats = (Array.isArray(opts.cats) ? opts.cats : []).filter(c => CATS[c]);
+    const st = { p, list, mine, cats, scores: p.map(() => 0), rounds: p.length >= 4 ? 2 : 3, turnNo: 0, drawer: 0, used: [], chat: [], log: [], done: null, timed: !opts.local, local: !!opts.local };
     startTurn(st, Date.now());
     return st;
   },
@@ -80,7 +81,7 @@ export default {
     const canSee = seat === st.drawer || st.phase === 'reveal' || st.correct.includes(seat) || st.done;
     if (!canSee) { v.word = st.word ? hintWord(st) : null; v.choices = null; }
     if (seat !== st.drawer) v.choices = null;
-    v.revealIdx = null;
+    v.cat = st.word && CAT_OF.has(st.word) ? CATS[CAT_OF.get(st.word)] : null; v.revealIdx = v.used = v.mine = null;
     return v;
   },
   turn(st) {
@@ -147,7 +148,7 @@ export default {
     const head = h('div', { class: 'status sk-word' }, top, ' ', timer);
     if (drawing && st.phase === 'draw' && ctx.local) head.prepend(btn(ctx.store.peek ? `Word: ${st.word}` : 'Peek at word', () => { ctx.store.peek = !ctx.store.peek; ctx.rerender(); }, 'small'));
     el.append(head);
-    el.append(h('div', { class: 'muted center small' }, `Round ${Math.min(st.rounds, Math.floor(st.turnNo / st.p.length) + 1)}/${st.rounds}`));
+    el.append(h('div', { class: 'muted center small' }, `Round ${Math.min(st.rounds, Math.floor(st.turnNo / st.p.length) + 1)}/${st.rounds}${st.cat && (st.phase !== 'choose') ? ` · ${st.cat}` : ''}`));
     if (st.phase === 'choose' && drawing) { el.append(h('div', { class: 'row center' }, (st.choices || []).map(w => btn(w, () => ctx.send({ type: 'choose', word: w }), 'big')))); return; }
     // canvas: one element per turn so a re-render never interrupts a stroke
     const W = 800, H = 600, S = ctx.store;
