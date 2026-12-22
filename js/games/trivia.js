@@ -1,16 +1,23 @@
 import { h, btn, scoreStrip, COLORS } from '../ui.js';
 import { fail, say, shuffle, rnd, humanSeats } from '../engine.js';
-import { QUESTIONS as BASE } from './trivia-data.js';
-import { MORE } from './trivia-more.js';
-const seen = new Set(BASE.map(q => q[1] + q[2]));
-const QUESTIONS = [...BASE, ...MORE.filter(q => !seen.has(q[1] + q[2]))];
-const CATS = { all: null, geo: ['Geography'], hist: ['History'], sci: ['Science', 'Nature', 'Tech', 'Math'], pop: ['Pop Culture'], sport: ['Sports'], food: ['Food', 'Words'] };
+import { QUESTIONS, CATS, wrongs } from './trivia-bank.js';
+
+// this device remembers what has been asked, so games keep bringing new questions
+const KEY = 'gn.trivia.seen', id = q => { let x = 5381; for (const c of q.q + q.a) x = (x * 33 ^ c.codePointAt(0)) >>> 0; return x.toString(36); };
+let seen = new Set(); try { seen = new Set(JSON.parse(localStorage.getItem(KEY)) || []); } catch { }
+const remember = q => { seen.add(id(q)); if (seen.size > QUESTIONS.length * 0.7) seen = new Set([...seen].slice(-800)); try { localStorage.setItem(KEY, JSON.stringify([...seen])); } catch { } };
+// pick n questions: spread over the categories in play, unseen first, and no more than two of the same kind ("capital of...")
+function draw(cats, n) {
+  const want = cats.length ? cats : CATS, piles = want.map(c => { const all = QUESTIONS.map((q, i) => i).filter(i => QUESTIONS[i].cat === c); return [...shuffle(all.filter(i => seen.has(id(QUESTIONS[i])))), ...shuffle(all.filter(i => !seen.has(id(QUESTIONS[i]))))]; });
+  const out = [], fam = {}, cap = want.length === 1 ? 3 : 2; let turn = shuffle(piles.map((_, i) => i));
+  for (let k = 0; out.length < n && k < 4000; k++) { const p = piles[turn[k % turn.length]]; if (!p.length) continue; const i = p.pop(), f = QUESTIONS[i].fam; if (f && (fam[f] = (fam[f] || 0) + 1) > cap && k < 2000) { p.unshift(i); continue; } out.push(i); }
+  return shuffle(out);
+}
 
 const ANSWER_MS = 20000, REVEAL_MS = 4500;
 
 function ask(st, now) {
-  const [cat, q, right, ...wrong] = QUESTIONS[st.order[st.qn]];
-  const opts = shuffle([right, ...wrong]);
+  const Q = QUESTIONS[st.order[st.qn]] || QUESTIONS[0], { cat, q, a: right } = Q, opts = shuffle([right, ...wrongs(Q)]); remember(Q);
   st.q = { cat, q, opts, n: st.qn + 1 };
   st.correct = opts.indexOf(right);
   st.answers = st.p.map(() => null);
@@ -36,14 +43,13 @@ function advance(st, now) {
 }
 
 export default {
-  meta: { levels: true, id: 'trivia', name: 'Trivia', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: '12 quick questions. Right answers score, faster ones score more.',
-    rules: 'Everyone answers the same multiple-choice question at once. A correct answer is worth 100, plus up to 100 more for speed when playing online. Bots know about 60% of the answers. On one device, players answer in turn without peeking. Pick a category and 12 or 20 questions in the options.',
-    options: [{ key: 'cat', label: 'Category', def: 'all', choices: [['Everything', 'all'], ['Geography', 'geo'], ['History', 'hist'], ['Science & tech', 'sci'], ['Pop culture', 'pop'], ['Sports', 'sport'], ['Food & words', 'food']] },
-      { key: 'n', label: 'Questions', def: 12, choices: [['12', 12], ['20', 20]] }] },
+  meta: { levels: true, id: 'trivia', name: 'Trivia', min: 1, max: 6, hidden: true, botDelay: 3500, blurb: 'Quick questions, thousands of them. Right answers score, faster ones score more.',
+    rules: 'Everyone answers the same multiple-choice question at once. A correct answer is worth 100, plus up to 100 more for speed when playing online. Bots know about 60% of the answers. On one device, players answer in turn without peeking. There are thousands of questions in ten categories: pick the ones you want, or leave it on everything.',
+    options: [{ key: 'cats', label: 'Categories', multi: true, def: [], choices: CATS.map(c => [c, c]) },
+      { key: 'n', label: 'Questions', def: 12, choices: [['12', 12], ['20', 20], ['30', 30]] }] },
   setup(p, opts) {
-    const want = CATS[opts.cat] || null, rounds = opts.n || 12;
-    const pool = QUESTIONS.map((q, i) => !want || want.includes(q[0]) ? i : -1).filter(i => i >= 0);
-    const st = { p, rounds: Math.min(rounds, pool.length), scores: p.map(() => 0), qn: 0, order: shuffle(pool).slice(0, rounds), log: [], done: null, timed: !opts.local };
+    const cats = (Array.isArray(opts.cats) ? opts.cats : []).filter(c => CATS.includes(c)), order = draw(cats, opts.n || 12);
+    const st = { p, rounds: order.length, scores: p.map(() => 0), qn: 0, order, log: [], done: null, timed: !opts.local };
     ask(st, Date.now());
     return st;
   },

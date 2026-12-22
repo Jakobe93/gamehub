@@ -7,7 +7,6 @@ Mini Golf shipped in 1.36.0 (2026-12-21).
 
 ## Next
 
-- Trivia: about ten times the questions (in progress, 2026-12-22).
 
 ## Mini Golf, next updates (Jakobe picked these 2026-12-21, this order proposed)
 
