@@ -301,13 +301,13 @@ function mountDash(el, ctx) {
     if (rows.length > 1) { let y = s * 1.3; rows.map((r, i) => [r, i]).sort((a, b2) => b2[0][0] - a[0][0]).forEach(([r, i]) => { txt(`${i === seat ? 'You' : ctx.players[i]?.name || ''}  ${Math.floor(i === seat ? rn.d : r[0])} m${(i === seat ? !rn.alive : !r[3]) ? ' ✕' : ''}`, W - 12, y, i === seat ? '#fff' : COLORS[i % COLORS.length], 'right', s * 0.85); y += s * 1.05; }); }
     // boss: what's coming
     if (b && rn.alive && rn.d > b.start - 60 && rn.d < b.end - 10) {
-      const left = b.atk.filter(a => a.z > rn.d).length, bw = Math.min(260, W * 0.5), bx = (W - bw) / 2, by = s * 4.9;
-      txt(b.team ? 'BOSS DUO' : b.world === 'metro' ? 'SECURITY BOT' : 'STONE GOLEM', W / 2, by - 6, '#fca5a5', 'center', s);
+      const left = b.atk.filter(a => a.z > rn.d).length, bw = Math.min(230, W * 0.34), bx = (W - bw) / 2, by = s * 1.7;   // at the very top, clear of the boss's face
+      txt(b.team ? 'BOSS DUO' : b.world === 'metro' ? 'SECURITY BOT' : 'STONE GOLEM', W / 2, by - 6, '#fca5a5', 'center', s * 0.95);
       g.fillStyle = '#0009'; g.fillRect(bx, by, bw, s * 0.45); g.fillStyle = '#ef4444'; g.fillRect(bx, by, bw * left / b.atk.length, s * 0.45);
       const nxt = b.atk.find(a => a.z > rn.d && rn.d >= a.warnZ);
-      if (nxt) { const t = nxt.type === 'jump' ? 'JUMP!' : nxt.type === 'slide' ? 'SLIDE!' : 'DODGE!'; txt(t, W / 2, V.H * 0.3, '#fde68a', 'center', s * 2 * (1 + 0.08 * Math.sin(now / 60))); }
+      if (nxt) { const t = nxt.type === 'jump' ? 'JUMP!' : nxt.type === 'slide' ? 'SLIDE!' : 'DODGE!'; txt(t, W / 2, V.H * 0.5, '#fde68a', 'center', s * 2 * (1 + 0.08 * Math.sin(now / 60))); }
     }
-    if (banner) { banner.t += 1 / 60; if (banner.t > 2) banner = null; else txt(banner.text, W / 2, V.H * 0.24, banner.col, 'center', s * 1.8); }
+    if (banner) { banner.at ||= now; if (now - banner.at > 1800) banner = null; else txt(banner.text, W / 2, V.H * 0.56, banner.col, 'center', s * 1.8); }
     if (now < startAt) { const n = Math.ceil((startAt - now) / 1000); txt(String(n), W / 2, V.H * 0.42, '#fff', 'center', s * 5); txt('Swipe to move · up to jump · down to slide', W / 2, V.H * 0.5, '#e2e8f0', 'center', s * 0.95); }
     if (!rn.alive && finished && !room?.done && ctx.players.length > 1) txt('OUT · WATCHING', W / 2, V.H * 0.4, '#fca5a5', 'center', s * 2);
   };

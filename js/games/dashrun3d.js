@@ -1,12 +1,12 @@
 // Dash Run in 3D (three.js). The rules are the same as the flat version (dashrun-core.js); this file only draws:
 // the track, walls and sky (ElevenLabs textures), free CC0 models (Quaternius: runner, mech boss, props, coins), and
-// things built in code (the stone golem and its attacks, trains, barriers). World: x across, y up, -z ahead.
+// the temple golem (our own, modelled and animated in Blender), and things built in code (attacks, trains, barriers). World: x across, y up, -z ahead.
 import * as THREE from '../../vendor/three.min.js';
 import { asset } from '../assets.js';
-import { LANE_W, SEG, worldAt } from './dashrun-core.js';
+import { LANE_W, SEG, worldAt, speedAt } from './dashrun-core.js';
 import { makeRig, poseRunner, tiltOf, bobOf } from './dashrun-rig.js';
 
-const MODELS = ['runner', 'robot', 'rock1', 'rock2', 'rock4', 'rock5', 'rock6', 'coin', 'boots', 'gem', 'star', 'log', 'fire', 'column', 'column-broken',
+const MODELS = ['runner', 'robot', 'golem', 'rock1', 'rock2', 'rock4', 'rock5', 'rock6', 'coin', 'boots', 'gem', 'star', 'log', 'fire', 'column', 'column-broken',
   'palm1', 'palm3', 'statue', 'torch', 'bush', 'plant', 'bin', 'ac', 'tank', 'streetlight', 'traffic', 'lamp', 'crate'];
 const ROAD = 3.3, WALL_X = 4.6, WALL_H = 4.6, BOSS_Z = +new URLSearchParams(location.search).get('drboss') || 34, FAR = 120, VIEW = 150;
 const SKY = { temple: 0xf3c48e, metro: 0xd9907a }, WALK = { temple: 0x4d4a2b, metro: 0x3e3a3a };
@@ -117,23 +117,18 @@ export async function make3D(wrap, { coarse }) {
 
   // bosses stand out of the haze, a little brighter than the scenery
   const noFog = (o, bright) => o.traverse(c => { if (c.isMesh) { c.material = c.material.clone(); c.material.fog = false; if (c.material.color && bright) c.material.color.multiplyScalar(bright); } });
-  // the stone golem: mossy rocks on pivots, animated in code
+  // the temple golem: every move is a clip, and each attack is timed so the blow lands when the rules let the attack go
+  const HITS = { slam: ['G_Slam', 15 / 30, 0.25], boulder: ['G_Throw', 12 / 30, 0.2], rock: ['G_Call', 12 / 30, 0.12] };   // clip, when it hits, how far into the warning that is
   function makeGolem() {
-    const g = new THREE.Group(), body = new THREE.Group(); g.add(body);
-    const part = (name, h, sx = 1, sz = 1) => { const p = fit(name, { h }); p.scale.x *= sx; p.scale.z *= sz; return p; };
-    const glowM = c => new THREE.MeshBasicMaterial({ color: c, fog: false });
-    const hips = part('rock6', 1.3, 1.7, 1.3); hips.position.y = 2.9; body.add(hips);
-    const torso = part('rock1', 3.6, 3.0, 2.2); torso.position.y = 3.7; body.add(torso);
-    const rune = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.5, 6), glowM(0xff9a2a)); rune.position.set(0, 5.6, 1.25); body.add(rune);
-    const head = new THREE.Group(); head.position.y = 7.15; body.add(head);
-    const skull = part('rock4', 1.3, 1.15, 0.8); head.add(skull);
-    for (const x of [-0.3, 0.3]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), glowM(0xffc040)); e.position.set(x, 0.7, 0.85); head.add(e); }
-    const seg = (pivot, name, h, y, sx = 1, sz = 1) => { const p = part(name, h, sx, sz); p.position.y = y; pivot.add(p); };
-    const arm = x => { const p = new THREE.Group(); p.position.set(x, 6.5, 0); seg(p, 'rock2', 1.9, -1.9, 1.0, 1.0); seg(p, 'rock1', 1.8, -3.5, 1.5, 1.4); seg(p, 'rock5', 1.0, -4.3, 1.5, 1.4); return p; };
-    const leg = x => { const p = new THREE.Group(); p.position.set(x, 3.1, 0); seg(p, 'rock1', 2.2, -2.3, 1.7, 1.5); seg(p, 'rock6', 0.9, -3.1, 1.3, 1.4); return p; };
-    const armL = arm(-2.15), armR = arm(2.15), legL = leg(-1.0), legR = leg(1.0); body.add(armL, armR); g.add(legL, legR);
-    g.userData = { body, armL, armR, legL, legR, head };
-    g.scale.setScalar(1.45); noFog(g, 1.2); return g;
+    const m = fit('golem', { h: 12.6, skinned: true }), inner = m.children[0], mixer = new THREE.AnimationMixer(inner), act = {}; let hand = null;
+    inner.traverse(c => { if (c.isSkinnedMesh) c.frustumCulled = false; if (c.isBone && /^fingers\.?R$/.test(c.name)) hand = c; });
+    for (const c of M.golem.animations) { const a = mixer.clipAction(c); a.play(); a.weight = c.name === 'G_Walk' ? 1 : 0; if (c.name !== 'G_Walk') { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.paused = true; } act[c.name] = a; }
+    const held = fit('rock1', { w: 1.9 }), g = new THREE.Group(); g.add(m, held); held.visible = false; noFog(g, 0.8); g.userData = { mixer, act, hand, held, m, at: new THREE.Vector3(), shook: -1 }; return g;
+  }
+  function poseGolem(g, name, time, dt, speed) {
+    const u = g.userData; for (const [n, a] of Object.entries(u.act)) { const k = n === name ? 1 : 0; a.weight += (k - a.weight) * Math.min(1, dt * (n === 'G_Walk' ? 9 : 16)); a.enabled = true; if (n !== 'G_Walk') { a.paused = true; if (k) a.time = Math.max(0, Math.min(a.getClip().duration - 1e-3, time)); } }
+    const t = Object.values(u.act).reduce((q, a) => q + a.weight, 0) || 1; for (const a of Object.values(u.act)) { a.weight /= t; a.setEffectiveWeight(a.weight); } u.act.G_Walk.timeScale = speed; u.mixer.update(dt);
+    if (u.hand) { g.updateMatrixWorld(true); u.hand.getWorldPosition(u.at); }
   }
   // the security robot: the mech model with its own clips
   function makeRobot() {
@@ -187,7 +182,7 @@ export async function make3D(wrap, { coarse }) {
     // camera follows a little behind and above, leaning toward the runner's lane
     const portrait = W < H, camD = portrait ? 6.2 : 5.4, camH = portrait ? 3.9 : 3.1;
     camX += (rn.x * LANE_W * 0.55 - camX) * Math.min(1, dt * 6);
-    shakeT += dt; const sh = shake * 0.25;
+    shakeT += dt; bossKick = Math.max(0, bossKick - dt * 3); const sh = shake * 0.25 + bossKick * 0.13;
     camera.position.set(camX + (sh ? Math.sin(shakeT * 61) * sh : 0), camH + (sh ? Math.cos(shakeT * 47) * sh : 0), -(d - camD));
     camera.lookAt(camX * 0.6, 1.1, -(d + 14));
     // sky and light per world
@@ -257,7 +252,7 @@ export async function make3D(wrap, { coarse }) {
   function attackNow(boss, d) { return boss.atk.find(a => d >= a.warnZ && d < a.z + 4); }
   function animateBoss(k, m, boss, d, now, dt) {
     if (!boss) return;
-    const team = boss.team, side = k.endsWith('metro') ? 1 : -1, x = bossX(boss, d, now) + (team ? side * 4.2 : 0);
+    const team = boss.team, side = k.endsWith('metro') ? 1 : -1, x = bossX(boss, d, now) + (team ? side * 5.4 : 0);
     let y = 0, fall = 0;
     if (d < boss.start) y = Math.max(0, (boss.start - d) / 60) * 40;
     if (d > boss.end - 10) fall = Math.min(1, (d - boss.end + 10) / 26);
@@ -268,24 +263,25 @@ export async function make3D(wrap, { coarse }) {
       if (fall > 0) u.play('Death', false); else if (mine && p >= 0) u.play(a.kind === 'crate' ? 'Punch' : 'Shoot', false, 0.15); else u.play('Walk');
       return;
     }
-    const u = m.userData, t = now / 1000, walk = Math.sin(t * 5);
-    u.legL.rotation.x = walk * 0.35; u.legR.rotation.x = -walk * 0.35; u.body.position.y = Math.abs(walk) * 0.15;
-    let aL = -walk * 0.25, aR = walk * 0.25, lean = 0;
-    if (mine && p >= 0 && fall === 0) {
-      if (a.kind === 'slam') { const up = Math.min(1, p / 0.22); aL = aR = p < 0.25 ? -2.6 * up : -2.6 + Math.min(1, (p - 0.25) / 0.08) * 2.9; lean = p < 0.25 ? -0.15 * up : 0.35; }
-      else if (a.kind === 'boulder') { aR = p < 0.22 ? -2.4 * (p / 0.22) : -2.4 + Math.min(1, (p - 0.22) / 0.1) * 3.4; lean = p < 0.22 ? -0.1 : 0.25; }
-      else { aL = aR = -2.8 + Math.sin(now / 60) * 0.15; }
+    const u = m.userData, v = speedAt(d); let name = 'G_Walk', time = 0; m.rotation.x = 0;
+    if (fall > 0) { const t = (d - boss.end + 10) / v; name = 'G_Fall'; time = t * 1.15; m.position.y = -Math.max(0, t - 1.35) * 9; }
+    else if (d < boss.start) name = 'G_Land';
+    else {
+      // the next blow, timed backwards from the moment its attack leaves
+      let best = null; for (const q of boss.atk) { const c = HITS[q.kind]; if (!c || (team && (q.world === 'metro') !== (side > 0))) continue; const go = q.warnZ + (q.z - q.warnZ) * c[2], t = c[1] + (d - go) / v; if (t > 0 && t < 1.45) best = { q, c, t }; }
+      if (best) { name = best.c[0]; time = best.t; if (best.q.kind === 'slam' && time > best.c[1] && u.shook !== best.q.i) { u.shook = best.q.i; bossKick = 1; } }
+      else { const t = (d - boss.start) / v; if (t < 1.6) { name = 'G_Land'; time = 0.3 + t; if (u.shook === -1) { u.shook = -2; bossKick = 1.3; } } }
     }
-    u.armL.rotation.x += (aL - u.armL.rotation.x) * Math.min(1, dt * 14); u.armR.rotation.x += (aR - u.armR.rotation.x) * Math.min(1, dt * 14); u.body.rotation.x = lean; u.head.rotation.y = Math.sin(t * 1.3) * 0.2;
-    u.armL.rotation.z = -0.15; u.armR.rotation.z = 0.15;
+    m.scale.setScalar(team ? 0.86 : 1); poseGolem(m, name, time, dt, 1.25); u.held.visible = name === 'G_Throw' && time > 0.1 && time < HITS.boulder[1] + 0.02; if (u.held.visible) { m.worldToLocal(v3.copy(u.at)); u.held.position.set(v3.x, v3.y - 0.2, v3.z); u.held.scale.setScalar(Math.min(1, (time - 0.1) * 8)); } golemHand = u.at;
   }
+  let bossKick = 0, golemHand = null;
   function placeAttack(o, g, d, now) {
     const { marker, proj } = g.userData, x = o.lane * LANE_W, f = Math.max(0, Math.min(1, (d - o.warnZ) / Math.max(1, o.z - o.warnZ)));
     const warn = d >= o.warnZ && d < o.z + 0.5; marker.visible = warn; marker.position.set(x, 0.03, -o.z); marker.material.opacity = 0.3 + 0.25 * Math.sin(now / 70);
     g.position.set(0, 0, 0); proj.visible = d >= o.warnZ;
     const bz = d + BOSS_Z;
     if (o.kind === 'boulder') { const q = Math.max(0, (f - 0.22) / 0.78), z = bz + (o.z - bz) * q, y = q === 0 ? 7 : Math.abs(Math.sin(q * Math.PI * 2.5)) * (1 - q) * 2.2;
-      proj.position.set(x, y, -z); proj.rotation.x = now / 140; proj.visible = d >= o.warnZ && f > 0.2; }
+      const h = golemHand && q < 0.22 ? 1 - q / 0.22 : 0; proj.position.set(x + (h ? (golemHand.x - x) * h : 0), y + (h ? Math.max(0, golemHand.y - y) * h * h : 0), -z); proj.rotation.x = now / 140; proj.visible = d >= o.warnZ && f > 0.2; }
     else if (o.kind === 'rock' || o.kind === 'crate') { const fall = Math.min(1, f / 0.7); proj.position.set(x, 22 * (1 - fall) ** 1.6, -o.z); proj.rotation.set((1 - fall) * 4, (1 - fall) * 3, 0); }
     else { const q = o.kind === 'slam' ? Math.max(0, (f - 0.25) / 0.75) : f, z = bz + (o.z - bz) * q; proj.position.set(x, 0, -z); proj.visible = d >= o.warnZ && (o.kind !== 'slam' || f > 0.25);
       proj.children.forEach((c, i) => { c.material.opacity = (i ? 0.25 : 0.85) * (0.75 + 0.25 * Math.sin(now / (o.kind === 'zap' ? 25 : 60))); }); }
