@@ -4,7 +4,8 @@ import { h, btn, COLORS } from '../ui.js';
 import { sfx, buzz, playSound, preloadSounds, loopSound, isMuted } from '../sfx.js';
 import { asset } from '../assets.js';
 import { pacer } from '../rt.js';
-import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, nextBoss, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots } from './dreadgate-core.js';
+import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, nextBoss, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots, RUSH, RUSH_GOLD, RUSH_REST, TWISTS, WARES, WARE_IDS, warePrice, BOOK_PLUS, bookNeed } from './dreadgate-core.js';
+import { ACTS, CHAPTERS, GOALS } from './dreadgate-story.js';
 import { CUT, SIZES } from './dreadgate-art.js';
 
 // ---------- art ----------
@@ -23,13 +24,14 @@ export const SOUNDS = ['bolt', 'siege', 'fire', 'meteor', 'zap', 'judge', 'ice',
 
 const KEY = 'gn.dreadgate';
 export function loadSave() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { } return { v: 1, stars: {}, best: {}, hero: 'warden' }; }
-export const starsOf = s => Object.values(s.stars).reduce((a, m) => a + Object.values(m).reduce((x, n) => x + n, 0), 0);
+const bits = n => (n & 1) + (n >> 1 & 1) + (n >> 2 & 1);   // a chapter's three goals are kept as one number
+export const starsOf = s => Object.values(s.stars).reduce((a, m) => a + Object.values(m).reduce((x, n) => x + n, 0), 0) + (s.story || []).reduce((a, n) => a + bits(n), 0);
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };
 
 const spots = {}, near = (l, p) => l.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 40);
 const gatesOf = map => spots['g' + map] ||= ROADS[map].reduce((l, r) => { const p = roadAt(r, r.len - 45); if (!near(l, p)) l.push(p); return l; }, []);
 // where the next wave comes in: a point just inside the map on each road it uses, and which way it walks
-const entries = (map, w) => spots[map + ':' + w] ||= lanesFor(map, w).reduce((l, i) => { const r = ROADS[map][i]; let d = 0; while (d < r.len) { const q = roadAt(r, d); if (q[0] > 34 && q[0] < W - 34 && q[1] > 40 && q[1] < H - 40) break; d += 8; } const p = roadAt(r, d); if (!near(l, p)) l.push(p); return l; }, []);
+const entries = (map, w, rush) => spots[map + ':' + w + (rush ? 'r' : '')] ||= lanesFor(map, w, rush).reduce((l, i) => { const r = ROADS[map][i]; let d = 0; while (d < r.len) { const q = roadAt(r, d); if (q[0] > 34 && q[0] < W - 34 && q[1] > 40 && q[1] < H - 40) break; d += 8; } const p = roadAt(r, d); if (!near(l, p)) l.push(p); return l; }, []);
 const glows = new Map();
 function glow(col, r = 32) {
   const k = col + r; if (glows.has(k)) return glows.get(k);
@@ -51,6 +53,9 @@ const dayBefore = d => { const t = new Date(Math.floor(d / 10000), Math.floor(d 
 const streakOf = (days, day) => { let d = days[day] == null ? dayBefore(day) : day, n = 0; while (days[d] != null) { n++; d = dayBefore(d); } return n; };
 const put = (el, ...kids) => el.replaceChildren(...kids.filter(k => k != null && k !== false));   // replaceChildren would print null
 
+const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, mapName = i => MAPS[i].name.replace(/^The /, '');
+let sailTo = -1;   // the chapter to open when the next game starts, set by the button at the end of the last one
+
 export function mountDreadgate(el, ctx) {
   const seat = ctx.seat, coop = ctx.players.length > 1, solo = ctx.players.filter(p => !p.bot).length < 2, save = loadSave();
   const send = i => ctx.input(i);
@@ -64,7 +69,9 @@ export function mountDreadgate(el, ctx) {
   const seen = { panel: '', side: '', top: '', over: '' };
   let shake = 0, flash = 0, pickF = '', music = null, card = '', treeSel = ['war', 0], gearSel = null, gearHero = '', drop = null, later = 0, lay = null, xp = [], spotsAt = '', spotList = [];
   const pings = [], cries = [], plots = map => xp.length ? [...MAPS[map].plots, ...xp] : MAPS[map].plots;
-  const daily = h('div', { class: 'dg-daily' }); field.append(daily);
+  const daily = h('div', { class: 'dg-daily' }), faces = h('div', { class: 'dg-faces' }); field.append(daily, faces);
+  let sent = false, look = sailTo, told = false, page = '', trader = false, dirty = false; sailTo = -1;
+  const met = save.met ||= {}, kills = save.slain ||= {}, mastered = () => Object.keys(kills).filter(k => MOBS[k] && kills[k] >= bookNeed(k));
   save.tree = cleanTree(save.tree); if (treeCost(save.tree) > starsOf(save)) save.tree = cleanTree();
   // zoom: how close, and the map point in the top left corner
   const Z = { k: 1, x: 0, y: 0 }, fitB = h('button', { class: 'dg-b dg-fit', title: 'See the whole map', onclick: () => { Z.k = 1; fitZ(); } }, 'Whole map');
@@ -126,7 +133,7 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'boom') { boom(e[1], e[2], e[3], '#ff9a4a'); snd('slam'); }
       else if (k === 'hit') spark(e[1], e[2] - 20, 3, '#f1e6d0', 110, 0.22);
       else if (k === 'die') {
-        const id = MOB_IDS[e[3]], big = MOBS[id].boss; spark(e[1], e[2] - 16, big ? 60 : e[4] ? 18 : 7, big ? '#ffb070' : '#8e1f24', big ? 320 : 120, big ? 1.2 : 0.5, 30); fx.push({ k: 'blood', x: e[1], y: e[2], r: (SIZE[id] || 60) * 0.42, t: 0, life: 5, a: Math.random() * 6 });
+        const id = MOB_IDS[e[3]], big = MOBS[id].boss; kills[id] = (kills[id] || 0) + 1; met[id] = 1; dirty = true; if (kills[id] === bookNeed(id)) say(`Monster book: your towers will do ${BOOK_PLUS * 100}% more to ${MOBS[id].name}s from your next game`, 'ok'); spark(e[1], e[2] - 16, big ? 60 : e[4] ? 18 : 7, big ? '#ffb070' : '#8e1f24', big ? 320 : 120, big ? 1.2 : 0.5, 30); fx.push({ k: 'blood', x: e[1], y: e[2], r: (SIZE[id] || 60) * 0.42, t: 0, life: 5, a: Math.random() * 6 });
         if (big) { shake = 14; flash = 0.5; boom(e[1], e[2], 160, '#ffb070'); snd('boss', 0.8); buzz([60, 40, 160]); } else snd('die' + (1 + Math.floor(Math.random() * 3)), MOBS[id].cost > 4 ? 0.7 : MOBS[id].r < 14 ? 1.25 : undefined);
         if (e[5] >= 1 && (MOBS[id].gold >= 10 || e[4])) text(e[1], e[2] - 50, '+' + e[5], '#f3d45c', e[4] || big);
       }
@@ -140,8 +147,12 @@ export function mountDreadgate(el, ctx) {
         if (first) { (save.combos ||= []).push(id); store(save); buzz(40); } if (mine) { say(first ? `Combo found: ${COMBOS[id].n}` : COMBOS[id].n, 'ok'); snd('relic'); }
       }
       else if (k === 'sell') { spark(e[1], e[2], 12, '#f3d45c', 120, 0.5); snd('gold'); }
-      else if (k === 'wave') { say(e[2] ? (MAPS[cur.map].boss && e[1] === WAVES ? MOBS[MAPS[cur.map].boss].name : 'A boss comes') : `Wave ${e[1]}`, e[2] ? 'boss' : ''); snd(e[2] ? 'boss' : 'horn'); }
-      else if (k === 'clear') say(`Wave ${e[1]} cleared`, 'ok');
+      else if (k === 'wave') { if (clock >= twistSaid) say(e[2] ? cur.ru ? MOBS[RUSH[e[1] - 1]].name : MAPS[cur.map].boss && e[1] === WAVES ? MOBS[MAPS[cur.map].boss].name : 'A boss comes' : `Wave ${e[1]}`, e[2] ? 'boss' : ''); snd(e[2] ? 'boss' : 'horn'); }
+      else if (k === 'clear') { if (!cur.ru) say(`Wave ${e[1]} cleared`, 'ok'); if (dirty) { dirty = false; store(save); } }
+      else if (k === 'twist') { twistSaid = clock + 2.4; say(TWISTS[e[1]].join(': '), e[1] === 'moon' ? 'boss' : 'fog'); }
+      else if (k === 'trader') snd('gold');
+      else if (k === 'bought') { snd('relic'); if (e[1] !== seat) say(`${ctx.players[e[1]].name} bought the ${WARES[WARE_IDS[e[2]]][0]}`, 'ok'); }
+      else if (k === 'split') say(`${MOBS[RUSH[e[1] - 1]].name} is dead: ${mmss(e[2])}`, 'ok');
       else if (k === 'early') { text(W / 2, 120, `Called early: +${e[1]} gold`, '#f3d45c', 1); }
       else if (k === 'leak') { flash = 0.35; shake = Math.max(shake, 6); text(e[2], e[3] - 70, `-${e[1]}`, '#ff5a5a', 1); snd('leak'); buzz(60); }
       else if (k === 'heal') { ring(e[1], e[2], 90, '#7be07b', 0.5, 3); }
@@ -179,7 +190,7 @@ export function mountDreadgate(el, ctx) {
     }
   }
   function boom(x, y, r, col) { ring(x, y, r, col, 0.4, 9); fx.push({ k: 'boom', x, y, r, t: 0, life: 0.45, col }); spark(x, y, Math.min(26, r / 4), col, r * 2.6, 0.55, 30); shake = Math.max(shake, r > 80 ? 5 : 2); }
-  let noteT = 0; function say(s, cls = '') { note.className = 'dg-note on ' + cls; note.textContent = s; clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), cls === 'boss' ? 2600 : 1900); }
+  let twistSaid = 0, noteT = 0; function say(s, cls = '') { note.className = 'dg-note on ' + cls; note.textContent = s; clearTimeout(noteT); noteT = setTimeout(() => note.classList.remove('on'), cls === 'boss' ? 2600 : 1900); }
 
   // ---------- drawing ----------
   function sprite(im, frames, f, x, y, hgt, flip, o = {}) {
@@ -218,7 +229,7 @@ export function mountDreadgate(el, ctx) {
     }
     for (let i = 0; i < cur.L.length; i += 4) { const [, x, y, r] = cur.L.slice(i, i + 4), im = img('chest'), b = Math.sin(t * 3) * 3; lights.push([x, y, 110, 1]); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7; g.fillStyle = RAR[r]; const gr = g.createLinearGradient(0, y - 170, 0, y); gr.addColorStop(0, RAR[r] + '00'); gr.addColorStop(1, RAR[r]); g.fillStyle = gr; g.fillRect(x - 7, y - 170, 14, 170); g.drawImage(glow(RAR[r]), x - 45, y - 45, 90, 80); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (im) g.drawImage(im, x - 26, y - 40 + b, 52, 52 * im.naturalHeight / im.naturalWidth); }
     // between waves, arrows show which roads the next one uses
-    if (cur.ph === 'build' && ROADS[map].length > 1 && (cur.en || cur.w < WAVES)) for (const [x, y, dx, dy] of entries(map, cur.w + 1)) for (let j = 0; j < 3; j++) {
+    if (cur.ph === 'build' && ROADS[map].length > 1 && (cur.en || cur.w < (cur.ru ? RUSH.length : WAVES))) for (const [x, y, dx, dy] of entries(map, cur.w + 1, cur.ru)) for (let j = 0; j < 3; j++) {
       const v = (t * 0.9 + j / 3) % 1, px = x + dx * (v * 70 - 10), py = y + dy * (v * 70 - 10), a = Math.sin(v * Math.PI); g.globalAlpha = a; g.strokeStyle = '#ff6a4a'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(px - dx * 13 - dy * 17, py - dy * 13 + dx * 17); g.lineTo(px, py); g.lineTo(px - dx * 13 + dy * 17, py - dy * 13 - dx * 17); g.stroke(); g.globalAlpha = 1;
     }
     // selection: range rings under the units
@@ -342,9 +353,11 @@ export function mountDreadgate(el, ctx) {
   }
   // darkness over everything, with holes where there is light
   function drawDark() {
-    const k = 1 / 5; dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'source-over'; dg.clearRect(0, 0, dark.width, dark.height); dg.fillStyle = 'rgba(5,7,14,.32)'; dg.fillRect(0, 0, dark.width, dark.height);
-    dg.globalCompositeOperation = 'destination-out'; const w = glow('#ffffff', 48); for (const [x, y, r, a] of lights) { dg.globalAlpha = a * 0.95; dg.drawImage(w, (x - r) * k, (y - r) * k, r * 2 * k, r * 2 * k); } dg.globalAlpha = 1;
+    const k = 1 / 5; dg.setTransform(1, 0, 0, 1, 0, 0); dg.globalCompositeOperation = 'source-over'; dg.clearRect(0, 0, dark.width, dark.height); const fog = cur.tw === 'fog' && cur.ph === 'wave', moon = cur.tw === 'moon' && cur.ph === 'wave'; dg.fillStyle = fog ? 'rgba(46,54,62,.88)' : 'rgba(5,7,14,.32)'; dg.fillRect(0, 0, dark.width, dark.height);
+    if (moon) { g.globalCompositeOperation = 'multiply'; g.fillStyle = '#d8584a'; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
+    dg.globalCompositeOperation = 'destination-out'; const w = glow('#ffffff', 48); for (const [x, y, r, a] of fog ? cur.H.filter(q => !q[5]).flatMap(q => [[q[1], q[2], 330, 1], [q[1], q[2], 240, 1]]) : lights) { dg.globalAlpha = a * 0.95; dg.drawImage(w, (x - r) * k, (y - r) * k, r * 2 * k, r * 2 * k); } dg.globalAlpha = 1;
     g.imageSmoothingEnabled = true; g.drawImage(dark, 0, 0, W, H);
+    if (fog) for (let i = 0; i < 7; i++) { const x = (i * 211 + now * (14 + i * 3)) % (W + 500) - 250, y = 90 + i * 165; g.globalAlpha = 0.2; g.drawImage(glow('#9fb0bd', 64), x - 260, y - 90, 520, 200); } g.globalAlpha = 1;
   }
   function drawFx(dt, t) {
     g.globalCompositeOperation = 'lighter';
@@ -372,7 +385,7 @@ export function mountDreadgate(el, ctx) {
     g.globalAlpha = 1;
     // the boss's name and health across the top, always in the same place
     g.save(); g.setTransform(S, 0, 0, S, 0, 0);
-    for (const e of byId.values()) if (MOBS[MOB_IDS[e.k]].boss) { if (cur.day) g.translate(0, 60); g.fillStyle = '#0009'; g.fillRect(150, 26, 600, 44); g.fillStyle = '#3a0a0d'; g.fillRect(160, 52, 580, 11); g.fillStyle = '#c23a3a'; g.fillRect(160, 52, 5.8 * e.hp, 11); g.font = '700 22px Rajdhani, sans-serif'; g.fillStyle = '#f0e2c4'; g.fillText(MOBS[MOB_IDS[e.k]].name, W / 2, 46); break; }
+    for (const e of byId.values()) if (MOBS[MOB_IDS[e.k]].boss) { if (cur.day) g.translate(0, 60); if (cur.ru) g.translate(0, -18); g.fillStyle = '#0009'; g.fillRect(150, 26, 600, 44); g.fillStyle = '#3a0a0d'; g.fillRect(160, 52, 580, 11); g.fillStyle = '#c23a3a'; g.fillRect(160, 52, 5.8 * e.hp, 11); g.font = '700 22px Rajdhani, sans-serif'; g.fillStyle = '#f0e2c4'; g.fillText(MOBS[MOB_IDS[e.k]].name, W / 2, 46); break; }
     g.restore();
   }
 
@@ -459,18 +472,23 @@ export function mountDreadgate(el, ctx) {
   const away = () => { if (document.hidden && solo && cur && !cur.pa) pause(true); };
   document.addEventListener('visibilitychange', away);
   function drawTop() {
-    const c = cur, k = [c.li, c.me?.g, c.w, c.ph, c.pt, c.sp, c.cl, c.pa, c.me?.of ? 1 : 0, c.sc].join(); if (k === seen.top) return; seen.top = k;
+    const c = cur, k = [c.li, c.me?.g, c.w, c.ph, c.pt, c.sp, c.cl, c.pa, c.me?.of ? 1 : 0, c.sc, c.clk].join(); if (k === seen.top) return; seen.top = k;
     if (c.day) { const D = dailyOf(c.day); daily.className = 'dg-daily on'; put(daily, h('b', null, 'Daily run'), h('span', null, [...D.rules.map(x => RULES[x][0]), `No ${TOWERS[D.ban].name}`].join(', ')), h('em', null, c.sc.toLocaleString('en-CA'))); }
-    const wait = c.me?.of || c.H.some((q, i) => q[8] && !ctx.players[i].bot);
+    if (c.ru) drawFaces(c); const wait = c.me?.of || c.H.some((q, i) => q[8] && !ctx.players[i].bot);
     put(top, h('span', { class: 'dg-st life' + (c.li <= 5 ? ' low' : ''), title: 'Gate health' }, icon('i_gate'), h('b', null, String(c.li))), h('span', { class: 'dg-st gold', title: 'Your gold' }, icon('i_gold'), h('b', null, String(c.me?.g ?? 0))),
-      h('span', { class: 'dg-st wave' }, h('span', null, 'Wave '), h('b', null, c.en ? String(c.w) : `${c.w}/${WAVES}`)),
+      h('span', { class: 'dg-st wave' }, c.ru ? 'Boss ' : h('span', null, 'Wave '), h('b', null, c.en ? String(c.w) : `${c.w}/${c.ru ? RUSH.length : WAVES}`)),
       h('button', { class: 'dg-b sm pz' + (c.pa ? ' on' : ''), title: c.pa ? 'Resume (P)' : 'Pause (P)', 'aria-label': c.pa ? 'Resume' : 'Pause', onclick: () => pause(!c.pa) }, h('i', { class: c.pa ? 'play' : 'bars' })),
       h('button', { class: 'dg-b sm', title: 'Game speed', onclick: () => send({ speed: c.sp % 3 + 1 }) }, `${c.sp}×`),
       h('button', { class: 'dg-b go', disabled: !c.cl || wait || c.pa ? '' : null, title: 'Send the next wave now (N)', onclick: () => send({ next: 1 }) }, c.w === 0 ? 'Start' : wait ? 'Relics' : c.ph === 'build' ? `Next ${c.pt}s` : ['Next', h('span', null, ' wave')]));
   }
+  let facesAt = '';
+  function drawFaces(c) {
+    const n = c.spl.length, k = c.w + c.ph + n; if (k !== facesAt) { facesAt = k; faces.className = 'dg-faces on'; put(faces, ...RUSH.map((m, i) => h('span', { class: 'f ' + (i < n ? 'done' : c.ph === 'wave' && i === c.w - 1 ? 'now' : 'nxt') }, mobIcon(m))), h('b', null, '')); }
+    faces.lastChild.textContent = mmss(c.clk);
+  }
   function drawSide() {
     const c = cur, me = c.me; if (!me) return; const q = c.H[seat], id = HERO_IDS[q[0]], d = HEROES[id];
-    const k = [q[0], q[3], q[5], q[6], me.xp, Math.ceil(me.sk), Math.ceil(me.s2), aim, me.rl.length, c.H.map(o => [o[0], o[5] > 0, o[6], coop ? o[7] >> 3 : 0]).join(), c.w, xp.length, me.g >= price(layCost(xp.length)), wrap.classList.contains('wide')].join(); if (k === seen.side) return; seen.side = k;
+    const k = [q[0], q[3], q[5], q[6], me.xp, Math.ceil(me.sk), Math.ceil(me.s2), aim, me.rl.length, c.H.map(o => [o[0], o[5] > 0, o[6], coop ? o[7] >> 3 : 0]).join(), c.w, xp.length, me.g >= price(layCost(xp.length)), wrap.classList.contains('wide'), c.tw, c.ph, c.tr?.[1].join('')].join(); if (k === seen.side) return; seen.side = k;
     const ready = me.sk <= 0 && !q[5];
     const pct = 100 - me.sk / me.scd * 100, own2 = q[6] >= TWO_AT, ready2 = own2 && me.s2 <= 0 && !q[5], pct2 = own2 ? 100 - me.s2 / me.s2d * 100 : 0;
     put(side,
@@ -500,13 +518,15 @@ export function mountDreadgate(el, ctx) {
   const price = c => Math.round(c * (1 - (cur.me.ch || 0)));
   function nextWave(tip) {
     const c = cur, w = c.w + 1, cost = price(layCost(xp.length)), plot = xp.length < LAY_MAX && live() ? h('button', { class: 'dg-b sm new', disabled: c.me.g < cost ? '' : null, title: 'Lay a stone plot of your own, for one more tower', onclick: () => { setSel(null); lay = {}; seen.panel = ''; drawPanel(); } }, `New plot ${cost}`) : null;
-    if (!c.en && w > WAVES) return [h('div', { class: 'dg-ph' }, h('b', null, 'The last wave'), plot)];
+    if (!c.en && w > (c.ru ? RUSH.length : WAVES)) return [h('div', { class: 'dg-ph' }, h('b', null, c.ru ? 'The last boss' : 'The last wave'), plot), goalLine(c)];
+    if (c.ru) { const m = RUSH[w - 1]; return [h('div', { class: 'dg-ph' }, h('b', null, `Next: ${MOBS[m].name}`), plot), h('div', { class: 'dg-next' }, h('button', { class: 'boss', onclick: () => openPage(m) }, mobIcon(m), h('small', null, MOBS[m].info))), tip && c.w < 1 ? h('p', null, 'Tap a stone plot to build.') : null]; }
     const groups = {}; for (const q of waveFor(c.map, w)) groups[q.k] = (groups[q.k] || 0) + q.n;
-    return [h('div', { class: 'dg-ph' }, h('b', null, `Next: wave ${w}`, c.en && w !== nextBoss(w) ? h('small', null, ` Boss on ${nextBoss(w)}`) : null), plot), h('div', { class: 'dg-next' }, Object.entries(groups).map(([m, n]) => h('button', { class: MOBS[m].boss ? 'boss' : '', onclick: () => say(MOBS[m].name + (MOBS[m].info ? ': ' + MOBS[m].info : MOBS[m].arm ? ': wears armour' : ''), '') }, mobIcon(m), h('small', null, MOBS[m].boss ? MOBS[m].name : `${n} ${MOBS[m].name}`)))), tip && c.w < 2 ? h('p', null, 'Tap a stone plot to build.') : null];
+    return [h('div', { class: 'dg-ph' }, h('b', null, `Next: wave ${w}`, c.en && w !== nextBoss(w) ? h('small', null, ` Boss on ${nextBoss(w)}`) : null), plot), c.ph === 'build' && c.tw ? h('p', { class: 'dg-twist ' + c.tw }, TWISTS[c.tw].join(': ')) : null, c.tr && c.ph === 'build' ? h('button', { class: 'dg-b on', onclick: () => { trader = true; drawOver(); } }, 'See what the trader has') : null, h('div', { class: 'dg-next' }, Object.entries(groups).map(([m, n]) => h('button', { class: MOBS[m].boss ? 'boss' : '', onclick: () => say(MOBS[m].name + (MOBS[m].info ? ': ' + MOBS[m].info : MOBS[m].arm ? ': wears armour' : ''), '') }, mobIcon(m), h('small', null, MOBS[m].boss ? MOBS[m].name : `${n} ${MOBS[m].name}`)))), tip && c.w < 2 ? h('p', null, 'Tap a stone plot to build.') : null, goalLine(c)];
   }
+  const goalLine = c => c.ch >= 0 ? h('div', { class: 'dg-goals' }, h('span', null, 'Goals:'), CHAPTERS[c.ch].goals.map(([k, v]) => h('span', null, GOALS[k](v)[0]))) : null;
   function drawPanel() {
     const c = cur; if (!c?.me) return; const g0 = c.me.g; let t = sel?.t ? tw(sel.t) : null; if (sel?.t && !t) sel = null; if (sel?.plot != null) { const a = towers.find(q => q[1] === sel.plot); if (a) { sel = { t: a[0] }; t = a; pickK = null; } }
-    const k = [sel?.plot, sel?.t, pickK, pickF, rally, lay ? [lay.x, lay.y, xp.length, g0 >= price(layCost(xp.length))].join() : '', xp.length, g0 >= price(layCost(xp.length)), t?.slice(0, 9).join(), t?.slice(13).join('/'), t && t[4] ? [0, 1, 2].map(i => +(g0 >= price(rankCost(i, t[13]?.[i] || 0)))).join('') : '', t ? num(t[9]) : '', sel ? TOWER_IDS.map(x => +(g0 >= price(TOWERS[x].lv[0].cost))).join('') + (t && !t[4] ? [t[3] < 3 ? TOWERS[TOWER_IDS[t[2]]].lv[t[3]].cost : TOWERS[TOWER_IDS[t[2]]].a.cost, TOWERS[TOWER_IDS[t[2]]].b.cost].map(x => +(g0 >= price(x))).join('') : '') : c.w + c.ph + c.map].join('|');
+    const k = [sel?.plot, sel?.t, pickK, pickF, rally, lay ? [lay.x, lay.y, xp.length, g0 >= price(layCost(xp.length))].join() : '', xp.length, g0 >= price(layCost(xp.length)), t?.slice(0, 9).join(), t?.slice(13).join('/'), t && t[4] ? [0, 1, 2].map(i => +(g0 >= price(rankCost(i, t[13]?.[i] || 0)))).join('') : '', t ? num(t[9]) : '', sel ? TOWER_IDS.map(x => +(g0 >= price(TOWERS[x].lv[0].cost))).join('') + (t && !t[4] ? [t[3] < 3 ? TOWERS[TOWER_IDS[t[2]]].lv[t[3]].cost : TOWERS[TOWER_IDS[t[2]]].a.cost, TOWERS[TOWER_IDS[t[2]]].b.cost].map(x => +(g0 >= price(x))).join('') : '') : [c.w, c.ph, c.map, c.tw, c.tr?.[1].join('')].join()].join('|');
     if (k === seen.panel) return; seen.panel = k; wrap.classList.toggle('sel', !!sel || !!lay);
     const close = h('button', { class: 'dg-x', title: 'Close', onclick: () => setSel(null) }, '×');
     if (lay) {
@@ -545,17 +565,20 @@ export function mountDreadgate(el, ctx) {
 
   // ---------- full-screen moments ----------
   function drawOver() {
-    const c = cur, perk = c.ph !== 'heroes' && !c.done && towers.find(t => t[17] && t[5] === seat && t[0] !== later), key = card === 'tree' ? 't' + JSON.stringify(save.tree) + treeSel : card ? 'x' + card + gearSel + gearHero + JSON.stringify([save.gear, save.worn, save.combos]) : c.ph === 'heroes' ? 'h' + c.H.map(q => q.join('.')).join() + c.pt : c.done ? 'd' : c.me?.of && c.ph === 'build' ? 'r' + c.me.of.join() + c.pt : perk ? 'p' + perk[0] + perk[17].join() : ''; if (key === seen.over) return; seen.over = key;
+    const c = cur, shop = c.tr && c.ph === 'build' && trader && !c.me?.of, perk = c.ph !== 'heroes' && !c.done && towers.find(t => t[17] && t[5] === seat && t[0] !== later), key = card === 'tree' ? 't' + JSON.stringify(save.tree) + treeSel : card ? 'x' + card + page + gearSel + gearHero + JSON.stringify([save.gear, save.worn, save.combos]) : c.ph === 'heroes' ? 'h' + c.H.map(q => q.join('.')).join() + c.pt + [c.ch, look, told] : c.done ? 'd' : c.me?.of && c.ph === 'build' ? 'r' + c.me.of.join() + c.pt : shop ? 's' + [c.tr, c.me.g] : perk ? 'p' + perk[0] + perk[17].join() : ''; if (key === seen.over) return; seen.over = key;
     over.className = 'dg-over' + (key ? ' on' : '') + (key[0] === 'r' ? ' soft' : ''); if (!key) { over.replaceChildren(); return; }
     if (key[0] === 't') { drawTree(); return; }
-    if (key[0] === 'x') { ({ gear: drawGear, combos: drawCombos, drop: drawDrop })[card](); return; }
+    if (key[0] === 'x') { ({ gear: drawGear, combos: drawCombos, drop: drawDrop, book: drawBook, page: drawPage })[card](); return; }
+    if (key[0] === 's') { drawTrader(c); return; }
     if (key[0] === 'p') { const T = TOWERS[TOWER_IDS[perk[2]]][perk[4] === 1 ? 'a' : 'b']; put(over, h('div', { class: 'dg-card relics' }, h('h2', null, T.name), h('p', null, 'It has earned something new. Pick one.'), h('div', { class: 'dg-picks' }, perk[17].map((p, i) => h('button', { class: 'r3', onclick: () => { snd('relic'); send({ perk: perk[0], v: i }); } }, h('b', null, PERKS[p].n), h('span', null, PERKS[p].i)))), h('div', { class: 'row center' }, btn('Later', () => { later = perk[0]; drawOver(); }, 'ghost')))); return; }
     if (key[0] === 'h' && c.day) { drawDaily(c); return; }
+    if (key[0] === 'h' && c.ch === -1) { if (look >= 0) drawChapter(c); else drawRoad(c); return; }
+    if (key[0] === 'h' && c.ru && !told) { drawRush(c); return; }
     if (key[0] === 'h') {
-      const mine = c.H[seat], sv = save.stars[MAPS[c.map].id]?.[c.df] || 0;
-      put(over, h('div', { class: 'dg-card heroes' }, h('h2', null, MAPS[c.map].name), h('p', { class: 'dg-sub' }, `${DIFFS[c.df].name}${c.en ? ', endless' : ''}`, sv ? h('span', { class: 'dg-stars' }, ' ' + '★'.repeat(sv) + '☆'.repeat(3 - sv)) : null), h('div', { class: 'dg-heroes' }, HERO_IDS.map((id, i) => h('button', { class: mine[0] === i ? 'on' : '', disabled: mine[1] ? '' : null, onclick: () => { save.hero = id; store(save); send({ hero: id }); } }, icon('p_' + id, 'big'), h('b', null, HEROES[id].name), h('small', null, HEROES[id].info), h('small', { class: 'sk' }, `${HEROES[id].skill}: ${HEROES[id].sinfo}`), h('small', { class: 'sk two' }, `Level ${TWO_AT}, ${HEROES[id].two.name}: ${HEROES[id].two.info}`), coop ? h('span', { class: 'who' }, c.H.map((q, j) => q[0] === i ? h('i', { title: ctx.players[j].name, style: { background: COLORS[j % COLORS.length], opacity: q[1] ? 1 : 0.45 } }) : null)) : null))),
+      const mine = c.H[seat], sv = c.ch >= 0 || c.ru ? 0 : save.stars[MAPS[c.map].id]?.[c.df] || 0;
+      put(over, h('div', { class: 'dg-card heroes' }, h('h2', null, MAPS[c.map].name), h('p', { class: 'dg-sub' }, `${c.ch >= 0 ? partOf(c.ch) + '. ' : c.ru ? 'Boss rush. ' : ''}${DIFFS[c.df].name}${c.en ? ', endless' : ''}`, sv ? h('span', { class: 'dg-stars' }, ' ' + '★'.repeat(sv) + '☆'.repeat(3 - sv)) : null), h('div', { class: 'dg-heroes' }, HERO_IDS.map((id, i) => h('button', { class: mine[0] === i ? 'on' : '', disabled: mine[1] ? '' : null, onclick: () => { save.hero = id; store(save); send({ hero: id }); } }, icon('p_' + id, 'big'), h('b', null, HEROES[id].name), h('small', null, HEROES[id].info), h('small', { class: 'sk' }, `${HEROES[id].skill}: ${HEROES[id].sinfo}`), h('small', { class: 'sk two' }, `Level ${TWO_AT}, ${HEROES[id].two.name}: ${HEROES[id].two.info}`), coop ? h('span', { class: 'who' }, c.H.map((q, j) => q[0] === i ? h('i', { title: ctx.players[j].name, style: { background: COLORS[j % COLORS.length], opacity: q[1] ? 1 : 0.45 } }) : null)) : null))),
         h('div', { class: 'dg-hd' }, (d => [h('p', null, d.info), h('p', null, h('b', { class: 'sk' }, d.skill), ' ' + d.sinfo), h('p', null, h('b', { class: 'sk two' }, d.two.name), ` ${d.two.info}. From level ${TWO_AT}`)])(HEROES[HERO_IDS[mine[0]]])),
-        mine[1] ? h('p', null, `Waiting for the others… ${c.pt}`) : h('div', { class: 'dg-start' }, gearRow(HERO_IDS[mine[0]]), h('div', { class: 'row center' }, treeBtn(), btn('Combos', () => showCard('combos'), 'big'), btn(`Defend the gate`, () => { preloadSounds([...SOUNDS, 'music'].map(s => 'dg-' + s)); send({ hero: HERO_IDS[mine[0]], tree: save.tree, gear: wornBy(save, HERO_IDS[mine[0]]), ready: 1 }); }, 'primary big'))))); return;
+        mine[1] ? h('p', null, `Waiting for the others… ${c.pt}`) : h('div', { class: 'dg-start' }, gearRow(HERO_IDS[mine[0]]), h('div', { class: 'row center' }, treeBtn(), btn('Combos', () => showCard('combos'), 'big'), btn('Monster book', () => showCard('book'), 'big'), btn(`Defend the gate`, () => { preloadSounds([...SOUNDS, 'music'].map(s => 'dg-' + s)); send({ hero: HERO_IDS[mine[0]], tree: save.tree, gear: wornBy(save, HERO_IDS[mine[0]]), book: mastered(), ready: 1 }); }, 'primary big'))))); return;
     }
     if (key[0] === 'r') {
       put(over, h('div', { class: 'dg-card relics' }, h('h2', null, 'Choose a relic'), h('div', { class: 'dg-picks' }, c.me.of.map((r, i) => { const x = RELICS[r]; return h('button', { class: 'r' + x[2], onclick: () => { snd('relic'); send({ pick: i }); } }, h('small', null, RNAME[x[2]]), h('b', null, x[0]), h('span', null, x[1])); })), h('p', null, `${c.pt}s`))); return;
@@ -563,12 +586,16 @@ export function mountDreadgate(el, ctx) {
     const d = c.done;
     if (!doneSeen) {
       doneSeen = true; note.classList.remove('on'); snd(d.win ? 'win' : 'lose', 1); buzz(d.win ? [40, 40, 40, 40, 200] : 300); const id = MAPS[d.map].id;
-      if (d.win) { const had = starsOf(save); (save.stars[id] ||= {})[d.diff] = Math.max(save.stars[id][d.diff] || 0, d.stars); d.won = starsOf(save) - had; } if (d.endless) { const k = id + '.' + d.diff; if (d.wave > (save.best[k] || 0)) { save.best[k] = d.wave; d.record = 1; } }
+      if (d.rush) { const k = MAPS[d.map].id + '.' + d.diff, b = (save.rush ||= {})[k]; d.was = b; if (d.rush.n && (!b || d.rush.n > b.length || d.rush.n === RUSH.length && d.rush.t < b[b.length - 1])) { save.rush[k] = d.rush.splits; d.record = 1; } if (d.win) { d.loot = 0; for (const m of RUSH) { const x = dropFor(m, d.diff, save.gear); if (x) { (save.gear ||= {})[x[0]] = x[1]; d.loot++; } } } }
+      else if (d.goals) { const had = starsOf(save), sv = save.story ||= []; for (let i = 0; i <= d.ch; i++) sv[i] ||= 0; sv[d.ch] |= d.goals.reduce((a, v, i) => a | (v ? 1 << i : 0), 0); d.won = starsOf(save) - had; if (d.win) { drop = dropFor(MAPS[d.map].boss, d.diff, save.gear); if (drop) { d.had = save.gear?.[drop[0]]; (save.gear ||= {})[drop[0]] = drop[1]; } } }
+      else if (d.win) { const had = starsOf(save); (save.stars[id] ||= {})[d.diff] = Math.max(save.stars[id][d.diff] || 0, d.stars); d.won = starsOf(save) - had; } if (d.endless) { const k = id + '.' + d.diff; if (d.wave > (save.best[k] || 0)) { save.best[k] = d.wave; d.record = 1; } }
       if (d.day) { const D = save.daily ||= { days: {} }; if (D.live && D.tried === d.day) { D.live = 0; D.days[d.day] = d.score.sum; for (const x of Object.keys(D.days).sort().slice(0, -60)) delete D.days[x]; d.counted = 1; } }
-      else if (d.win || d.endless && d.wave > WAVES) { drop = dropFor(MAPS[d.map].boss, d.diff, save.gear); if (drop) { d.had = save.gear?.[drop[0]]; (save.gear ||= {})[drop[0]] = drop[1]; } }
+      else if (!d.rush && !d.goals && (d.win || d.endless && d.wave > WAVES)) { drop = dropFor(MAPS[d.map].boss, d.diff, save.gear); if (drop) { d.had = save.gear?.[drop[0]]; (save.gear ||= {})[drop[0]] = drop[1]; } }
       store(save); if (drop) { showCard('drop'); return; }
     }
     if (d.day) { drawDailyEnd(d); return; }
+    if (d.rush) { drawRushEnd(d); return; }
+    if (d.goals) { drawChapterEnd(d); return; }
     put(over, h('div', { class: 'dg-card end ' + (d.win ? 'win' : 'lose') }, h('h2', null, d.win ? 'The gate holds' : d.endless ? `The gate fell on wave ${d.wave}` : 'The gate has fallen'), d.win ? h('div', { class: 'dg-stars big' }, '★'.repeat(d.stars) + '☆'.repeat(3 - d.stars)) : null,
       h('p', null, `${MAPS[d.map].name}, ${DIFFS[d.diff].name}. ${d.win ? `${d.lives} gate health left.` : `You reached wave ${d.wave}.`} ${d.kills} monsters slain.${d.record ? ' New best.' : ''}${d.won ? ` ${d.won} new ${d.won === 1 ? 'star' : 'stars'} for the skill tree.` : ''}`),
       d.endless && d.top.length ? h('div', { class: 'dg-full' }, h('h3', null, 'Strongest towers'), d.top.map(t => h('div', { class: 'dg-line' }, icon(TSPR(t.k, t.lv, t.form && (t.form === 'a' ? 1 : 2)), 'tw'), h('span', null, h('b', null, (t.form ? TOWERS[t.k][t.form] : TOWERS[t.k]).name + (t.rank ? `, rank ${t.rank}` : '')), h('small', null, t.pk.map(p => PERKS[p].n).join(', '))), h('em', null, num(t.dmg)))), h('p', null, `${d.towers} towers, ${d.laid} plots laid, ${d.ranks} ranks bought.`)) : null,
@@ -584,7 +611,7 @@ export function mountDreadgate(el, ctx) {
   function drawTree() {
     const free = left(), [sb, si] = treeSel, [name, info, cost] = TREE[sb].nodes[si], own = save.tree[sb] > si, open = save.tree[sb] === si;
     const set = f => { f(); store(save); drawOver(); };
-    put(over, h('div', { class: 'dg-card tree' }, h('h2', null, 'Skill tree'), h('p', null, h('span', { class: 'dg-stars' }, `★ ${free}`), ` to spend, ${starsOf(save)} earned. Each map gives up to 3 on every difficulty.`),
+    put(over, h('div', { class: 'dg-card tree' }, h('h2', null, 'Skill tree'), h('p', null, h('span', { class: 'dg-stars' }, `★ ${free}`), ` to spend, ${starsOf(save)} earned. Each map gives up to 3 on every difficulty, and each chapter of the story 3 more.`),
       h('div', { class: 'dg-tree' }, TREE_IDS.map(b => h('div', { class: 'br b-' + b }, h('b', null, TREE[b].name), h('div', { class: 'nodes' }, TREE[b].nodes.map((n, i) => h('button', { class: (save.tree[b] > i ? 'own' : save.tree[b] === i ? 'open' : 'lock') + (sb === b && si === i ? ' on' : ''), 'aria-label': `${n[0]}, ${save.tree[b] > i ? 'owned' : n[2] + ' stars'}`, onclick: () => { treeSel = [b, i]; drawOver(); } }, h('i', { style: tIcon(b, i) }), h('small', null, save.tree[b] > i ? '✓' : `★ ${n[2]}`))))))),
       h('div', { class: 'dg-node' }, h('i', { style: tIcon(sb, si) }), h('div', null, h('b', null, name), h('span', null, info)), own ? h('em', null, 'Owned') : h('button', { class: 'dg-b go', disabled: open && free >= cost ? null : '', onclick: () => set(() => { save.tree[sb]++; if (si < 3) treeSel = [sb, si + 1]; snd('upgrade'); }) }, open ? free >= cost ? `Buy ★ ${cost}` : `Needs ★ ${cost}` : 'Locked')),
       h('div', { class: 'row center' }, btn('Take all back', () => set(() => { save.tree = cleanTree(); treeSel = ['war', 0]; }), 'ghost'), btn('Done', () => showCard(''), 'primary big'))));
@@ -613,6 +640,80 @@ export function mountDreadgate(el, ctx) {
     const got = save.combos || [];
     put(over, h('div', { class: 'dg-card combos' }, h('h2', null, 'Tower combos'), h('p', null, `Build two towers side by side and they link up. Each tower joins one combo. ${got.length} of ${COMBO_IDS.length} found.`), h('div', { class: 'dg-full' }, [...COMBO_IDS].sort((a, b) => got.includes(b) - got.includes(a)).map(c => h('div', { class: 'dg-line pair' + (got.includes(c) ? '' : ' lock') }, h('span', { class: 'two' }, icon(TSPR(COMBOS[c].p[0], 2), 'tw'), icon(TSPR(COMBOS[c].p[1], 2), 'tw')), h('span', null, h('b', null, got.includes(c) ? COMBOS[c].n : 'Not found yet'), h('small', null, got.includes(c) ? COMBOS[c].i : 'Which two could it be?'))))), h('div', { class: 'row center' }, btn('Done', () => showCard(''), 'primary big'))));
   }
+  // ---------- boss rush ----------
+  const bestRush = c => save.rush?.[MAPS[c.map].id + '.' + c.df] || [];
+  const mobRow = (m, a, b, cls = '') => h('div', { class: 'dg-line mb ' + cls }, mobIcon(m), h('span', null, h('b', null, MOBS[m].name), h('small', null, a)), b ? h('em', null, b) : null);
+  function drawRush(c) {
+    const best = bestRush(c), n = best.length;
+    put(over, h('div', { class: 'dg-card' }, h('h2', null, 'Boss rush'), h('p', null, `All ten bosses, one after another. You start with ${(RUSH_GOLD * (coop ? 0.55 + 0.45 / c.H.length : 1)).toLocaleString('en-CA', { maximumFractionDigits: 0 })} gold and get ${RUSH_REST} seconds between them. One through the gate ends it.`),
+      h('div', { class: 'dg-full' }, RUSH.map((m, i) => i < n ? mobRow(m, 'Beaten', mmss(best[i])) : i === n && n ? mobRow(m, 'Your best run ended here', '', 'now') : mobRow(m, 'Not reached yet', '', n ? 'dim' : ''))),
+      h('div', { class: 'row center' }, btn('Continue', () => { told = true; drawOver(); }, 'primary big'))));
+  }
+  function drawRushEnd(d) {
+    const { n, splits, t } = d.rush, to = d.win ? '' : MOBS[RUSH[n]].name, was = d.was;
+    put(over, h('div', { class: 'dg-card end ' + (d.win ? 'win' : 'lose') }, h('h2', null, d.win ? 'All ten are dead' : `${to} broke the gate`), h('p', null, `Boss rush, ${mapName(d.map)}, ${DIFFS[d.diff].name}`), h('div', { class: 'dg-clock' }, d.win ? mmss(t) : `${n} of ${RUSH.length}`),
+      h('p', null, d.record ? !was ? 'Your first time on the board.' : was.length === RUSH.length ? `New best, by ${mmss(was[was.length - 1] - t)}.` : `New best. Your old run ended at ${MOBS[RUSH[was.length]].name}.` : was ? was.length === RUSH.length ? `Your best is ${mmss(was[was.length - 1])}.` : `Your best is ${was.length} of ${RUSH.length}.` : 'Nobody got past the first one.'),
+      h('div', { class: 'dg-book ten' }, RUSH.map((m, i) => h('div', { class: 'dg-beast boss' + (i < n ? '' : ' lock') }, h('i', null, mobIcon(m)), h('em', null, i < n ? mmss(splits[i]) : '')))),
+      d.loot ? h('div', { class: 'dg-full' }, h('div', { class: 'dg-line st' }, h('span', { class: 'dg-stars' }, '★'), h('span', null, h('b', null, d.loot === RUSH.length ? 'One item from each boss' : 'New and better items'), h('small', null, 'See them under Hero gear')), h('em', null, String(d.loot)))) : null, endBtns(d.win ? 'Go again' : 'Try again')));
+  }
+  const endBtns = (label, f = () => ctx.again()) => ctx.host ? h('div', { class: 'row center' }, btn('Lobby', () => ctx.lobby(), 'big'), btn(label, f, 'primary big')) : h('p', { class: 'muted' }, 'Waiting for the host');
+  // ---------- the trader ----------
+  function drawTrader(c) {
+    const shut = () => { trader = false; drawOver(); }, w = c.w;
+    put(over, h('div', { class: 'dg-card' }, h('h2', null, 'A trader stops by'), h('p', null, `He leaves when the next wave starts. You have ${c.me.g} gold.`),
+      h('div', { class: 'dg-wares' }, c.tr[0].map((id, i) => { const [n, what, , rar, pic] = WARES[WARE_IDS[id]], cost = warePrice(WARE_IDS[id], w), by = c.tr[1][i], top = WARE_IDS[id] === 'tale' && c.H[seat][6] >= 12; return h('button', { class: 'dg-item r' + rar, disabled: by || top || c.me.g < cost ? '' : null, onclick: () => send({ buy: i }) }, gearIcon(pic), h('div', null, h('b', null, n), h('small', null, top ? 'Your hero is already at the top level' : what)), h('em', null, by ? by - 1 === seat ? 'Yours' : 'Sold' : String(cost))); })),
+      h('div', { class: 'row center' }, btn('Leave', shut, 'big'))));
+  }
+  // ---------- the monster book ----------
+  const pages = [...MOB_IDS.filter(k => !MOBS[k].boss), ...RUSH];
+  const openPage = k => { page = k; showCard('page'); };
+  const eyes = new IntersectionObserver(list => { for (const e of list) if (e.isIntersecting) { eyes.unobserve(e.target); put(e.target, mobIcon(e.target.dataset.k)); } }, { root: over, rootMargin: '300px' });   // a picture loads when its page comes into view
+  function drawBook() {
+    const n = pages.filter(k => met[k]).length; eyes.disconnect();
+    put(over, h('div', { class: 'dg-card' }, h('h2', null, 'Monster book'), h('p', null, `${n} of ${pages.length} found. Kill enough of one kind and your towers get better at killing it.`),
+      h('div', { class: 'dg-book' }, pages.map(k => { const i = h('i'); i.dataset.k = k; eyes.observe(i); return h('button', { class: 'dg-beast' + (MOBS[k].boss ? ' boss' : '') + (met[k] ? kills[k] >= bookNeed(k) ? ' full' : '' : ' lock'), disabled: met[k] ? null : '', onclick: () => openPage(k) }, i, met[k] ? MOBS[k].name.replace(/^The /, '') : 'Unknown', met[k] ? h('em', null, (kills[k] || 0).toLocaleString('en-CA')) : null); })),
+      h('div', { class: 'row center' }, btn('Done', () => showCard(''), 'primary big'))));
+  }
+  const pct = v => Math.round(v * 100) + '%';
+  function advice(k) {
+    const m = MOBS[k], a = m.arm || 0, w = m.ward || 0, good = m.dry ? a > w ? ['storm', 'Storm and other magic'] : ['bolt', 'Bolt Towers and other steel'] : a >= 0.15 && w >= 0.15 ? ['plague', 'Plague goes through its armour and its wards'] : a >= 0.15 ? [m.hot ? 'storm' : 'pyre', 'Fire, storm and other magic'] : w >= 0.15 ? ['bolt', 'Bolt Towers and other steel'] : m.fly ? ['bolt', 'Anything that shoots'] : m.sp >= 75 ? ['frost', 'Slow it with frost, and hold it with a Crypt'] : ['pyre', 'Nothing special. Any tower will do'];
+    const bad = [a >= 0.1 ? ['bolt', `Steel loses ${pct(a)}`] : null, w >= 0.1 ? ['pyre', `Fire, frost and storm lose ${pct(w)}`] : null, m.dry ? ['plague', 'Poison loses 65%'] : null, m.fly ? ['crypt', 'Skeletons and heroes can\'t hold it'] : null, m.hot ? ['pyre', 'It never burns'] : null, m.cold ? ['frost', 'Cold doesn\'t slow it'] : null].filter(Boolean);
+    return [good, bad.sort((x, y) => (x[0] === good[0]) - (y[0] === good[0])).slice(0, 2)];
+  }
+  const bigMob = k => { const im = img('m_' + k), c = CUT[k] || [1, 0, 0, 1, 1]; if (!im) { setTimeout(() => { if (card === 'page' && page === k) { seen.over = ''; drawOver(); } }, 300); return null; } const a = im.naturalWidth / 4 / im.naturalHeight, [, x, y, cw, ch] = c, z = Math.min(300 / (cw * a), 186 / ch); return h('span', { style: { display: 'block', width: cw * a * z + 'px', height: ch * z + 'px', background: `url(${asset(`assets/dreadgate/m_${k}.webp`)}) ${-x * a * z}px ${-y * z}px / ${a * z * 4}px ${z}px no-repeat` } }); };
+  function drawPage() {
+    const k = page, m = MOBS[k], n = kills[k] || 0, need = bookNeed(k), [good, bad] = advice(k), list = pages.filter(q => met[q]), nx = list[(list.indexOf(k) + 1) % list.length], row = (t, a, b) => h('div', { class: 'dg-line' }, icon(TSPR(t, 2), 'tw'), h('span', null, h('b', null, a), h('small', null, b)));
+    put(over, h('div', { class: 'dg-card' }, h('h2', null, m.name), h('p', null, `Page ${pages.indexOf(k) + 1} of ${pages.length}`), h('div', { class: 'dg-big' }, bigMob(k)), h('div', { class: 'dg-facts' }, line('Health', String(Math.round(m.hp))), line('Hits for', String(m.dmg || 0)), line('Gold', String(m.gold))), m.info ? h('p', null, m.info + '.') : null,
+      h('div', { class: 'dg-full' }, row(good[0], 'Best against it', good[1]), bad.map(b => row(b[0], 'Weak against it', b[1]))),
+      h('div', { class: 'dg-full' }, h('h3', null, `${n.toLocaleString('en-CA')} killed`), h('div', { class: 'dg-meter' }, h('i', { style: { width: Math.min(100, n / need * 100) + '%' } })), h('p', null, n >= need ? `Your towers do ${pct(BOOK_PLUS)} more to it, for good.` : `At ${need}: your towers do ${pct(BOOK_PLUS)} more to it, for good.`)),
+      h('div', { class: 'row center' }, btn(cur.ph === 'heroes' ? 'Back' : 'Close', () => { if (cur.ph === 'heroes') showCard('book'); else showCard(''); }, 'big'), list.length > 1 && met[k] ? btn('Next page', () => { page = nx; drawOver(); over.scrollTop = 0; }, 'big') : null)));
+  }
+  // ---------- the story ----------
+  const actOf = i => ACTS.filter(a => i >= a[1]).pop(), partOf = i => `Act ${actOf(i)[0]}, part ${i - actOf(i)[1] + 1}`, mapOf = i => MAPS.findIndex(m => m.id === CHAPTERS[i].map), pic = i => ({ backgroundImage: `url(${asset(`assets/dreadgate/s_${CHAPTERS[i].map}.webp`)})` });
+  const reached = () => { let i = 0; while (i < CHAPTERS.length - 1 && save.story?.[i] & 1) i++; return i; }, bossName = i => MOBS[MAPS[mapOf(i)].boss].name.replace(/^The /, 'the '), goalsOf = i => [GOALS.hold()[0], ...CHAPTERS[i].goals.map(([k, v]) => GOALS[k](v)[0])], goalText = i => [GOALS.hold()[1](bossName(i)), ...CHAPTERS[i].goals.map(([k, v]) => GOALS[k](v)[1])];
+  const starRow = (on, a, b, em, dim) => h('div', { class: 'dg-line st' + (dim ? ' dim' : '') }, h('span', { class: 'dg-stars' }, on ? '★' : '☆'), h('span', null, h('b', null, a), h('small', null, b)), em ? h('em', null, em) : null);
+  function drawRoad(c) {
+    const at = reached(), N = CHAPTERS.length, X = i => i % 2 ? 72 : 30, Y = i => 632 - i * 64, seg = (a, b, col) => { const p = []; for (let i = a; i <= b; i++) p.push(`${X(i)},${Y(i) / 7.1}`); return `<polyline points="${p.join(' ')}" fill="none" stroke="${col}" stroke-width="4" stroke-dasharray="9 8" vector-effect="non-scaling-stroke"/>`; };
+    const road = h('div', { class: 'dg-road' }, h('span', { html: `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${seg(at, N - 1, '#5b4b38')}${seg(0, at, '#d9b45b')}</svg>` }), ACTS.map(([n, i]) => h('span', { class: 'dg-act', style: { top: Y(i) + (i % 2 ? -8 : 44) - (n > 1 ? 0 : 20) + 'px' } }, `Act ${n}`)),
+      CHAPTERS.map((q, i) => { const sv = save.story?.[i] || 0; return h('button', { class: 'dg-chap' + (i === at ? ' now' : ''), disabled: i > at || !ctx.host ? '' : null, style: { left: X(i) + '%', top: Y(i) - 14 + 'px' }, onclick: () => { look = i; drawOver(); } }, h('i', { style: pic(i) }), mapName(mapOf(i)), i <= at && sv ? h('span', { class: 'dg-stars' }, '★'.repeat(bits(sv)) + '☆'.repeat(3 - bits(sv))) : null); }));
+    put(over, h('div', { class: 'dg-card' }, h('h2', null, 'The Long Night'), h('p', null, `${DIFFS[c.df].name}. Each chapter gives up to 3 stars for the skill tree.`), road, ctx.host ? h('div', { class: 'row center' }, btn('Lobby', () => ctx.lobby(), 'big'), btn(mapName(mapOf(at)), () => { look = at; drawOver(); }, 'primary big')) : h('p', null, 'The host picks the chapter')));
+    if (road.querySelector('.now')) over.scrollTop = Math.max(0, road.offsetTop + Y(at) - over.clientHeight * 0.55);
+  }
+  function drawChapter() {
+    const i = look, q = CHAPTERS[i], sv = save.story?.[i] || 0, a = goalsOf(i), b = goalText(i);
+    put(over, h('div', { class: 'dg-card' }, h('p', { class: 'dg-kick' }, partOf(i)), h('h2', null, mapName(mapOf(i))), h('div', { class: 'dg-pic tall', style: pic(i) }), h('div', { class: 'dg-tale' }, icon('p_' + q.who, 'big'), h('div', null, h('b', null, HEROES[q.who].name), h('p', null, q.text))),
+      h('div', { class: 'dg-full' }, h('h3', null, 'Three stars'), a.map((x, j) => starRow(sv >> j & 1, x, b[j]))), h('div', { class: 'row center' }, btn('Back', () => { look = -1; drawOver(); }, 'big'), btn('Begin', () => send({ chapter: i }), 'primary big'))));
+  }
+  function drawChapterEnd(d) {
+    const i = d.ch, q = CHAPTERS[i], n = d.goals.filter(Boolean).length, L = d.log, K = L.kinds, a = goalsOf(i), more = d.win && i < CHAPTERS.length - 1, nx = more ? i + 1 : i;
+    const how = ([k, v]) => ({ full: `${d.lives} left at the end`, early: L.leak ? `First one got in on wave ${L.leak}` : 'Nobody got in at all', hero: L.fell ? `${L.fell} ${L.fell === 1 ? 'fall' : 'falls'}` : 'Nobody fell', kinds: `You built ${Object.keys(K).length}`, no: K[v] ? `You built ${K[v]}` : 'You built none', magic: `You built ${(K.pyre || 0) + (K.frost || 0) + (K.storm || 0) || 'none'}`, steel: `You built ${(K.bolt || 0) + (K.crypt || 0) || 'none'}`, few: `You had ${L.max} at most`, links: `You had ${L.links} at once`, call: `You called ${d.early || 'none'}`, boss: L.boss ? `It took ${Math.round(L.boss)} seconds` : 'It never fell' })[k];
+    put(over, h('div', { class: 'dg-card end ' + (d.win ? 'win' : 'lose') }, h('h2', null, d.win ? i === CHAPTERS.length - 1 ? 'Morning comes' : `${mapName(d.map)} is held` : 'The gate has fallen'), d.win ? h('div', { class: 'dg-stars big' }, '★'.repeat(n) + '☆'.repeat(3 - n)) : h('p', null, `${partOf(i)}. You reached wave ${d.wave}.`),
+      h('div', { class: 'dg-full' }, a.map((x, j) => starRow(d.goals[j], x, j ? how(q.goals[j - 1]) : d.win ? `You beat ${bossName(i)}` : `${MOBS[MAPS[d.map].boss].name} still stands`, d.goals[j] ? 'Done' : 'Missed', !d.goals[j]))),
+      more ? h('div', { class: 'dg-pic', style: pic(nx) }, h('span', null, h('b', null, `Next: ${mapName(mapOf(nx))}`), q.on)) : null,
+      d.win && !more ? h('p', null, 'The bell is quiet, and the ten gates still stand. Every chapter is open if you want the stars you missed.') : null,
+      d.won ? h('p', null, `${d.won} new ${d.won === 1 ? 'star' : 'stars'} for the skill tree.${d.win && n < 3 ? ' Come back any time for the rest.' : ''}`) : null,
+      ctx.host ? h('div', { class: 'row center' }, btn('Map', () => { sailTo = -1; ctx.again(); }, 'big'), treeBtn(), btn(more ? 'Go on' : d.win ? 'Play it again' : 'Try again', () => { sailTo = nx; ctx.again(); }, 'primary big')) : h('p', { class: 'muted' }, 'Waiting for the host')));
+  }
   const dayRow = day => { const days = save.daily?.days || {}, l = []; let d = day; for (let i = 0; i < 7; i++) { l.unshift(d); d = dayBefore(d); } return h('div', { class: 'dg-days' }, l.map(x => h('span', { class: x === day ? 'now' : '' }, 'SMTWTFS'[new Date(Math.floor(x / 10000), Math.floor(x / 100) % 100 - 1, x % 100).getDay()], h('b', null, days[x] != null ? '✓' : x === day ? '?' : '·')))); };
   function drawDaily(c) {
     const D = dailyOf(c.day), sv = save.daily ||= { days: {} }, tried = sv.tried === c.day, n = streakOf(sv.days, c.day), mine = c.H[seat], H = HEROES[D.hero];
@@ -634,13 +735,14 @@ export function mountDreadgate(el, ctx) {
   // ---------- frames from the host ----------
   function update(s) {
     if (!alive) return;
-    if (s.ph === 'heroes') { cur = s; if (!sent) { sent = true; if (!s.day && HEROES[save.hero]) send({ hero: save.hero }); } drawOver(); return; }
+    if (s.ph === 'heroes') { cur = s; if (!sent && s.ch !== -1) { sent = true; if (!s.day && HEROES[save.hero]) send({ hero: save.hero }); } drawOver(); return; }
+    if (s.tr && !cur?.tr) trader = true;
     pace.got(); prev = cur?.E ? cur : null; if (prev) { prev.em = new Map(); for (let i = 0; i < prev.E.length; i += 8) prev.em.set(prev.E[i], [prev.E[i + 2], prev.E[i + 3]]); prev.sm = new Map(); for (let i = 0; i < prev.S.length; i += 7) prev.sm.set(prev.S[i], [prev.S[i + 2], prev.S[i + 3]]); }
+    for (let i = 1; i < s.E.length; i += 8) if (!met[MOB_IDS[s.E[i]]]) { met[MOB_IDS[s.E[i]]] = 1; dirty = true; }
     if (s.T) { towers = s.T; xp = s.xp || []; } cur = s; if (lay && !live()) lay = null; if (s.map !== lastMap) { lastMap = s.map; for (const [k] of MAPS[s.map].mobs) img('m_' + k); img('m_' + MAPS[s.map].boss); UNIT.forEach(img); if (!s.day) img('gear'); if (MAPS[s.map].id === 'bloom') img('bloom'); for (const k of TOWER_IDS) img(TSPR(k, 1)); }
     if (!byId.size) for (let i = 0; i < s.E.length; i += 8) byId.set(s.E[i], { k: s.E[i + 1], x: s.E[i + 2], y: s.E[i + 3] });
     if (s.pa) aim = false; events(s.ev); drawTop(); drawPause(); drawSide(); drawPanel(); drawOver();
   }
-  let sent = false;
   raf = requestAnimationFrame(frame);
-  return { update, destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); clearInterval(tuner); endHold(); music?.stop(); }, _dbg: () => ({ cur, towers, S, Z, music }) };
+  return { update, destroy() { alive = false; if (dirty) store(save); eyes.disconnect(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); clearInterval(tuner); endHold(); music?.stop(); }, _dbg: () => ({ cur, towers, S, Z, music }) };
 }
