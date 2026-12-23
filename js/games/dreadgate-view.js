@@ -11,7 +11,8 @@ const ART = {};
 const img = n => { if (!ART[n]) { const i = new Image(); i.src = asset(`assets/dreadgate/${n}.webp`); ART[n] = i; } const i = ART[n]; return i.complete && i.naturalWidth ? i : null; };
 const TSPR = (k, lv, f) => `t_${k}${f ? (f === 1 ? 'a' : 'b') : Math.min(lv, 2)}`;   // level 3 is level 2 grown
 const TH = (im, lv) => Math.min(142, im.naturalHeight * 0.48) * (lv === 3 ? 1.12 : 1);   // every tower's foundation is drawn as wide as its plot
-const SIZE = { ghoul: 72, skeleton: 74, hound: 58, gargoyle: 74, wraith: 80, cultist: 78, bloat: 92, maggot: 30, brute: 112, knight: 94, gravelord: 200, matron: 200, tyrant: 205, paleking: 215, spiderling: 46, deckhand: 78, zealot: 78, headsman: 205, blackwake: 205, weaver: 165, cardinal: 215 };
+const SIZE = { ghoul: 72, skeleton: 74, hound: 58, gargoyle: 74, wraith: 80, cultist: 78, bloat: 92, maggot: 30, brute: 112, knight: 94, gravelord: 200, matron: 200, tyrant: 205, paleking: 215, spiderling: 46, deckhand: 78, zealot: 78, headsman: 205, blackwake: 205, weaver: 165, cardinal: 215, duellist: 205, bloomwarden: 235 };
+const STEP = { duellist: [0, 1, 3, 1], bloomwarden: [0, 1, 3, 1] };   // their third frame is a lunge, so walking leaves it out
 const UNIT = ['u_bones', 'u_dread', 'u_revenant', 'u_bones'], USIZE = [60, 84, 68, 60];
 const RAR = ['', '#7ea6ff', '#f3d45c', '#e08a3c'], RNAME = ['', 'Magic', 'Rare', 'Unique'];
 const TINT = { bolt: '#d6d3cc', pyre: '#ff8a3d', frost: '#8fdcff', crypt: '#c9e6b8', storm: '#b79bff', plague: '#a5e04b', eye: '#ff5a6e' };
@@ -38,7 +39,7 @@ function glow(col, r = 32) {
 const mobIcon = m => { const im = img('m_' + m), a = im ? im.naturalWidth / 4 / im.naturalHeight : 1, w = Math.min(50, 40 * a); return h('span', { class: 'dg-ic mob', style: { width: w + 'px', height: w / a + 'px', backgroundImage: `url(${asset(`assets/dreadgate/m_${m}.webp`)})` } }); };
 // gear is kept on this device: what somebody owns {id: rarity} and what each hero wears {hero: {w, a, c}}
 const wornBy = (s, hero) => { const o = {}; for (const k of Object.keys(SLOTS)) { const id = s.worn?.[hero]?.[k]; if (id && s.gear?.[id] && GEAR[id]?.s === k && canWear(id, hero)) o[k] = [id, s.gear[id]]; } return o; };
-const gearIcon = id => { const i = GEAR_IDS.indexOf(id); return h('span', { class: 'dg-gear', style: { backgroundImage: `url(${asset('assets/dreadgate/gear.webp')})`, backgroundPosition: `${i % 4 / 3 * 100}% ${(i >> 2) / 3 * 100}%` } }); };
+const gearIcon = id => { const i = GEAR_IDS.indexOf(id); return h('span', { class: 'dg-gear', style: { backgroundImage: `url(${asset('assets/dreadgate/gear.webp')})`, backgroundPosition: `${i % 4 / 3 * 100}% ${(i >> 2) / 4 * 100}%` } }); };
 const dayText = d => new Date(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100).toLocaleDateString('en-CA', { weekday: 'long', day: 'numeric', month: 'long' });
 const dayBefore = d => { const t = new Date(Math.floor(d / 10000), Math.floor(d / 100) % 100 - 1, d % 100 - 1); return t.getFullYear() * 10000 + (t.getMonth() + 1) * 100 + t.getDate(); };
 // days in a row up to today, or up to yesterday while today is still to play
@@ -53,7 +54,7 @@ export function mountDreadgate(el, ctx) {
   const wrap = h('div', { class: 'dg-wrap' }, top, field, side, panel, note, over);
   el.append(wrap);
   const g = cv.getContext('2d'), dark = document.createElement('canvas'), dg = dark.getContext('2d');
-  let S = 1, DPR = 1, alive = true, raf = 0, cur = null, prev = null, towers = [], base = null, baseKey = '', sel = null, pickK = null, aim = false, rally = 0, at = 0, now = 0, clock = 0, doneSeen = false, lastMap = -1;
+  let S = 1, DPR = 1, alive = true, raf = 0, cur = null, prev = null, towers = [], base = null, baseKey = '', sel = null, pickK = null, aim = false, rally = 0, at = 0, now = 0, clock = 0, bloom = null, doneSeen = false, lastMap = -1;
   const pace = pacer(15), fx = [], shots = [], nums = [], lights = [];
   const seen = { panel: '', side: '', top: '', over: '' };
   let shake = 0, flash = 0, pickF = '', music = null, card = '', treeSel = ['war', 0], gearSel = null, gearHero = '', drop = null, later = 0, lay = null, xp = [], spotsAt = '', spotList = [];
@@ -144,6 +145,12 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'shell') { shots.push({ k: 'met', a: [e[1] + 160, e[2] - 520], b: [e[1], e[2] - 30], t: 0, life: 0.6, r: 55, boom: 2 }); }
       else if (k === 'web') { fx.push({ k: 'line', a: [e[1], e[2] - 60], b: [e[3], e[4] - 40], t: 0, life: 0.6, col: '#e6dcff', w: 6 }); ring(e[3], e[4] - 30, 60, '#e6dcff', 0.6, 5); snd('plague', 1.3); }
       else if (k === 'blink') { for (const [x, y] of [[e[1], e[2]], [e[3], e[4]]]) { ring(x, y, 110, '#ff3b52', 0.7, 9); spark(x, y - 60, 30, '#ff3b52', 200, 0.9, 40); } shake = Math.max(shake, 5); snd('raise', 0.8); }
+      else if (k === 'again') {
+        const col = e[4] ? '#ff2a40' : '#8fdcff'; say('She rises again', 'boss'); boom(e[1], e[2], e[3], col); ring(e[1], e[2], e[3] * 1.5, col, 1, 12); spark(e[1], e[2], 60, col, 340, 1.4, 60); shake = 12; flash = 0.3; buzz([40, 40, 120]); snd('boss', 0.8); if (!e[4]) snd('ice', 0.7);
+      }
+      else if (k === 'leech') { spark(e[1], e[2] - 70, 14, '#7be07b', 90, 0.9, 90); text(e[1] + 50, e[2] - 170, '+' + e[3], '#8fe08a', 1); }
+      else if (k === 'lunge') { fx.push({ k: 'line', a: [e[1], e[2] - 70], b: [e[3], e[4] - 70], t: 0, life: 0.45, col: '#c7f1ff', w: 14 }); ring(e[3], e[4], e[5], '#c7f1ff', 0.45, 9); spark(e[3], e[4] - 40, 18, '#c7f1ff', 220, 0.5); shake = Math.max(shake, 5); snd('siege', 0.8); }
+      else if (k === 'petals') { for (let j = 0; j < 2; j++) ring(e[3], e[4], e[5] * (1 - j * 0.35), '#ff2a40', 0.6 + j * 0.2, 9); spark(e[3], e[4] - 50, 40, '#ff3b4a', 300, 1.1, 20); shake = Math.max(shake, 5); snd('fire', 0.6); }
       else if (k === 'stomp') { ring(e[1], e[2], 80, '#e8d8b8', 0.35, 6); shake = Math.max(shake, 4); }
       else if (k === 'dust') spark(e[1], e[2] - 10, 8, '#cfc7b2', 80, 0.5);
       else if (k === 'cast') { const q = cur.H[e[1]], id = HERO_IDS[q[0]]; if (id === 'witch') shots.push({ k: 'met', a: [e[2] + 160, e[3] - 520], b: [e[2], e[3]], t: 0, life: 0.8, r: 95, boom: 2 }); else if (id === 'hunter') fx.push({ k: 'rain', x: e[2], y: e[3], r: 105, t: 0, life: 3.3 }); else if (id === 'caller') { ring(e[2], e[3], 70, '#9fe08a', 0.6, 6); spark(e[2], e[3], 24, '#9fe08a', 140, 0.8, 50); snd('raise'); } else snd('raise', 1.3); }
@@ -190,7 +197,7 @@ export function mountDreadgate(el, ctx) {
     shake = Math.max(0, shake - dt * 22); const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0; g.setTransform(vs, 0, 0, vs, (sx - Z.x) * vs, (sy - Z.y) * vs);
     const gates = gatesOf(map);
     // darkness goes over the ground only, lit by where everything stood a frame ago: monsters always stay easy to see
-    drawDark(); lights.length = 0; for (const q of gates) lights.push([q[0], q[1], 150, 1]);
+    drawDark(); lights.length = 0; if (cur.B || bloom) drawHeart(dt, t); for (const q of gates) lights.push([q[0], q[1], 150, 1]);
     // on the ground: blood, clouds, fire, loot
     for (const f of fx) if (f.k === 'blood') { g.globalAlpha = Math.min(0.5, (f.life - f.t) * 0.4); g.fillStyle = '#3a0a0d'; g.beginPath(); g.ellipse(f.x, f.y, f.r, f.r * 0.45, 0, 0, 7); g.fill(); }
     g.globalAlpha = 1;
@@ -229,6 +236,7 @@ export function mountDreadgate(el, ctx) {
       else if (q[1] === 2) { const s = q[2], im = img(UNIT[s.k]), hgt = USIZE[s.k], fr = s.f & 2 ? Math.floor(t * 8 + s.id) % 4 : s.f & 4 ? 2 : 0; shadow(s.x, s.y, hgt * 0.24); if (im) sprite(im, 4, fr, s.x + (s.f & 4 ? (s.f & 1 ? -6 : 6) : 0), s.y + 4, hgt, s.f & 1); else blobShape(s.x, s.y, hgt, '#8a8d80'); if (s.hp < 100) bar(s.x, s.y - hgt - 2, 30, s.hp / 100, '#7fbf5a'); }
       else drawHero(q[2], q[3], q[4], q[5], t);
     }
+    if (MAPS[map].id === 'bloom') petals(t, bloom ? 40 : 14);
     drawLinks(t); if (lay) drawLay(map, t);
     drawFx(dt, t);
     for (let i = pings.length - 1; i >= 0; i--) {   // a friend points at something; off the edge of a zoomed map it waits at the edge
@@ -241,6 +249,24 @@ export function mountDreadgate(el, ctx) {
     // a vignette of blood when the gate is hit or nearly lost
     if (flash > 0 || cur.li <= 5) { flash = Math.max(0, flash - dt * 1.2); const a = Math.max(flash, cur.li <= 5 ? 0.18 + 0.08 * Math.sin(t * 4) : 0); g.setTransform(1, 0, 0, 1, 0, 0); const gr = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.32, cv.width / 2, cv.height / 2, cv.height * 0.68); gr.addColorStop(0, 'rgba(140,10,16,0)'); gr.addColorStop(1, `rgba(140,10,16,${a})`); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height); }
   }
+  // what a duellist leaves behind when she rises: the great flower, or broken ice. It fades when she is dead
+  function drawHeart(dt, t) {
+    if (cur.B) bloom = { ...bloom, b: cur.B }; bloom.a = Math.max(0, Math.min(1, (bloom.a || 0) + (cur.B ? dt / 1.4 : -dt / 2))); if (!bloom.a) { bloom = null; return; }
+    const [k, x, y, r] = bloom.b, a = bloom.a, grow = 1 - (1 - a) ** 3; lights.push([x, y, r * 2 * a, 1]); g.save();
+    if (k) {
+      const im = img('bloom'), w = r * 3.45 * grow * (1 + 0.012 * Math.sin(t * 2)); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3 * a; g.drawImage(glow('#ff2438'), x - r * 2, y - r * 1.55, r * 4, r * 3.1); g.globalCompositeOperation = 'source-over'; g.globalAlpha = Math.min(1, a * 2);
+      if (im) g.drawImage(im, x - w / 2, y - w * 0.28, w, w * im.naturalHeight / im.naturalWidth);
+      g.globalCompositeOperation = 'lighter'; for (let i = 0; i < 18; i++) { const v = (t * 0.25 + i / 18) % 1; g.globalAlpha = (1 - v) * 0.9 * a; g.drawImage(glow('#ffb04a'), x + Math.sin(i * 2.4 + t * 0.4) * (0.2 + v) * r - 8, y - v * r * 1.2, 16, 16); }
+    } else {
+      let q = 7; const R = () => (q = q * 16807 % 2147483647) / 2147483647; g.lineCap = 'round'; g.globalCompositeOperation = 'lighter'; const path = new Path2D();
+      for (let i = 0; i < 15; i++) { const an = i / 15 * 6.283 + R() * 0.3; let px = x, py = y; path.moveTo(px, py); for (let j = 0; j < 6; j++) { const d = an + (R() - 0.5) * 1.1; px += Math.cos(d) * r * 0.28 * grow; py += Math.sin(d) * r * 0.19 * grow; path.lineTo(px, py); } }
+      for (const [w, c, o] of [[9, '#4f9dff', 0.35], [2.6, '#e8f6ff', 0.95]]) { g.lineWidth = w; g.strokeStyle = c; g.globalAlpha = o * a; g.stroke(path); }
+      g.globalAlpha = 0.4 * a; g.drawImage(glow('#7cc8ff'), x - r * 1.9, y - r * 1.3, r * 3.8, r * 2.6);
+    }
+    g.restore();
+  }
+  const petal = (x, y, a, s, col) => { g.save(); g.translate(x, y); g.rotate(a); g.scale(1, s); g.fillStyle = col; g.beginPath(); g.moveTo(0, -9); g.quadraticCurveTo(9, -2, 0, 11); g.quadraticCurveTo(-8, -1, 0, -9); g.fill(); g.restore(); };
+  function petals(t, n) { g.globalAlpha = 0.85; for (let i = 0; i < n; i++) { const v = (t * (0.035 + i % 5 * 0.012) + i * 0.618) % 1; petal(i * 173.3 % 900 + Math.sin(t * 0.6 + i) * 40 + v * 70, v * 1240 - 20, t * (0.5 + i % 3 * 0.3) + i, 0.45 + 0.3 * Math.sin(t * 1.5 + i), i % 3 ? '#c3122a' : '#ff3b4a'); } g.globalAlpha = 1; }
   // two linked towers: a rope of light between their feet
   function drawLinks(t) {
     g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
@@ -266,21 +292,31 @@ export function mountDreadgate(el, ctx) {
     if (coop) { g.strokeStyle = COLORS[a[5] % COLORS.length]; g.lineWidth = 4; g.globalAlpha = 0.85; g.beginPath(); g.ellipse(p[0], p[1] + 6, 46, 30, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (im) sprite(im, 1, 0, p[0], p[1] + 28, hgt, 0, off ? { al: 0.75 } : {}); else { g.fillStyle = '#23262e'; g.fillRect(p[0] - 24, p[1] - hgt + 30, 48, hgt - 20); g.fillStyle = TINT[k]; g.fillRect(p[0] - 12, p[1] - hgt + 34, 24, 24); }
     if (cries.some(c => Math.hypot(c.x - p[0], c.y - p[1]) < 220)) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 + 0.2 * Math.sin(t * 9); g.drawImage(glow('#f3b43c'), p[0] - 62, p[1] - 22, 124, 60); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.strokeStyle = '#f3d45c'; g.lineWidth = 4; g.lineJoin = 'round'; for (let j = 0; j < 2; j++) { const v = (t * 1.6 + j / 2) % 1, y = p[1] - hgt + 22 - v * 22; g.globalAlpha = Math.sin(v * Math.PI); g.beginPath(); g.moveTo(p[0] - 11, y + 8); g.lineTo(p[0], y); g.lineTo(p[0] + 11, y + 8); g.stroke(); } g.globalAlpha = 1; }
+    if (a[18] === 1) {   // frozen solid
+      const x = p[0], y = p[1] + 4; g.globalAlpha = 0.55; const gr = g.createLinearGradient(0, y - 120, 0, y + 30); gr.addColorStop(0, '#eaf8ff'); gr.addColorStop(1, '#5fb2ee'); g.fillStyle = gr; g.beginPath(); [[-46, 24], [-38, -52], [-14, -112], [6, -124], [32, -74], [46, 20]].forEach(([u, v], i) => i ? g.lineTo(x + u, y + v) : g.moveTo(x + u, y + v)); g.closePath(); g.fill();
+      g.globalAlpha = 0.9; g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke(); g.beginPath(); g.moveTo(x - 14, y - 112); g.lineTo(x - 6, y + 26); g.moveTo(x + 32, y - 74); g.lineTo(x - 6, y + 26); g.stroke(); g.globalAlpha = 1; return;
+    }
+    if (a[18] === 2) {   // withering: petals circle it and everything it does is slow
+      g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3; g.drawImage(glow('#ff1f3a'), p[0] - 62, p[1] - 105, 124, 140); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.95;
+      for (let i = 0; i < 9; i++) { const an = i / 9 * 6.283 + t * 0.5; petal(p[0] + Math.cos(an) * 42, p[1] - 20 + Math.sin(an) * 17 - i % 3 * 26, an * 2, 0.9, i % 2 ? '#e01c34' : '#ff5663'); } g.globalAlpha = 1;
+    }
     if (off) { g.strokeStyle = '#b46bff'; g.lineWidth = 3; g.globalAlpha = 0.8; bolt([p[0] - 26, p[1] - 40], [p[0] + 26, p[1] - 10], a[0]); bolt([p[0] + 20, p[1] - 70], [p[0] - 20, p[1] - 30], a[0] + 3); g.globalAlpha = 1; return; }
     if (k === 'pyre' || k === 'storm' || k === 'plague' || k === 'eye' || k === 'frost') { const fl = 0.8 + 0.2 * Math.sin(t * (k === 'pyre' ? 11 : 3) + a[0]); lights.push([p[0], p[1] - 40, 130 * fl, k === 'pyre' ? 1 : 0.75]); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3 * fl; g.drawImage(glow(TINT[k]), p[0] - 55, p[1] - hgt * 0.62 - 28, 110, 110); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     else lights.push([p[0], p[1] - 20, 95, 0.55]);
   }
   function drawMob(e, t) {
     const id = MOB_IDS[e.k], m = MOBS[id], im = img('m_' + id), el = e.af > 0; let hgt = SIZE[id] * (el ? 1.28 : 1);
-    const veil = e.f & 256, frozen = e.f & 24, move = e.f & 2 && !frozen, sp = m.sp / 11, fr = move ? Math.floor(t * Math.max(4, Math.min(11, sp)) + e.id * 1.7) % 4 : e.f & 4 ? 2 : 0;
+    const veil = e.f & 256, frozen = e.f & 24, move = e.f & 2 && !frozen, sp = m.sp / 11; let fr = move ? Math.floor(t * Math.max(4, Math.min(11, sp)) + e.id * 1.7) % 4 : e.f & 4 ? 2 : 0;
+    if (STEP[id] && move) fr = e.f & 4 ? 2 : STEP[id][fr];
     const fly = m.fly ? 34 + Math.sin(t * 5 + e.id) * 5 : id === 'wraith' ? 8 + Math.sin(t * 3 + e.id) * 4 : 0, bob = move && !fly ? Math.abs(Math.sin(t * sp * 1.6 + e.id)) * hgt * 0.03 : 0;
     if (!veil) shadow(e.x, e.y, hgt * (fly ? 0.18 : 0.27));
     if (el) { const col = '#f3d45c'; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.45 + 0.15 * Math.sin(t * 4 + e.id); g.drawImage(glow(col), e.x - hgt * 0.5, e.y - hgt * 0.22, hgt, hgt * 0.44); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; lights.push([e.x, e.y - 20, 80, 0.7]); }
     if (m.boss) lights.push([e.x, e.y - 60, 210, 0.9]);
     const o = { al: veil ? 0.22 : 1 }; if (e.f & 4 && !m.boss) o.rot = 0.12;
+    if (e.f & 2048) { const v = 0.5 + 0.5 * Math.sin(t * 6); o.al = 0.55 + 0.35 * v; o.sx = 1.08; o.sy = 0.72 + 0.1 * v; }   // down, and getting up again
     const lx = e.f & 4 ? (e.f & 1 ? -7 : 7) : 0;
     if (im) sprite(im, 4, fr, e.x + lx, e.y + 5 - fly - bob, hgt, e.f & 1, o); else { g.globalAlpha = o.al; blobShape(e.x, e.y - fly, hgt, '#4a2a2a'); g.globalAlpha = 1; }
-    if (e.f & 16) { g.globalAlpha = 0.5; g.fillStyle = '#bfeeff'; g.beginPath(); g.ellipse(e.x, e.y - hgt * 0.42, hgt * 0.34, hgt * 0.5, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+    if (e.f & 16) { g.globalAlpha = m.boss ? 0.14 : 0.5; g.fillStyle = '#bfeeff'; g.beginPath(); g.ellipse(e.x, e.y - hgt * 0.42, hgt * 0.34, hgt * 0.5, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     else if (e.f & 32) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.26; g.drawImage(glow('#6fc8ff'), e.x - hgt * 0.4, e.y - hgt * 0.85, hgt * 0.8, hgt); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     if (e.f & 128) { g.globalAlpha = 0.35; g.drawImage(glow('#8fd22f'), e.x - hgt * 0.36, e.y - hgt * 0.8, hgt * 0.72, hgt * 0.8); g.globalAlpha = 1; }
     if (e.f & 64) { lights.push([e.x, e.y - 25, 85, 0.9]); g.globalCompositeOperation = 'lighter'; for (let j = 0; j < 3; j++) { const s = hgt * (0.3 + 0.1 * Math.sin(t * 13 + j * 2 + e.id)); g.globalAlpha = 0.55; g.drawImage(glow('#ff7a26'), e.x + (j - 1) * hgt * 0.16 - s / 2, e.y - hgt * (0.35 + 0.18 * j) - s / 2, s, s * 1.3); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
@@ -591,7 +627,7 @@ export function mountDreadgate(el, ctx) {
     if (!alive) return;
     if (s.ph === 'heroes') { cur = s; if (!sent) { sent = true; if (!s.day && HEROES[save.hero]) send({ hero: save.hero }); } drawOver(); return; }
     pace.got(); prev = cur?.E ? cur : null; if (prev) { prev.em = new Map(); for (let i = 0; i < prev.E.length; i += 8) prev.em.set(prev.E[i], [prev.E[i + 2], prev.E[i + 3]]); prev.sm = new Map(); for (let i = 0; i < prev.S.length; i += 7) prev.sm.set(prev.S[i], [prev.S[i + 2], prev.S[i + 3]]); }
-    if (s.T) { towers = s.T; xp = s.xp || []; } cur = s; if (lay && !live()) lay = null; if (s.map !== lastMap) { lastMap = s.map; for (const [k] of MAPS[s.map].mobs) img('m_' + k); img('m_' + MAPS[s.map].boss); UNIT.forEach(img); if (!s.day) img('gear'); for (const k of TOWER_IDS) img(TSPR(k, 1)); }
+    if (s.T) { towers = s.T; xp = s.xp || []; } cur = s; if (lay && !live()) lay = null; if (s.map !== lastMap) { lastMap = s.map; for (const [k] of MAPS[s.map].mobs) img('m_' + k); img('m_' + MAPS[s.map].boss); UNIT.forEach(img); if (!s.day) img('gear'); if (MAPS[s.map].id === 'bloom') img('bloom'); for (const k of TOWER_IDS) img(TSPR(k, 1)); }
     if (!byId.size) for (let i = 0; i < s.E.length; i += 8) byId.set(s.E[i], { k: s.E[i + 1], x: s.E[i + 2], y: s.E[i + 3] });
     if (s.pa) aim = false; events(s.ev); drawTop(); drawPause(); drawSide(); drawPanel(); drawOver();
   }
