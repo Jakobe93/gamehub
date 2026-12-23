@@ -14,25 +14,26 @@ export function mountCurling(el, ctx) {
   const touchy = matchMedia('(pointer: coarse)').matches, local = ctx.mode === 'local', mine = local ? ctx.players.map((p, i) => i).filter(i => !ctx.players[i].bot) : [ctx.seat], couch = mine.length > 1, save = load();
   // what this screen shows; everybody has their own
   const see = { players: true, crowd: true, replays: true, ...save.see }, look = () => { r3?.people(see.players); r3?.crowd(see.crowd); };
-  const cv = h('canvas', { class: 'bf-cv' }), sb = h('div', { class: 'cu-sb' }), map = h('canvas', { class: 'cu-map', title: 'The house from above. Drag here to aim too' }), note = h('div', { class: 'cu-note' }), over = h('div', { class: 'bf-over cu-over' }), fade = h('div', { class: 'cu-fade' });
+  const cv = h('canvas', { class: 'bf-cv' }), sb = h('div', { class: 'cu-sb' }), map = h('canvas', { class: 'cu-map', title: 'The house from above. Drag here to aim too' }), note = h('div', { class: 'cu-note' }), over = h('div', { class: 'bf-over cu-over' }), held = h('div', { class: 'bf-over cu-over cu-held' }), fade = h('div', { class: 'cu-fade' });
   const curl = h('button', { class: 'cu-b curl', title: 'Which way the stone curls (C)', onclick: () => flip() }), hold = h('button', { class: 'cu-b hold' }), eye = h('button', { class: 'cu-b eye', title: 'Look at the house (V)', onclick: () => { peek = !peek; ctl(); } }), extra = h('div', { class: 'cu-extra' }), viewB = h('button', { class: 'cu-b sm', 'aria-expanded': 'false', onclick: () => { menu2.hidden = !menu2.hidden; viewB.setAttribute('aria-expanded', String(!menu2.hidden)); } }, 'View'),
     menu2 = h('div', { class: 'cu-view', hidden: '' }, [['players', 'Players'], ['crowd', 'Crowd'], ['replays', 'Replays']].map(([k, n]) => { const b = h('button', { class: 'cu-sw', role: 'switch', onclick: () => { see[k] = !see[k]; save.see = see; keep(save); paint(); look(); if (!see.replays) play = null; } }, h('span', null, n), h('i')), paint = () => b.setAttribute('aria-checked', String(see[k])); paint(); return b; })), foot = h('div', { class: 'cu-foot' }, eye, hold, curl), clock = h('div', { class: 'cu-clock' });
-  const wrap = h('div', { class: 'bf-wrap cu-wrap' }, cv, sb, h('div', { class: 'cu-side' }, map, clock, extra, viewB, menu2), note, foot, fade, over); el.append(wrap);
+  const pauseB = h('button', { class: 'cu-b sm', title: 'Pause (Escape)', onclick: () => pause(true) }, 'Pause');
+  const wrap = h('div', { class: 'bf-wrap cu-wrap' }, cv, sb, h('div', { class: 'cu-side' }, map, clock, extra, pauseB, viewB, menu2), note, foot, fade, over, held); el.append(wrap);
   const g = cv.getContext('2d'), fit = fitCanvas(cv, wrap, g, 2.4e6), ro = new ResizeObserver(fit); ro.observe(wrap); fit(); preloadSounds(['hit', 'crowd', 'slide', 'sweep', 'yell'].map(n => 'curl-' + n));
   let r3 = null, no3 = new URLSearchParams(location.search).has('cu2d'), dead = false; if (!no3) import('./curling3d.js').then(m => { if (dead) return; r3 = m.make3D(wrap, { coarse: touchy }); if (!r3) no3 = true; else look(); }).catch(e => { no3 = true; console.warn('Curling 3D unavailable', e); });
 
-  let S = null, prev = null, raf = 0, last = performance.now(), peek = false, charge = null, bx = 0, sp = 1, sentA = 0, shotSeen = 0, cam = null, noteKey = '', keys = {}, doneSeen = false, lastPw = {}, gone = new Map(), yelled = 0, rec = [], recHit = 0, play = null, cheer = 0, cheerTeam = 0, dressed = false, meas = 0;
+  let S = null, prev = null, raf = 0, last = performance.now(), peek = false, charge = null, bx = 0, sp = 1, sentA = 0, shotSeen = 0, cam = null, noteKey = '', keys = {}, doneSeen = false, lastPw = {}, gone = new Map(), yelled = 0, rec = [], recHit = 0, play = null, cheer = 0, cheerTeam = 0, dressed = false, meas = 0, idle = 0, heldBy = 0;   // idle: how long it has been paused in all, so replays and the measure wait too
   const COL = [PAL[0][1], PAL[1][1]], hex = c => PAL[c][1];   // the two colours on the ice right now
   const pace = pacer(20), loops = {}, seen = { sb: '', ctl: '', over: '' };
-  const act = () => S && S.ph === 'aim' && mine.includes(S.seat) ? S.seat : -1, send = (seat, i) => couch && ctx.inputAs ? ctx.inputAs(seat, i) : ctx.input(i);
+  const now = () => performance.now() - idle, act = () => S && !S.pa && S.ph === 'aim' && mine.includes(S.seat) ? S.seat : -1, send = (seat, i) => couch && ctx.inputAs ? ctx.inputAs(seat, i) : ctx.input(i);
   // who on this screen may sweep
-  const sweeper = () => { if (!S || S.ph !== 'roll') return -1; if (!couch) return S.can ? mine[0] : -1; const l = S.S.find(q => q[0] === S.live); if (!l || l[3] < -28.3) return -1; if (S.m === 'skills') return mine.includes(S.seat) ? S.seat : -1; const t = l[3] < 0 ? l[1] : 1 - l[1]; return mine.find(i => S.solo || (S.m === 'cup' ? 0 : i % 2) === t) ?? -1; };
+  const sweeper = () => { if (!S || S.pa || S.ph !== 'roll') return -1; if (!couch) return S.can ? mine[0] : -1; const l = S.S.find(q => q[0] === S.live); if (!l || l[3] < -28.3) return -1; if (S.m === 'skills') return mine.includes(S.seat) ? S.seat : -1; const t = l[3] < 0 ? l[1] : 1 - l[1]; return mine.find(i => S.solo || (S.m === 'cup' ? 0 : i % 2) === t) ?? -1; };
   const flip = () => { if (act() < 0 || charge) return; sp = -sp; tellAim(true); ctl(); sfx('tick'); };
   const tellAim = now => { const s = act(), t = performance.now(); if (s < 0 || (!now && t - sentA < 60)) return; sentA = t; send(s, { a: [bx, sp, charge ? charge.p : 0] }); };
   const setAim = x => { bx = clamp(x, -AIM_X, AIM_X); tellAim(); };
 
   // ---------- aiming and throwing ----------
-  const begin = () => { if (act() < 0 || charge) return; charge = { t: performance.now(), p: 0 }; ctl(); };
+  const begin = () => { if (act() < 0 || charge) return; charge = { t: now(), p: 0 }; ctl(); };
   const let_go = () => { if (!charge) return; const c = charge; charge = null; const s = act(); if (s >= 0 && c.p > 0.03) { lastPw[S.seat] = c.p; send(s, { throw: [bx, c.p, sp] }); buzz(15); } ctl(); };
   const cancel = () => { charge = null; tellAim(true); ctl(); };
   // ---------- sweeping: how fast the pointer is being rubbed ----------
@@ -53,7 +54,7 @@ export function mountCurling(el, ctx) {
   const wheel = e => { if (act() < 0) return; e.preventDefault(); setAim(bx + Math.sign(e.deltaY) * 0.02); }, menu = e => e.preventDefault();
   const kd = e => {
     if (!S || e.target.matches?.('input,textarea')) return; const c = e.code; if (['ArrowLeft', 'ArrowRight', 'Space'].includes(c)) e.preventDefault();
-    if (c === 'Space') { if (e.repeat) return; if (S.ph === 'end' || S.ph === 'look' || S.ph === 'cup') { send(mine[0], { go: 1 }); return; } if (act() >= 0) { begin(); if (charge) charge.key = 1; } holdSw = 'key'; } else if (c === 'Escape') cancel(); else if (e.repeat) return; else if (c === 'KeyC' || c === 'ArrowUp' || c === 'ArrowDown') flip(); else if (c === 'KeyV') { peek = !peek; ctl(); } else if (c === 'KeyP') menu2.children[0].click(); else keys[c] = true;
+    if (c === 'Space') { if (e.repeat) return; if (S.pa) { pause(false); return; } if (S.ph === 'end' || S.ph === 'look' || S.ph === 'cup') { send(mine[0], { go: 1 }); return; } if (act() >= 0) { begin(); if (charge) charge.key = 1; } holdSw = 'key'; } else if (c === 'Escape') { if (charge) cancel(); else if (!e.repeat) pause(!S.pa); } else if (e.repeat) return; else if (c === 'KeyC' || c === 'ArrowUp' || c === 'ArrowDown') flip(); else if (c === 'KeyV') { peek = !peek; ctl(); } else if (c === 'KeyP') menu2.children[0].click(); else keys[c] = true;
   }, ku = e => { keys[e.code] = false; if (e.code === 'Space') { if (charge?.key) let_go(); if (holdSw === 'key') holdSw = false; } };
   // the small map: drag to aim
   let onMap = false; const mapAim = e => { if (act() < 0 || charge) return; const r = map.getBoundingClientRect(); setAim((e.clientX - r.left - r.width / 2) / (r.width / 5.1)); };
@@ -73,10 +74,17 @@ export function mountCurling(el, ctx) {
   }
   const arrow = d => `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="${d > 0 ? 'M12 40 C12 22 18 14 34 14 M26 6 L35 14 L26 22' : 'M36 40 C36 22 30 14 14 14 M22 6 L13 14 L22 22'}" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   function ctl() {
-    if (!S) return; const a = act() >= 0, w = sweeper() >= 0, key = [no3, a, w, sp, !!charge, peek, S.ph, S.un, S.solo].join(); if (key === seen.ctl) return; seen.ctl = key;
-    wrap.classList.toggle('aiming', a); wrap.classList.toggle('sweeping', w); hold.hidden = !a && !w; hold.textContent = w ? 'Hold to sweep' : charge ? 'Let go to throw' : 'Hold to throw'; hold.classList.toggle('on', !!charge); curl.hidden = !a; eye.hidden = S.ph !== 'aim' || no3; map.hidden = no3 || S.ph === 'dress' || S.ph === 'cup' || S.ph === 'done'; eye.classList.toggle('on', peek); eye.textContent = peek ? 'Sheet' : 'House';
+    if (!S) return; const a = act() >= 0, w = sweeper() >= 0, key = [no3, a, w, sp, !!charge, peek, S.ph, S.un, S.solo, S.pa].join(); if (key === seen.ctl) return; seen.ctl = key;
+    pauseB.hidden = ['dress', 'cup', 'done'].includes(S.ph); wrap.classList.toggle('aiming', a); wrap.classList.toggle('sweeping', w); hold.hidden = !a && !w; hold.textContent = w ? 'Hold to sweep' : charge ? 'Let go to throw' : 'Hold to throw'; hold.classList.toggle('on', !!charge); curl.hidden = !a; eye.hidden = S.ph !== 'aim' || no3; map.hidden = no3 || S.ph === 'dress' || S.ph === 'cup' || S.ph === 'done'; eye.classList.toggle('on', peek); eye.textContent = peek ? 'Sheet' : 'House';
     const t = document.createElement('span'); t.textContent = sp > 0 ? 'Curls right' : 'Curls left'; const svg = document.createElement('i'); svg.innerHTML = arrow(sp); curl.replaceChildren(svg, t);
     extra.replaceChildren(...(S.solo && S.ph === 'aim' ? [h('button', { class: 'cu-b sm', disabled: S.un ? null : '', onclick: () => send(mine[0], { undo: 1 }) }, 'Take back'), h('button', { class: 'cu-b sm', onclick: () => send(mine[0], { clear: 1 }) }, 'Clear ice')] : []));
+  }
+  // ---------- pausing ----------
+  const pause = on => { if (S && !pauseB.hidden) send(mine[0], { pause: on ? 1 : 0 }); };
+  function drawHeld() {
+    const by = S.pa; if (by === heldBy) return; heldBy = by; held.classList.toggle('on', !!by); if (!by) { held.replaceChildren(); return; }
+    const alone = ctx.players.filter(p => !p.bot).length < 2, go = btn('Resume', () => pause(false), 'primary big');
+    held.replaceChildren(h('div', { class: 'bf-card' }, h('h2', null, 'Paused'), alone ? null : h('p', { class: 'muted' }, !couch && mine.includes(by - 1) ? 'You paused it. Anyone can go on' : couch ? 'Anyone can go on' : `${ctx.players[by - 1].name} paused it. Anyone can go on`), go)); go.focus({ preventScroll: true });
   }
   // what the stone will do if left alone, in a skip's words
   function call() {
@@ -144,7 +152,6 @@ export function mountCurling(el, ctx) {
     const lp = lastPw[S.seat]; if (my && lp != null) { g.fillStyle = '#ffe9a8'; g.beginPath(); g.moveTo(x + w + 8, Yp(lp) - 5); g.lineTo(x + w + 1, Yp(lp)); g.lineTo(x + w + 8, Yp(lp) + 5); g.fill(); }   // where you let go last time
     if (p > 0) { g.fillStyle = '#ffffff66'; g.fillRect(x, Yp(p), w, Yp(0) - Yp(p)); g.fillStyle = '#fff'; g.fillRect(x - 5, Yp(p) - 2, w + 10, 4); } g.textBaseline = 'alphabetic';
   }
-  const now = () => performance.now();
   function views(l, dt, list) {
     const A = r3 ? r3.aspect() : 1, tall = clamp((1.15 - A) / 0.65, 0, 1), house = { p: [0, mix(-7.6, -11.2, tall), mix(5.6, 8.2, tall)], l: [0, mix(-0.9, -1.3, tall), 0] }, top = { p: [0, mix(-4.2, -5.4, tall), mix(7.8, 11.5, tall)], l: [0, mix(-0.3, -0.9, tall), 0] }; let c;
     if (S.ph === 'dress') c = { p: [0, mix(-6, -8.3, tall), 1.35], l: [0, -1.8, mix(0.5, 0.05, tall)] };
@@ -156,15 +163,15 @@ export function mountCurling(el, ctx) {
     if (!cam || jump || Math.abs(cam.p[1] - c.p[1]) > 14) { if (cam) { fade.classList.remove('go'); void fade.offsetWidth; fade.classList.add('go'); } cam = { p: [...c.p], l: [...c.l] }; } else { const e = 1 - Math.exp(-dt * (S.ph === 'roll' ? 6 : 3.2)); for (const n of ['p', 'l']) c[n].forEach((v, i) => cam[n][i] += (v - cam[n][i]) * e); } return cam;
   }
   function draw() {
-    raf = requestAnimationFrame(draw); const now = performance.now(), real = (now - last) / 1000, dt = Math.min(0.05, real); if (rec.length > 1200) rec.splice(0, 200); last = now; if (!S) return; const my = act() >= 0;
+    raf = requestAnimationFrame(draw); const raw = performance.now(), real = (raw - last) / 1000, dt = S?.pa ? 0 : Math.min(0.05, real); if (S?.pa) idle += raw - last; last = raw; const now = raw - idle; if (rec.length > 1200) rec.splice(0, 200); if (!S) return; const my = act() >= 0;
     if (my && !charge) { const v = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0); if (v) setAim(bx + v * dt * 0.9); }
     if (charge) { const q = (now - charge.t) / 1000 / FULL % 2; charge.p = q <= 1 ? q : 2 - q; tellAim(); if (!my) charge = null; }   // hold too long and it comes back down
     const sw = sweeper(); if (now - swAt > 90) { const d = (now - swAt) / 1000; swAt = now; const v = sw < 0 ? 0 : Math.max(clamp(rub / d / 750, 0, 1), holdSw ? 0.85 : 0); rub = 0; if (v > 0.06) send(sw, { sw: Math.round(v * 100) / 100 }); }
-    let list = shown(pace.t()); if (S.ph === 'roll') rec.push({ t: now, S: list.map(q => ({ ...q })) }); if (play) list = playing(now) || list; const l = play ? null : live(list), lit = S.ph === 'roll' || play || S.m === 'skills' ? new Set() : cnt(list), aim = S.ph === 'aim' ? { x: my ? bx : S.a[0], sp: my ? sp : S.a[1], p: my ? charge?.p || 0 : S.a[2] } : null; if (aim) aim.path = S.gd ? guideFor(aim.x, aim.sp) : [];
+    let list = shown(pace.t()); if (S.ph === 'roll' && !S.pa) rec.push({ t: now, S: list.map(q => ({ ...q })) }); if (play) list = playing(now) || list; const l = play ? null : live(list), lit = S.ph === 'roll' || play || S.m === 'skills' ? new Set() : cnt(list), aim = S.ph === 'aim' ? { x: my ? bx : S.a[0], sp: my ? sp : S.a[1], p: my ? charge?.p || 0 : S.a[2] } : null; if (aim) aim.path = S.gd ? guideFor(aim.x, aim.sp) : [];
     for (const q of list) { if (q.out) { let e = gone.get(q.id); if (!e) gone.set(q.id, e = { t: now }); q.vis = clamp(1 - (now - e.t - 350) / 600, 0, 1); } else { gone.delete(q.id); q.vis = 1; } q.lit = lit.has(q.id); }
     if (S.ph === 'dress') list.length = 0; if (aim) list.push({ id: -1 - S.turn, t: S.turn, x: 0, y: START, a: aim.sp * -0.5, vis: 1, lit: false });
     const v = l && prev?.get(l.id) ? Math.hypot(l.x - (draw.x ?? l.x), l.y - (draw.y ?? l.y)) / Math.max(0.004, dt) : 0; draw.x = l?.x; draw.y = l?.y; draw.v = mix(draw.v || 0, S.ph === 'roll' ? Math.min(12, v) : 0, 0.15);
-    loop('slide', draw.v > 0.05 ? clamp(draw.v / 7, 0.05, 1) * 0.5 : 0, 0.75 + clamp(draw.v / 10, 0, 1) * 0.45); loop('sweep', S.ph === 'roll' && S.sw > 0.05 ? 0.15 + S.sw * 0.5 : 0, 0.85 + S.sw * 0.3);
+    loop('slide', draw.v > 0.05 ? clamp(draw.v / 7, 0.05, 1) * 0.5 : 0, 0.75 + clamp(draw.v / 10, 0, 1) * 0.45); loop('sweep', S.ph === 'roll' && !S.pa && S.sw > 0.05 ? 0.15 + S.sw * 0.5 : 0, 0.85 + S.sw * 0.3);
     const c = views(l, dt, list); let off = null; if (r3 && sw >= 0 && rubX && l) { const q = r3.pick(rubX[0], rubX[1]); if (q) off = clamp(q[0] - l.x, -0.26, 0.26); }
     g.clearRect(0, 0, wrap.clientWidth, wrap.clientHeight);
     if (r3) r3.render({ col: S.col, crew: { ph: S.ph, shot: S.n, turn: S.turn, live: l, sw: S.sw, v: draw.v || 0, off, peek, aim: aim?.x || 0, sweepTeam: l && l.y > 0 && S.m !== 'skills' ? 1 - l.t : S.turn, replay: !!play || S.ph === 'meas', cheer: now < cheer, cheerTeam, sides: S.sd.length, ok: S.sd.map(q => q[3]) }, stones: list, mark: aim ? { x: aim.x, t: S.turn } : null, sweep: S.ph === 'roll' && l && !l.out && S.sw > 0.05 ? { x: l.x, y: l.y, k: S.sw, t: l.y < 0 ? l.t : 1 - l.t, off } : null, cam: c, dt, real }); else if (no3) flatView(list, lit, aim); else return;
@@ -181,7 +188,7 @@ export function mountCurling(el, ctx) {
     if (p[1] < BACK + 1) ringAt(p[0], p[1], true, 0.75); if (p[4] < BACK + 1 && Math.hypot(p[3] - p[0], p[4] - p[1]) > 0.25) ringAt(p[3], p[4], false, 0.5);
   }
   // ---------- slow motion ----------
-  function startReplay() { if (rec.length < 20) return; const end = rec[rec.length - 1].t, from = recHit ? recHit - 900 : end - 3200, to = recHit ? Math.min(end, recHit + 2000) : end, k = Math.max(0, rec.findIndex(q => q.t >= from)), at = rec.reduce((a, q) => q.t <= (recHit || end) ? q : a, rec[k]), m = at.S.find(q => q.id === recId) || at.S.at(-1); play = { t: performance.now(), a: rec[k].t, b: to, f: [m.x * 0.7, clamp(m.y * 0.75, -5, 1.2)], rows: rec.slice(k) }; }
+  function startReplay() { if (rec.length < 20) return; const end = rec[rec.length - 1].t, from = recHit ? recHit - 900 : end - 3200, to = recHit ? Math.min(end, recHit + 2000) : end, k = Math.max(0, rec.findIndex(q => q.t >= from)), at = rec.reduce((a, q) => q.t <= (recHit || end) ? q : a, rec[k]), m = at.S.find(q => q.id === recId) || at.S.at(-1); play = { t: now(), a: rec[k].t, b: to, f: [m.x * 0.7, clamp(m.y * 0.75, -5, 1.2)], rows: rec.slice(k) }; }
   let recId = 0; const playing = now => { const t = play.a + Math.max(0, now - play.t - 250) * 0.45; if (t > play.b + 500) { play = null; return null; } let i = play.rows.findIndex(q => q.t >= t); if (i < 0) i = play.rows.length - 1; const B = play.rows[i], A = play.rows[Math.max(0, i - 1)], u = B.t > A.t ? clamp((t - A.t) / (B.t - A.t), 0, 1) : 1; return B.S.map(q => { const p = A.S.find(z => z.id === q.id) || q; return { ...q, x: mix(p.x, q.x, u), y: mix(p.y, q.y, u), a: mix(p.a, q.a, u) }; }); };
   function tagReplay(now) { const x = wrap.clientWidth / 2, y = wrap.clientWidth < 641 ? 108 : 96; g.font = '700 20px Rajdhani, sans-serif'; g.textAlign = 'center'; g.fillStyle = '#071a2ed9'; g.beginPath(); g.roundRect(x - 58, y - 20, 116, 30, 5); g.fill(); g.fillStyle = Math.sin(now / 260) > -0.3 ? '#ff5a5a' : '#ff5a5a55'; g.beginPath(); g.arc(x - 40, y - 5, 5, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillText('Replay', x + 10, y + 2); }
   // ---------- the measure ----------
@@ -197,11 +204,11 @@ export function mountCurling(el, ctx) {
   return {
     update(s) {
       if (dead) return; pace.got(); prev = S && !(S.m === 'skills' && s.ph === 'aim') ? new Map(S.S.map(q => [q[0], q])) : null; const was = S; S = s; COL[0] = hex(s.col[0]); COL[1] = hex(s.col[1]);
-      if (s.ph === 'roll' && was?.ph !== 'roll') { rec.length = 0; recHit = 0; recId = s.live; play = null; } if (was?.ph === 'roll' && s.ph === 'look' && s.rp) setTimeout(() => { if (dead || S.ph !== 'look') return; if (see.replays) startReplay(); else if (ctx.players.filter(p => !p.bot).length < 2) setTimeout(() => { if (!dead && S.ph === 'look') send(mine[0], { go: 1 }); }, 1000); }, 900); if (play && s.ph !== 'look') play = null; if (s.ph === 'meas' && was?.ph !== 'meas') meas = performance.now();
+      if (s.ph === 'roll' && was?.ph !== 'roll') { rec.length = 0; recHit = 0; recId = s.live; play = null; } if (was?.ph === 'roll' && s.ph === 'look' && s.rp) setTimeout(() => { if (dead || S.ph !== 'look') return; if (see.replays) startReplay(); else if (ctx.players.filter(p => !p.bot).length < 2) setTimeout(() => { if (!dead && S.ph === 'look') send(mine[0], { go: 1 }); }, 1000); }, 900); if (play && s.ph !== 'look') play = null; if (s.ph === 'meas' && was?.ph !== 'meas') meas = now();
       if (s.ph === 'aim' && (!was || was.k !== s.k || was.end !== s.end || was.ph !== 'aim')) { charge = null; bx = 0; holdSw = false; sp = s.a[1]; peek = false; gone.clear(); }
-      for (const e of s.ev) { if (e[0] === 'hit') { if (!recHit) recHit = performance.now(); const k = clamp(e[1] / 5, 0, 1); snd('hit', 0.12 + k * 0.9, 1.08 - k * 0.16, 'tock'); r3?.puff(e[2], e[3], 4 + k * 26, 0.4 + k * 1.6); if (e[1] > 1.5) buzz(Math.round(10 + k * 25)); } else if (e[0] === 'wow') { snd('crowd', 0.75, 1, 'good'); cheer = performance.now() + 2600; cheerTeam = s.ph === 'end' ? s.line[0].at(-1) ? 0 : 1 : s.turn; } else if (e[0] === 'back') sfx('bad'); else if (e[0] === 'go') { shotSeen = s.n; if (s.ph === 'roll') peek = false; } }
+      for (const e of s.ev) { if (e[0] === 'hit') { if (!recHit) recHit = now(); const k = clamp(e[1] / 5, 0, 1); snd('hit', 0.12 + k * 0.9, 1.08 - k * 0.16, 'tock'); r3?.puff(e[2], e[3], 4 + k * 26, 0.4 + k * 1.6); if (e[1] > 1.5) buzz(Math.round(10 + k * 25)); } else if (e[0] === 'wow') { snd('crowd', 0.75, 1, 'good'); cheer = now() + 2600; cheerTeam = s.ph === 'end' ? s.line[0].at(-1) ? 0 : 1 : s.turn; } else if (e[0] === 'back') sfx('bad'); else if (e[0] === 'go') { shotSeen = s.n; if (s.ph === 'roll') peek = false; } }
       if (s.ph === 'roll' && s.sw > 0.6 && yelled !== s.n) { yelled = s.n; if (Math.random() < 0.45) snd('yell', 0.4, 0.96 + Math.random() * 0.08); }
-      const tl = s.tl >= 0 && s.tl <= 20 ? String(s.tl) : ''; if (clock.textContent !== tl) clock.textContent = tl; board(); ctl(); message(); sheet();
+      const tl = s.tl >= 0 && s.tl <= 20 ? String(s.tl) : ''; if (clock.textContent !== tl) clock.textContent = tl; board(); ctl(); message(); sheet(); drawHeld();
     },
     destroy() { dead = true; cancelAnimationFrame(raf); ro.disconnect(); r3?.destroy(); for (const l of Object.values(loops)) l?.stop(); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); },
     _dbg: () => ({ S, bx, sp, cam }),
