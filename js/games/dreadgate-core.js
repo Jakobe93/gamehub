@@ -20,6 +20,13 @@ export const MOBS = {
   matron: { name: 'The Drowned Matron', boss: 1, hp: 5400, sp: 24, ward: 0.35, gold: 280, dmg: 80, r: 42, lives: 20, cost: 0, spell: 'spawn' },
   tyrant: { name: 'The Furnace Tyrant', boss: 1, hp: 6400, sp: 23, arm: 0.4, ward: 0.15, gold: 300, dmg: 130, r: 42, lives: 20, cost: 0, spell: 'slam' },
   paleking: { name: 'The Pale King', boss: 1, hp: 6700, sp: 23, arm: 0.35, ward: 0.35, gold: 400, dmg: 120, r: 42, lives: 20, cost: 0, spell: 'dread' },
+  spiderling: { name: 'Spiderling', hp: 34, sp: 98, gold: 3, dmg: 6, r: 12, cost: 0.8 },
+  deckhand: { name: 'Drowned Deckhand', hp: 118, sp: 50, ward: 0.25, gold: 10, dmg: 14, r: 16, cost: 2.4 },
+  zealot: { name: 'Zealot', hp: 96, sp: 56, gold: 9, dmg: 16, r: 15, cost: 2.2, info: 'Runs faster the more you hurt it' },
+  headsman: { name: 'The Headsman', boss: 1, hp: 6200, sp: 24, arm: 0.35, gold: 320, dmg: 140, r: 42, lives: 20, cost: 0, spell: 'rally' },
+  blackwake: { name: 'Captain Blackwake', boss: 1, hp: 6400, sp: 24, arm: 0.15, ward: 0.35, gold: 340, dmg: 100, r: 42, lives: 20, cost: 0, spell: 'barrage' },
+  weaver: { name: 'The Weaver', boss: 1, hp: 6600, sp: 26, arm: 0.3, ward: 0.1, gold: 360, dmg: 95, r: 44, lives: 20, cost: 0, spell: 'brood' },
+  cardinal: { name: 'The Blood Cardinal', boss: 1, hp: 7200, sp: 22, arm: 0.2, ward: 0.4, gold: 450, dmg: 110, r: 42, lives: 20, cost: 0, spell: 'blink' },
 };
 export const MOB_IDS = Object.keys(MOBS);
 export const AFFIX = {
@@ -104,6 +111,18 @@ export const MAPS = [
   { id: 'keep', name: 'Palecrown Keep', boss: 'paleking', gold: 330, hp: 0.84, mobs: [['skeleton', 1], ['hound', 1], ['ghoul', 1], ['wraith', 3], ['gargoyle', 4], ['knight', 5], ['cultist', 6], ['brute', 7], ['bloat', 8]],
     roads: [[[445, -29], [445, 70], [443, 135], [387, 188], [302, 223], [272, 275], [293, 328], [334, 387], [305, 434], [211, 463], [172, 506], [193, 562], [281, 600], [352, 645], [363, 715], [387, 785], [434, 841], [451, 896], [451, 973], [451, 1031]], [[445, -29], [445, 70], [445, 135], [504, 182], [592, 217], [633, 275], [609, 334], [562, 387], [586, 439], [668, 469], [727, 516], [715, 574], [633, 609], [568, 656], [551, 727], [516, 797], [463, 846], [451, 896], [451, 973], [451, 1031]]],
     plots: [[461, 252], [401, 424], [502, 424], [349, 530], [451, 553], [551, 530], [402, 656], [503, 656], [451, 759], [199, 352], [211, 668], [264, 762], [691, 352], [691, 668], [639, 762], [223, 850], [691, 851]] },
+  { id: 'gallows', name: 'Gallows Cross', boss: 'headsman', gold: 300, hp: 0.86, mobs: [['skeleton', 1], ['ghoul', 1], ['hound', 2], ['zealot', 4], ['brute', 5], ['wraith', 6], ['cultist', 7], ['knight', 8], ['gargoyle', 9]],
+    roads: [[[138, -29], [152, 47], [178, 117], [170, 188], [129, 252], [131, 316], [193, 375], [267, 410], [223, 463], [182, 516], [108, 562], [80, 621], [100, 689], [176, 741], [293, 783], [398, 823], [448, 873], [459, 938], [457, 1008], [457, 1069]], [[443, -29], [443, 70], [448, 152], [495, 223], [560, 281], [595, 312], [639, 349], [727, 404], [779, 475], [750, 551], [656, 609], [551, 666], [490, 721], [466, 809], [459, 938], [457, 1008], [457, 1069]], [[768, -29], [762, 70], [738, 152], [705, 223], [654, 267], [586, 307], [492, 340], [387, 375], [299, 410], [223, 463], [182, 516], [217, 553], [293, 621], [375, 677], [436, 732], [462, 809], [459, 938], [457, 1008], [457, 1069]], [[138, -29], [152, 47], [178, 117], [170, 188], [129, 252], [131, 316], [193, 375], [267, 410], [223, 463], [182, 516], [217, 553], [293, 621], [375, 677], [436, 732], [462, 809], [459, 938], [457, 1008], [457, 1069]], [[768, -29], [762, 70], [738, 152], [705, 223], [654, 267], [586, 307], [492, 340], [387, 375], [299, 410], [223, 463], [182, 516], [108, 562], [80, 621], [100, 689], [176, 741], [293, 783], [398, 823], [448, 873], [459, 938], [457, 1008], [457, 1069]]],
+    plots: [[275, 164], [369, 199], [252, 264], [352, 287], [551, 135], [650, 146], [592, 223], [387, 439], [498, 404], [609, 428], [363, 527], [469, 504], [574, 533], [463, 609], [182, 627], [264, 697], [703, 293], [809, 299], [598, 750], [703, 703], [703, 820], [270, 861]] },
+  { id: 'cove', name: 'Wrecker\'s Cove', boss: 'blackwake', gold: 320, hp: 0.84, mobs: [['deckhand', 1], ['ghoul', 1], ['hound', 2], ['gargoyle', 3], ['bloat', 5], ['wraith', 6], ['brute', 8], ['knight', 9], ['cultist', 10]],
+    roads: [[[207, -29], [209, 47], [231, 117], [291, 182], [321, 240], [307, 299], [234, 354], [162, 404], [162, 469], [217, 527], [287, 586], [308, 645], [279, 705], [197, 759], [158, 820], [158, 879], [166, 938], [176, 996], [176, 1061]], [[735, -29], [731, 53], [707, 117], [645, 176], [601, 234], [605, 293], [653, 352], [732, 410], [762, 469], [717, 527], [639, 586], [609, 645], [621, 705], [676, 762], [734, 820], [748, 879], [744, 938], [743, 996], [743, 1061]]],
+    plots: [[352, 105], [551, 111], [457, 205], [410, 281], [510, 281], [504, 375], [281, 451], [387, 463], [639, 463], [404, 568], [504, 609], [410, 668], [516, 697], [275, 826], [369, 850], [533, 785], [621, 820], [375, 932], [492, 938], [609, 926], [213, 252], [682, 252], [190, 650], [703, 650]] },
+  { id: 'weaver', name: 'The Weaver\'s Hollow', boss: 'weaver', gold: 300, hp: 0.98, web: 1, mobs: [['spiderling', 1], ['ghoul', 1], ['skeleton', 3], ['wraith', 4], ['bloat', 5], ['cultist', 7], ['brute', 8], ['gargoyle', 9]],
+    roads: [[[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [305, 345], [457, 347], [609, 345], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [609, 345], [457, 347], [305, 345], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [305, 680], [451, 684], [586, 682], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [586, 682], [451, 684], [305, 680], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [305, 345], [457, 347], [609, 345], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [586, 682], [451, 684], [305, 680], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [609, 345], [457, 347], [305, 345], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [305, 680], [451, 684], [586, 682], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]]],
+    plots: [[316, 275], [410, 264], [504, 264], [598, 275], [293, 424], [398, 418], [504, 418], [609, 424], [252, 521], [352, 521], [457, 524], [562, 521], [656, 527], [305, 618], [410, 619], [516, 619], [621, 615], [281, 768], [387, 773], [504, 773], [609, 768], [451, 867]] },
+  { id: 'cathedral', name: 'The Black Cathedral', boss: 'cardinal', gold: 360, hp: 1.04, mobs: [['zealot', 1], ['skeleton', 1], ['ghoul', 2], ['cultist', 4], ['gargoyle', 5], ['wraith', 6], ['knight', 7], ['bloat', 8], ['brute', 10]],
+    roads: [[[35, -29], [82, 53], [149, 141], [193, 211], [211, 281], [230, 366], [293, 401], [361, 450], [414, 430], [465, 424], [514, 441], [546, 476], [553, 520], [534, 561], [493, 589], [442, 595], [393, 579], [361, 544], [354, 499], [454, 510]], [[873, -29], [838, 47], [797, 141], [756, 223], [741, 293], [707, 367], [633, 402], [546, 450], [553, 499], [546, 544], [514, 579], [465, 595], [414, 589], [373, 561], [354, 520], [361, 476], [393, 441], [442, 424], [493, 430], [454, 510]], [[926, 943], [855, 891], [783, 820], [750, 756], [712, 698], [645, 652], [586, 612], [533, 572], [484, 592], [432, 594], [386, 574], [357, 537], [355, 491], [379, 451], [423, 428], [475, 425], [521, 445], [550, 483], [552, 529], [454, 510]], [[-29, 952], [47, 902], [123, 838], [173, 762], [197, 698], [264, 656], [322, 621], [375, 572], [355, 529], [357, 484], [386, 446], [431, 425], [484, 427], [527, 451], [552, 491], [550, 536], [521, 573], [476, 594], [423, 593], [454, 510]]],
+    plots: [[328, 193], [457, 176], [586, 193], [322, 287], [410, 299], [504, 299], [604, 287], [457, 373], [111, 387], [88, 498], [193, 492], [281, 516], [100, 604], [803, 387], [826, 498], [721, 492], [627, 516], [814, 604], [457, 686], [363, 732], [551, 732], [311, 820], [457, 797], [604, 820], [404, 896], [516, 896]] },
 ];
 export const DIFFS = { grim: { name: 'Grim', hp: 1, lives: 20, elite: 1, gold: 1 }, dire: { name: 'Dire', hp: 1.3, lives: 15, elite: 1.6, gold: 1.05 }, damned: { name: 'Damned', hp: 1.7, lives: 10, elite: 2.4, gold: 1.1 } };
 export const WAVES = 15;
@@ -143,20 +162,25 @@ function rng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.im
 
 // ---------- waves ----------
 // the same map always sends the same waves, so you can learn them
+// how many roads a kind of monster spreads over: one road at first, all of them later. On a web every fork is used from the start
+const lanesIn = (m, w) => { const n = m.roads.length; return n === 1 || m.web ? n : n === 2 ? (w > 4 ? 2 : 1) : w < 3 ? 1 : w < 6 ? 2 : n; };
+const laneOf = (m, g, i) => m.web ? (g.road + i * 3) % g.lanes : (g.road + i % g.lanes) % m.roads.length;
+// the roads the next wave comes down, for the markers on the map
+export function lanesFor(map, w) { const out = new Set(); for (const g of waveFor(map, w)) for (let i = 0; i < g.n; i++) out.add(g.lanes > 1 ? laneOf(MAPS[map], g, i) : g.road); return [...out]; }
 export function waveFor(map, w) {
   const m = MAPS[map], r = rng(map * 977 + w * 131 + 7), groups = [];
   const late = Math.max(0, w - WAVES);
   let budget = 7 + w * 2.3 + w * w * 0.12 + late * 3;
   const boss = w === WAVES || (w > WAVES && w % 10 === 0);
   const known = m.mobs.filter(([, from]) => from <= w).map(([k]) => k), fresh = m.mobs.filter(([, from]) => from === w).map(([k]) => k);
-  if (boss) { groups.push({ k: w === WAVES ? m.boss : MAPS[Math.floor(r() * 4)].boss, n: 1, gap: 0, at: 4, road: 0 }); budget *= 0.55; }
+  if (boss) { groups.push({ k: w === WAVES ? m.boss : MAPS[Math.floor(r() * MAPS.length)].boss, n: 1, gap: 0, at: 4, road: m.roads.length > 2 ? w % m.roads.length : 0, lanes: 1 }); budget *= 0.55; }
   const kinds = []; if (fresh.length) kinds.push(fresh[0]);
   while (kinds.length < Math.min(known.length, w < 3 ? 1 + (w > 1) : w < 8 ? 2 : 3)) { const k = known[Math.floor(r() ** 0.8 * known.length)]; if (!kinds.includes(k)) kinds.push(k); }
   let at = 0;
   kinds.forEach((k, i) => {
     const share = budget / kinds.length * (i === 0 && fresh.length && w > 1 ? 0.7 : 1.1), n = Math.max(k === 'brute' || k === 'knight' || k === 'bloat' ? 1 : 3, Math.round(share / MOBS[k].cost));
-    const gap = clamp(26 / n, 0.32, MOBS[k].cost > 4 ? 3 : 1.15) * (k === 'hound' || k === 'maggot' ? 0.6 : 1);
-    groups.push({ k, n, gap, at, road: m.roads.length > 1 ? (i + w) % 2 : 0, both: m.roads.length > 1 && w > 4 });
+    const gap = clamp(26 / n, 0.32, MOBS[k].cost > 4 ? 3 : 1.15) * (k === 'hound' || k === 'maggot' || k === 'spiderling' ? 0.6 : 1);
+    groups.push({ k, n, gap, at, road: (i + w) % m.roads.length, lanes: lanesIn(m, w) });
     at += n * gap * (0.45 + r() * 0.3) + 1.5;
   });
   return groups;
@@ -164,7 +188,7 @@ export function waveFor(map, w) {
 
 // ---------- setup ----------
 export function setup(p, o = {}) {
-  const map = clamp(MAPS.findIndex(m => m.id === o.map), 0, 3), diff = DIFFS[o.diff] ? o.diff : 'grim', n = p.length;
+  const map = clamp(MAPS.findIndex(m => m.id === o.map), 0, MAPS.length - 1), diff = DIFFS[o.diff] ? o.diff : 'grim', n = p.length;
   const f = 1 + 0.66 * (n - 1);   // co-op: tougher monsters and more gold in all, shared between more people
   const st = { p, map, diff, endless: o.length === 'endless', n, tf: f, share: f / n, t: 0, phase: 'heroes', pt: 45, wave: 0, speed: 1, lives: DIFFS[diff].lives, max: DIFFS[diff].lives,
     E: [], T: [], S: [], X: [], L: [], later: [], queue: [], ev: [], id: 1, tv: 1, auraT: 0, kills: 0, spawnDone: true, done: null, P: [] };
@@ -223,7 +247,7 @@ function spawn(st, k, o = {}) {
 function startWave(st) {
   st.wave++; st.first = false; st.phase = 'wave'; st.spawnDone = false; st.waveT = 0; st.callable = false;
   const eliteP = st.wave < 4 ? 0 : (0.022 + st.wave * 0.0022) * DIFFS[st.diff].elite, t0 = st.t;
-  for (const g of waveFor(st.map, st.wave)) for (let i = 0; i < g.n; i++) st.queue.push({ at: t0 + 1 + g.at + i * g.gap, k: g.k, road: g.both ? i % 2 : g.road, elite: !MOBS[g.k].boss && g.k !== 'maggot' && Math.random() < eliteP });
+  for (const g of waveFor(st.map, st.wave)) for (let i = 0; i < g.n; i++) st.queue.push({ at: t0 + 1 + g.at + i * g.gap, k: g.k, road: g.lanes > 1 ? laneOf(MAPS[st.map], g, i) : g.road, elite: !MOBS[g.k].boss && g.k !== 'maggot' && g.k !== 'spiderling' && Math.random() < eliteP });
   // a sure elite every fourth wave
   if (st.wave >= 4 && st.wave % 4 === 0) { const c = st.queue.filter(q => !MOBS[q.k].boss && q.k !== 'maggot' && MOBS[q.k].cost < 6); if (c.length) c[Math.floor(c.length * 0.7)].elite = true; }
   st.queue.sort((a, b) => a.at - b.at);
@@ -504,7 +528,7 @@ function stepMob(st, e, dt) {
     return;
   }
   e.mv = 1; const sl = e.slowT > st.t ? 1 - e.slow : 1;
-  e.d += e.sp * sl * dt; const road = ROADS[st.map][e.road], [x, y, dx] = roadAt(road, e.d, e.lane); e.x = x; e.y = y; if (Math.abs(dx) > 0.25) e.face = dx > 0 ? 1 : -1;
+  e.d += e.sp * sl * (e.rush > st.t ? 1.5 : 1) * (e.k === 'zealot' ? 1 + 0.9 * (1 - e.hp / e.max) : 1) * dt; const road = ROADS[st.map][e.road], [x, y, dx] = roadAt(road, e.d, e.lane); e.x = x; e.y = y; if (Math.abs(dx) > 0.25) e.face = dx > 0 ? 1 : -1;
   if (e.d >= road.len - 45) {
     e.dead = true; e.gone = true; for (const b of e.by) if (b.foe === e) b.foe = null;
     const cost = Math.min(m.lives || 1, m.boss ? st.max : 9); st.lives -= cost * (e.elite ? 2 : 1); st.ev.push(['leak', cost, e.x | 0, e.y | 0]);
@@ -518,6 +542,22 @@ function bossSpell(st, e, dt, m) {
   if (m.spell === 'raise') { for (let i = 0; i < (low ? 7 : 5); i++) spawn(st, 'skeleton', { d: Math.max(0, e.d - 20 + i * 16), road: e.road }); st.ev.push(['call', e.x | 0, e.y | 0]); }
   else if (m.spell === 'spawn') { for (let i = 0; i < (low ? 14 : 9); i++) spawn(st, 'maggot', { d: Math.max(0, e.d - 30 + i * 9), road: e.road }); e.hp = Math.min(e.max, e.hp + e.max * 0.015); st.ev.push(['call', e.x | 0, e.y | 0]); }
   else if (m.spell === 'slam') { knock(190, low ? 4.5 : 3); for (const u of st.S) if (d2(u.x, u.y, e.x, e.y) < 130 * 130) hitUnit(st, u, 160); for (const q of st.P) if (d2(q.h.x, q.h.y, e.x, e.y) < 130 * 130) hitHero(st, q, 110); }
+  else if (m.spell === 'rally') {   // drives everything around him forward
+    for (const o of st.E) if (o !== e && !o.dead && d2(o.x, o.y, e.x, e.y) < 300 * 300) o.rush = st.t + (low ? 6 : 4.5);
+    for (const u of st.S) if (d2(u.x, u.y, e.x, e.y) < 110 * 110) hitUnit(st, u, 150); for (const q of st.P) if (d2(q.h.x, q.h.y, e.x, e.y) < 110 * 110) hitHero(st, q, 120);
+    st.ev.push(['rally', e.x | 0, e.y | 0, 300]); e.spell = 8;
+  }
+  else if (m.spell === 'barrage') { const t = [...st.T]; for (let i = low ? 5 : 3; i > 0 && t.length; i--) { const x = t.splice(rnd(t.length), 1)[0]; x.off = st.t + 4.5; st.tv++; st.ev.push(['shell', x.x, x.y]); } st.ev.push(['call', e.x | 0, e.y | 0]); }
+  else if (m.spell === 'brood') {
+    const n = ROADS[st.map].length, left = ROADS[st.map][e.road].len - e.d;
+    for (let i = 0; i < (low ? 11 : 7); i++) { const rd = (e.road + i) % n; spawn(st, 'spiderling', { d: Math.max(0, ROADS[st.map][rd].len - left - 20 - i * 8), road: rd }); }
+    for (const t of [...st.T].sort((a, b) => d2(a.x, a.y, e.x, e.y) - d2(b.x, b.y, e.x, e.y)).slice(0, low ? 3 : 2)) { t.off = st.t + 4; st.tv++; st.ev.push(['web', e.x | 0, e.y | 0, t.x, t.y]); }
+  }
+  else if (m.spell === 'blink') {   // steps onto another road, just as far from the gate
+    const n = ROADS[st.map].length, left = ROADS[st.map][e.road].len - e.d, from = [e.x | 0, e.y | 0];
+    if (n > 1) { for (const b of e.by) { if (b.foe === e) b.foe = null; if (b.foes) b.foes = b.foes.filter(x => x !== e); } e.by = []; e.road = (e.road + 1 + rnd(n - 1)) % n; e.d = Math.max(0, ROADS[st.map][e.road].len - left); const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y; }
+    for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'zealot', { d: Math.max(0, e.d - 25 + i * 18), road: e.road }); e.spell = low ? 8 : 11; st.ev.push(['blink', ...from, e.x | 0, e.y | 0]);
+  }
   else { knock(240, 3); for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'wraith', { d: e.d + 20 + i * 20, road: e.road }); e.spell = low ? 7 : 10; }
 }
 

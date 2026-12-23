@@ -4,14 +4,14 @@ import { h, btn, COLORS } from '../ui.js';
 import { sfx, buzz, playSound, preloadSounds, isMuted } from '../sfx.js';
 import { asset } from '../assets.js';
 import { pacer } from '../rt.js';
-import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, roadAt, nearRoad } from './dreadgate-core.js';
+import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, roadAt, nearRoad, lanesFor } from './dreadgate-core.js';
 
 // ---------- art ----------
 const ART = {};
 const img = n => { if (!ART[n]) { const i = new Image(); i.src = asset(`assets/dreadgate/${n}.webp`); ART[n] = i; } const i = ART[n]; return i.complete && i.naturalWidth ? i : null; };
 const TSPR = (k, lv, f) => `t_${k}${f ? (f === 1 ? 'a' : 'b') : Math.min(lv, 2)}`;   // level 3 is level 2 grown
 const TH = (im, lv) => Math.min(142, im.naturalHeight * 0.48) * (lv === 3 ? 1.12 : 1);   // every tower's foundation is drawn as wide as its plot
-const SIZE = { ghoul: 72, skeleton: 74, hound: 58, gargoyle: 74, wraith: 80, cultist: 78, bloat: 92, maggot: 30, brute: 112, knight: 94, gravelord: 200, matron: 200, tyrant: 205, paleking: 215 };
+const SIZE = { ghoul: 72, skeleton: 74, hound: 58, gargoyle: 74, wraith: 80, cultist: 78, bloat: 92, maggot: 30, brute: 112, knight: 94, gravelord: 200, matron: 200, tyrant: 205, paleking: 215, spiderling: 46, deckhand: 78, zealot: 78, headsman: 205, blackwake: 205, weaver: 165, cardinal: 215 };
 const UNIT = ['u_bones', 'u_dread', 'u_revenant', 'u_bones'], USIZE = [60, 84, 68, 60];
 const RAR = ['', '#7ea6ff', '#f3d45c', '#e08a3c'], RNAME = ['', 'Magic', 'Rare', 'Unique'];
 const TINT = { bolt: '#d6d3cc', pyre: '#ff8a3d', frost: '#8fdcff', crypt: '#c9e6b8', storm: '#b79bff', plague: '#a5e04b', eye: '#ff5a6e' };
@@ -21,6 +21,10 @@ const KEY = 'gn.dreadgate';
 export function loadSave() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { } return { v: 1, stars: {}, best: {}, hero: 'warden' }; }
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };
 
+const spots = {}, near = (l, p) => l.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 40);
+const gatesOf = map => spots['g' + map] ||= ROADS[map].reduce((l, r) => { const p = roadAt(r, r.len - 45); if (!near(l, p)) l.push(p); return l; }, []);
+// where the next wave comes in: a point just inside the map on each road it uses, and which way it walks
+const entries = (map, w) => spots[map + ':' + w] ||= lanesFor(map, w).reduce((l, i) => { const r = ROADS[map][i]; let d = 0; while (d < r.len) { const q = roadAt(r, d); if (q[0] > 34 && q[0] < W - 34 && q[1] > 40 && q[1] < H - 40) break; d += 8; } const p = roadAt(r, d); if (!near(l, p)) l.push(p); return l; }, []);
 const glows = new Map();
 function glow(col, r = 32) {
   const k = col + r; if (glows.has(k)) return glows.get(k);
@@ -114,6 +118,10 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'leak') { flash = 0.35; shake = Math.max(shake, 6); text(e[2], e[3] - 70, `-${e[1]}`, '#ff5a5a', 1); snd('leak'); buzz(60); }
       else if (k === 'heal') { ring(e[1], e[2], 90, '#7be07b', 0.5, 3); }
       else if (k === 'call' || k === 'dread') { ring(e[1], e[2], e[3] || 120, k === 'call' ? '#9fe08a' : '#b46bff', 0.7, 9); shake = Math.max(shake, 6); snd('boss', 1.1); }
+      else if (k === 'rally') { ring(e[1], e[2], e[3], '#ff5a3c', 0.8, 10); ring(e[1], e[2], e[3] * 0.6, '#ff5a3c', 0.6, 6); shake = Math.max(shake, 6); snd('horn', 1.25); }
+      else if (k === 'shell') { shots.push({ k: 'met', a: [e[1] + 160, e[2] - 520], b: [e[1], e[2] - 30], t: 0, life: 0.6, r: 55, boom: 2 }); }
+      else if (k === 'web') { fx.push({ k: 'line', a: [e[1], e[2] - 60], b: [e[3], e[4] - 40], t: 0, life: 0.6, col: '#e6dcff', w: 6 }); ring(e[3], e[4] - 30, 60, '#e6dcff', 0.6, 5); snd('plague', 1.3); }
+      else if (k === 'blink') { for (const [x, y] of [[e[1], e[2]], [e[3], e[4]]]) { ring(x, y, 110, '#ff3b52', 0.7, 9); spark(x, y - 60, 30, '#ff3b52', 200, 0.9, 40); } shake = Math.max(shake, 5); snd('raise', 0.8); }
       else if (k === 'stomp') { ring(e[1], e[2], 80, '#e8d8b8', 0.35, 6); shake = Math.max(shake, 4); }
       else if (k === 'dust') spark(e[1], e[2] - 10, 8, '#cfc7b2', 80, 0.5);
       else if (k === 'cast') { const q = cur.H[e[1]], id = HERO_IDS[q[0]]; if (id === 'witch') shots.push({ k: 'met', a: [e[2] + 160, e[3] - 520], b: [e[2], e[3]], t: 0, life: 0.8, r: 95, boom: 2 }); else if (id === 'hunter') fx.push({ k: 'rain', x: e[2], y: e[3], r: 105, t: 0, life: 3.3 }); else if (id === 'caller') { ring(e[2], e[3], 70, '#9fe08a', 0.6, 6); spark(e[2], e[3], 24, '#9fe08a', 140, 0.8, 50); snd('raise'); } else snd('raise', 1.3); }
@@ -150,9 +158,9 @@ export function mountDreadgate(el, ctx) {
     const key = map + ':' + cv.width; if (baseKey !== key) { if (drawBase(map)) baseKey = key; }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.drawImage(base, 0, 0);
     shake = Math.max(0, shake - dt * 22); const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0; g.setTransform(S, 0, 0, S, sx * S, sy * S);
-    const end = ROADS[map][0]; const gate = roadAt(end, end.len - 45);
+    const gates = gatesOf(map);
     // darkness goes over the ground only, lit by where everything stood a frame ago: monsters always stay easy to see
-    drawDark(); lights.length = 0; lights.push([gate[0], gate[1], 150, 1]);
+    drawDark(); lights.length = 0; for (const q of gates) lights.push([q[0], q[1], 150, 1]);
     // on the ground: blood, clouds, fire, loot
     for (const f of fx) if (f.k === 'blood') { g.globalAlpha = Math.min(0.5, (f.life - f.t) * 0.4); g.fillStyle = '#3a0a0d'; g.beginPath(); g.ellipse(f.x, f.y, f.r, f.r * 0.45, 0, 0, 7); g.fill(); }
     g.globalAlpha = 1;
@@ -163,6 +171,10 @@ export function mountDreadgate(el, ctx) {
       g.globalAlpha = 1;
     }
     for (let i = 0; i < cur.L.length; i += 4) { const [, x, y, r] = cur.L.slice(i, i + 4), im = img('chest'), b = Math.sin(t * 3) * 3; lights.push([x, y, 110, 1]); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7; g.fillStyle = RAR[r]; const gr = g.createLinearGradient(0, y - 170, 0, y); gr.addColorStop(0, RAR[r] + '00'); gr.addColorStop(1, RAR[r]); g.fillStyle = gr; g.fillRect(x - 7, y - 170, 14, 170); g.drawImage(glow(RAR[r]), x - 45, y - 45, 90, 80); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (im) g.drawImage(im, x - 26, y - 40 + b, 52, 52 * im.naturalHeight / im.naturalWidth); }
+    // between waves, arrows show which roads the next one uses
+    if (cur.ph === 'build' && ROADS[map].length > 1 && (cur.en || cur.w < WAVES)) for (const [x, y, dx, dy] of entries(map, cur.w + 1)) for (let j = 0; j < 3; j++) {
+      const v = (t * 0.9 + j / 3) % 1, px = x + dx * (v * 70 - 10), py = y + dy * (v * 70 - 10), a = Math.sin(v * Math.PI); g.globalAlpha = a; g.strokeStyle = '#ff6a4a'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(px - dx * 13 - dy * 17, py - dy * 13 + dx * 17); g.lineTo(px, py); g.lineTo(px - dx * 13 + dy * 17, py - dy * 13 - dx * 17); g.stroke(); g.globalAlpha = 1;
+    }
     // selection: range rings under the units
     const rangeAt = (x, y, r, col = '#f3d45c') => { g.fillStyle = col + '14'; g.strokeStyle = col + 'aa'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(x, y, r, r, 0, 0, 7); g.fill(); g.stroke(); };
     const T0 = sel?.t ? tw(sel.t) : null;
