@@ -562,9 +562,12 @@ function bossSpell(st, e, dt, m) {
 }
 
 // ---------- the clock ----------
+// Events are what each screen draws and plays. Players act between two steps, so the list is only cleared once it has
+// been sent (stale), never at the start of a step: that used to throw away everything players did themselves.
+const fresh = st => { if (st.stale) { st.ev = []; st.stale = false; } };
 export function step(st, dt) {
-  st.ev = [];
-  if (st.phase === 'over') return;
+  fresh(st); st.stale = true;
+  if (st.phase === 'over' || st.paused) return;
   let left = dt * (st.phase === 'heroes' ? 1 : st.speed);
   while (left > 1e-6 && st.phase !== 'over') { const h = Math.min(1 / 30, left); left -= h; tick(st, h); }
   if (st.ev.length > 90) { const keep = st.ev.filter(e => !['rime', 'hit', 'cone', 'bolt'].includes(e[0])); st.ev = keep.slice(0, 90); }
@@ -597,6 +600,10 @@ const num = v => typeof v === 'number' && isFinite(v);
 export function input(st, seat, i) {
   const q = st.P[seat]; if (!q || st.phase === 'over') return;
   if (st.phase === 'heroes') { if (HEROES[i.hero]) q.hero = i.hero; if (i.ready) q.ready = true; return; }
+  fresh(st);
+  // anyone can pause and anyone can go on; building, upgrading and orders still work while it is paused
+  if (num(i.pause)) { st.paused = i.pause ? seat + 1 : 0; return; }
+  if (st.paused && (i.cast || i.next)) return;
   if (num(i.build) && typeof i.k === 'string') build(st, seat, i.build | 0, i.k);
   else if (num(i.up)) upgrade(st, seat, i.up | 0, i.form);
   else if (num(i.sell)) sell(st, seat, i.sell | 0);
@@ -620,7 +627,7 @@ const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0
 const cover = {};
 function coverage(map, plot, range) { const key = map + ':' + plot + ':' + Math.round(range / 10); if (cover[key] != null) return cover[key]; const [x, y] = MAPS[map].plots[plot]; let n = 0; for (const r of ROADS[map]) for (let i = 0; i < r.p.length; i++) if (r.p[i][1] > 0 && r.p[i][1] < H && d2(r.p[i][0], r.p[i][1], x, y) < range * range) n++; return cover[key] = n / ROADS[map].length; }
 export function botInput(st, seat) {
-  const q = st.P[seat]; if (!q || st.phase === 'over' || st.phase === 'heroes' || st.t < q.think) return null;
+  const q = st.P[seat]; if (!q || st.phase === 'over' || st.phase === 'heroes' || st.paused || st.t < q.think) return null;
   const lv = q.level; q.think = st.t + [0, 2.6, 1.6, 1, 0.7, 0.45][lv] * (0.8 + Math.random() * 0.4);
   if (q.offer) { const v = q.offer.map(r => RELICS[r][2] + Math.random() * (lv > 2 ? 0.4 : 3)); return { pick: v.indexOf(Math.max(...v)) }; }
   const h = q.h, len = e => ROADS[st.map][e.road].len;
@@ -663,7 +670,7 @@ export function botInput(st, seat) {
 // ---------- what each screen gets ----------
 const r0 = Math.round;
 export function snapshot(st, seat, frame) {
-  const q = st.P[seat], s = { ph: st.phase, pt: r0(st.pt), w: st.wave, li: st.lives, mx: st.max, sp: st.speed, map: st.map, df: st.diff, en: st.endless ? 1 : 0, cl: st.callable && st.phase !== 'heroes' ? 1 : 0, t: r0(st.t * 100) / 100, ev: st.ev };
+  const q = st.P[seat], s = { ph: st.phase, pt: r0(st.pt), w: st.wave, li: st.lives, mx: st.max, sp: st.speed, pa: st.paused || 0, map: st.map, df: st.diff, en: st.endless ? 1 : 0, cl: st.callable && st.phase !== 'heroes' ? 1 : 0, t: r0(st.t * 100) / 100, ev: st.ev };
   if (st.phase === 'heroes') { s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), o.ready ? 1 : 0]); return s; }
   s.E = []; for (const e of st.E) s.E.push(e.id, MOB_IDS.indexOf(e.k), r0(e.x), r0(e.y), Math.max(1, r0(e.hp / e.max * 100)), (e.face < 0 ? 1 : 0) | (e.mv ? 2 : 0) | (e.sw > st.t ? 4 : 0) | (e.stun > st.t ? 8 : 0) | (e.ice > st.t ? 16 : 0) | (e.slowT > st.t ? 32 : 0) | (e.burn ? 64 : 0) | (e.pois ? 128 : 0) | (visible(st, e) ? 0 : 256) | (e.vuln > st.t ? 512 : 0), e.elite ? e.af.reduce((a, x) => a | 1 << AFFIX_IDS.indexOf(x), 0) : 0, e.shm ? r0(Math.max(0, e.sh) / e.shm * 100) : 0);
   s.S = []; for (const u of st.S) s.S.push(u.id, u.kind, r0(u.x), r0(u.y), r0(u.hp / u.max * 100), (u.face < 0 ? 1 : 0) | (u.mv ? 2 : 0) | (u.sw > st.t ? 4 : 0), u.o);

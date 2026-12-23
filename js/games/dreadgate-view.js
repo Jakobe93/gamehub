@@ -37,14 +37,14 @@ const mobIcon = m => { const im = img('m_' + m), a = im ? im.naturalWidth / 4 / 
 const put = (el, ...kids) => el.replaceChildren(...kids.filter(k => k != null && k !== false));   // replaceChildren would print null
 
 export function mountDreadgate(el, ctx) {
-  const seat = ctx.seat, coop = ctx.players.length > 1, save = loadSave();
+  const seat = ctx.seat, coop = ctx.players.length > 1, solo = ctx.players.filter(p => !p.bot).length < 2, save = loadSave();
   const send = i => ctx.input(i);
-  const cv = h('canvas', { class: 'dg-cv' }), field = h('div', { class: 'dg-field' }, cv);
+  const cv = h('canvas', { class: 'dg-cv' }), hold = h('div', { class: 'dg-hold' }), field = h('div', { class: 'dg-field' }, cv, hold);
   const top = h('div', { class: 'dg-top' }), side = h('div', { class: 'dg-side' }), panel = h('div', { class: 'dg-panel' }), over = h('div', { class: 'dg-over' }), note = h('div', { class: 'dg-note' });
   const wrap = h('div', { class: 'dg-wrap' }, top, field, side, panel, note, over);
   el.append(wrap);
   const g = cv.getContext('2d'), dark = document.createElement('canvas'), dg = dark.getContext('2d');
-  let S = 1, DPR = 1, alive = true, raf = 0, cur = null, prev = null, towers = [], base = null, baseKey = '', sel = null, pickK = null, aim = false, rally = 0, at = 0, now = 0, doneSeen = false, lastMap = -1;
+  let S = 1, DPR = 1, alive = true, raf = 0, cur = null, prev = null, towers = [], base = null, baseKey = '', sel = null, pickK = null, aim = false, rally = 0, at = 0, now = 0, clock = 0, doneSeen = false, lastMap = -1;
   const pace = pacer(15), fx = [], shots = [], nums = [], lights = [];
   const seen = { panel: '', side: '', top: '', over: '' };
   let shake = 0, flash = 0, hoverRange = null;
@@ -153,7 +153,7 @@ export function mountDreadgate(el, ctx) {
   }
   function frame() {
     raf = requestAnimationFrame(frame); if (!cur || cur.ph === 'heroes') return;
-    const t = performance.now() / 1000, dt = Math.min(0.05, t - at || 0.016); at = t; now = t;
+    const real = performance.now() / 1000, dt = Math.min(0.05, real - at || 0.016); at = real; if (!cur.pa) clock += dt; const t = clock; now = t;   // walking and flickering stand still while paused
     const u = pace.t(), map = cur.map;
     const key = map + ':' + cv.width; if (baseKey !== key) { if (drawBase(map)) baseKey = key; }
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.drawImage(base, 0, 0);
@@ -281,11 +281,11 @@ export function mountDreadgate(el, ctx) {
     if (sel) { setSel(null); return; }
     send({ move: 1, x: Math.round(x), y: Math.round(y) }); ring(x, y, 26, '#f3d45c', 0.35, 3);
   });
-  const useSkill = () => { if (!cur?.me || cur.me.sk > 0 || cur.H[seat][5]) return; aim = !aim; aimAt = null; seen.side = ''; drawSide(); };
+  const useSkill = () => { if (cur?.pa) { say('Resume first'); return; } if (!cur?.me || cur.me.sk > 0 || cur.H[seat][5]) return; aim = !aim; aimAt = null; seen.side = ''; drawSide(); };
   const buildIt = k => { if (sel?.plot == null) return; send({ build: sel.plot, k }); const p = sel.plot; setTimeout(() => { if (sel?.plot === p) { const a = towers.find(q => q[1] === p); if (a) setSel({ t: a[0] }); } }, 260); };
   const kd = e => {
     if (e.target.matches?.('input,textarea') || !cur) return; const c = e.code;
-    if (c === 'Space' || c === 'KeyQ') { useSkill(); e.preventDefault(); } else if (c === 'Escape') { aim = false; seen.side = ''; setSel(null); drawSide(); } else if (c === 'KeyN') send({ next: 1 });
+    if (c === 'Space' || c === 'KeyQ') { useSkill(); e.preventDefault(); } else if (c === 'Escape') { aim = false; seen.side = ''; setSel(null); drawSide(); } else if (c === 'KeyN') send({ next: 1 }); else if (c === 'KeyP') pause(!cur.pa);
     else if (/^Digit[1-7]$/.test(c)) { const n = +c[5] - 1; if (cur.me?.of && cur.ph === 'build') { if (n < 3) send({ pick: n }); } else if (sel?.plot != null) buildIt(TOWER_IDS[n]); }
     else if (c === 'KeyU' && sel?.t) send({ up: sel.t, form: 'a' });
   };
@@ -294,13 +294,22 @@ export function mountDreadgate(el, ctx) {
   // ---------- panels ----------
   const icon = (n, cls = '') => h('span', { class: 'dg-ic ' + cls, style: { backgroundImage: `url(${asset(`assets/dreadgate/${n}.webp`)})` } });
   const num = v => v >= 10000 ? (v / 1000).toFixed(v >= 1e5 ? 0 : 1) + 'k' : String(v);
+  const pause = on => { if (cur?.ph === 'wave' || cur?.ph === 'build') send({ pause: on ? 1 : 0 }); };
+  function drawPause() {
+    const c = cur, k = c.ph === 'over' ? 0 : c.pa; if (k === seen.pause) return; seen.pause = k; wrap.classList.toggle('paused', !!k);
+    if (k) put(hold, h('b', null, 'Paused'), h('span', null, solo ? 'You can still build and upgrade' : k - 1 === seat ? 'You paused it. Everyone can still build' : `${ctx.players[k - 1].name} paused it. You can still build`), h('button', { class: 'dg-b go', onclick: () => pause(false) }, 'Resume'));
+  }
+  // on your own, leaving the game (a call, another app, a locked phone) pauses it
+  const away = () => { if (document.hidden && solo && cur && !cur.pa) pause(true); };
+  document.addEventListener('visibilitychange', away);
   function drawTop() {
-    const c = cur, k = [c.li, c.me?.g, c.w, c.ph, c.pt, c.sp, c.cl, c.me?.of ? 1 : 0].join(); if (k === seen.top) return; seen.top = k;
+    const c = cur, k = [c.li, c.me?.g, c.w, c.ph, c.pt, c.sp, c.cl, c.pa, c.me?.of ? 1 : 0].join(); if (k === seen.top) return; seen.top = k;
     const wait = c.me?.of || c.H.some((q, i) => q[8] && !ctx.players[i].bot);
     put(top, h('span', { class: 'dg-st life' + (c.li <= 5 ? ' low' : ''), title: 'Gate health' }, icon('i_gate'), h('b', null, String(c.li))), h('span', { class: 'dg-st gold', title: 'Your gold' }, icon('i_gold'), h('b', null, String(c.me?.g ?? 0))),
-      h('span', { class: 'dg-st wave' }, 'Wave ', h('b', null, c.en ? String(c.w) : `${c.w}/${WAVES}`)),
+      h('span', { class: 'dg-st wave' }, h('span', null, 'Wave '), h('b', null, c.en ? String(c.w) : `${c.w}/${WAVES}`)),
+      h('button', { class: 'dg-b sm pz' + (c.pa ? ' on' : ''), title: c.pa ? 'Resume (P)' : 'Pause (P)', 'aria-label': c.pa ? 'Resume' : 'Pause', onclick: () => pause(!c.pa) }, h('i', { class: c.pa ? 'play' : 'bars' })),
       h('button', { class: 'dg-b sm', title: 'Game speed', onclick: () => send({ speed: c.sp % 3 + 1 }) }, `${c.sp}×`),
-      h('button', { class: 'dg-b go', disabled: !c.cl || wait ? '' : null, title: 'Send the next wave now (N)', onclick: () => send({ next: 1 }) }, c.w === 0 ? 'Start' : wait ? 'Relics' : c.ph === 'build' ? `Next ${c.pt}s` : 'Next wave'));
+      h('button', { class: 'dg-b go', disabled: !c.cl || wait || c.pa ? '' : null, title: 'Send the next wave now (N)', onclick: () => send({ next: 1 }) }, c.w === 0 ? 'Start' : wait ? 'Relics' : c.ph === 'build' ? `Next ${c.pt}s` : ['Next', h('span', null, ' wave')]));
   }
   function drawSide() {
     const c = cur, me = c.me; if (!me) return; const q = c.H[seat], id = HERO_IDS[q[0]], d = HEROES[id];
@@ -381,9 +390,9 @@ export function mountDreadgate(el, ctx) {
     pace.got(); prev = cur?.E ? cur : null; if (prev) { prev.em = new Map(); for (let i = 0; i < prev.E.length; i += 8) prev.em.set(prev.E[i], [prev.E[i + 2], prev.E[i + 3]]); prev.sm = new Map(); for (let i = 0; i < prev.S.length; i += 7) prev.sm.set(prev.S[i], [prev.S[i + 2], prev.S[i + 3]]); }
     if (s.T) towers = s.T; cur = s; if (s.map !== lastMap) { lastMap = s.map; for (const [k] of MAPS[s.map].mobs) img('m_' + k); img('m_' + MAPS[s.map].boss); UNIT.forEach(img); for (const k of TOWER_IDS) img(TSPR(k, 1)); }
     if (!byId.size) for (let i = 0; i < s.E.length; i += 8) byId.set(s.E[i], { k: s.E[i + 1], x: s.E[i + 2], y: s.E[i + 3] });
-    events(s.ev); drawTop(); drawSide(); drawPanel(); drawOver();
+    if (s.pa) aim = false; events(s.ev); drawTop(); drawPause(); drawSide(); drawPanel(); drawOver();
   }
   let sent = false;
   raf = requestAnimationFrame(frame);
-  return { update, destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); clearTimeout(noteT); }, _dbg: () => ({ cur, towers, S }) };
+  return { update, destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); }, _dbg: () => ({ cur, towers, S }) };
 }
