@@ -24,8 +24,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.52.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 44; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.53.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 45; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -216,8 +216,9 @@ function lobby() {
   const variantEl = fam ? h('div', { class: 'opt' }, h('span', null, 'Variant'), h('div', { class: 'seg' }, fam.games.map(([id, label]) =>
     h('button', { class: game.meta.id === id ? 'on' : '', disabled: !host, onclick: host ? () => { S.gameId = id; (S.famPick ||= {})[fam.id] = id; refresh(); } : null }, label)))) : null;
   let problem = null;
+  const least = game ? Math.max(game.meta.min, game.meta.needs?.(gameOpts(game), n) || 0) : 0;   // some modes need more people than the game does
   if (game) {
-    if (n < game.meta.min) problem = `Needs at least ${game.meta.min} players` + (game.meta.bots === false ? '' : ': add a bot or a friend');
+    if (n < least) problem = `${least > game.meta.min ? 'This mode needs' : 'Needs'} at least ${least} players` + (game.meta.bots === false ? '' : ': add a bot or a friend');
     else if (n > game.meta.max) problem = `${game.meta.name} takes at most ${game.meta.max} players`;
     else if (game.meta.bots === false && S.players.some(p => p.bot)) problem = `${game.meta.name} needs real people. Remove the bots.`;
   }
@@ -234,7 +235,7 @@ function lobby() {
       host && game.runText && S.players.filter(p => !p.bot).length < 2 ? runPanel(game.meta.id, refresh) : null,
       variantEl, optionsEl(game, host),
       h('details', null, h('summary', null, 'How to play'), h('div', { html: game.meta.rules })),
-      host ? (problem ? h('p', { class: 'bad' }, problem, game.meta.bots !== false && n < game.meta.min ? btn('Fill with bots', () => { while (S.players.length < game.meta.min) S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small') : null)
+      host ? (problem ? h('p', { class: 'bad' }, problem, game.meta.bots !== false && n < least ? btn('Fill with bots', () => { while (S.players.length < least) S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small') : null)
         : btn(`Start ${game.meta.name}`, startGame, 'primary big')) : null) : null));
   window.scrollTo(0, y);
   if (S.scrollPick) { S.scrollPick = false; root.querySelector('.pick-info')?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }

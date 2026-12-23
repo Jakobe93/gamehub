@@ -380,7 +380,7 @@ export function setup(p, o = {}) {
   const day = o.length === 'daily' ? dailyOf(num(o.day) ? o.day : today()) : null; if (day) o = { ...o, map: day.map, diff: day.diff };
   const map = clamp(MAPS.findIndex(m => m.id === o.map), 0, MAPS.length - 1), diff = DIFFS[o.diff] ? o.diff : 'grim', n = p.length;
   const f = 1 + 0.66 * (n - 1);   // co-op: tougher monsters and more gold in all, shared between more people
-  const st = { p, map, diff, endless: o.length === 'endless', n, tf: f, share: f / n, t: 0, phase: 'heroes', pt: 45, wave: 0, speed: 1, lives: DIFFS[diff].lives, max: DIFFS[diff].lives,
+  const st = { p, map, diff, endless: o.length === 'endless' || o.length === 'versus', vs: o.length === 'versus', n, tf: f, share: f / n, t: 0, phase: 'heroes', pt: 45, wave: 0, speed: 1, lives: DIFFS[diff].lives, max: DIFFS[diff].lives,
     E: [], T: [], S: [], X: [], L: [], later: [], queue: [], ev: [], id: 1, tv: 1, auraT: 0, kills: 0, spawnDone: true, done: null, P: [], xp: [], early: 0, day,
     rush: o.length === 'rush', story: o.length === 'story', ch: null, clock: 0, splits: [], next: '', twist: '', seenAt: 0, trade: null, oil: 0, glass: 0, log: { leak: 0, kinds: {}, max: 0, fell: 0, links: 0, b0: 0, boss: 0 } };
   st.P = p.map((q, i) => ({ seat: i, name: q.name, bot: !!q.bot, level: q.level || 2, hero: day ? day.hero : q.bot ? HERO_IDS[(i + rnd(4)) % 4] : 'warden', ready: !!q.bot, gold: purse(st),
@@ -457,6 +457,7 @@ function spawn(st, k, o = {}) {
   const m = MOBS[k], w = st.rush ? st.wave + 3 : st.wave, late = Math.max(0, w - WAVES), deep = 1.05 ** Math.max(0, late - 15);   // past wave 30 they grow faster than ranks can keep up with
   let hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (1 + 0.1 * (w - 1) + 0.011 * (w - 1) ** 2) * (late ? 1.09 ** late * deep : 1);
   if (m.boss) hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (st.rush ? 0.35 + 0.1 * (st.wave - 1) : late ? 1.4 ** (late / 5) * deep : 1) * 1.7;
+  if (st.vs) hp *= 1.1 ** Math.max(0, w - 5);   // a match has to end
   const e = { id: st.id++, k, d: 0, road: 0, lane: (Math.random() - 0.5) * 34, x: 0, y: 0, sp: m.sp * (0.94 + Math.random() * 0.12), arm: m.arm || 0, ward: m.ward || 0, af: [], slow: 0, slowT: 0, stun: 0, by: [], cd: 1, spell: 7, seen: 0, bt: 0, ...o };
   if (o.elite) {
     hp *= 3.2; const R = rng(o.elite * 1e9), n = st.diff === 'damned' ? 2 : st.wave > 9 ? 1 + Math.floor(R() * 2) : 1, pool = [...AFFIX_IDS];
@@ -472,7 +473,7 @@ function spawn(st, k, o = {}) {
   const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y;
   st.E.push(e); return e;
 }
-function startWave(st) {
+export function startWave(st) {
   pack(st);
   st.wave++; st.first = false; st.trade = null; st.twist = st.next; st.next = ''; if (st.twist) st.ev.push(['twist', st.twist]); st.phase = 'wave'; st.spawnDone = false; st.waveT = 0; st.callable = false;
   const R = dayRng(st, 2), eliteP = st.wave < 4 ? 0 : (0.022 + st.wave * 0.0022) * DIFFS[st.diff].elite * (ruled(st, 'blood') || st.twist === 'moon' ? 2 : 1), t0 = st.t;
@@ -482,7 +483,7 @@ function startWave(st) {
   st.queue.sort((a, b) => a.at - b.at);
   st.ev.push(['wave', st.wave, waveFor(st.map, st.wave, st.rush).some(g => MOBS[g.k].boss) ? 1 : 0]);
 }
-function endWave(st) {
+export function endWave(st) {
   st.ev.push(['clear', st.wave]);
   for (const q of st.P) {
     pay(q, Math.round((18 + st.wave * 4) * (0.6 + 0.4 * st.share)));
@@ -499,7 +500,7 @@ function endWave(st) {
 }
 // what the next wave brings: nothing most of the time, never two in a row and never on a boss
 function twistNext(st, relic) {
-  const w = st.wave + 1; if (st.day || w < 5 || w === nextBoss(w) || st.wave - st.seenAt < 2) return; const r = Math.random();
+  const w = st.wave + 1; if (st.day || st.vs || w < 5 || w === nextBoss(w) || st.wave - st.seenAt < 2) return; const r = Math.random();
   if (r < 0.17) st.next = 'moon'; else if (r < 0.32) st.next = 'fog'; else if (r < 0.52 && !relic) { const all = [...WARE_IDS], ids = []; while (ids.length < 3) ids.push(all.splice(rnd(all.length), 1)[0]); st.trade = { ids: ids.sort((a, b) => WARES[a][2] - WARES[b][2]), sold: [0, 0, 0] }; st.pt = 30; st.ev.push(['trader']); } else return;
   st.seenAt = w;
 }
@@ -556,7 +557,7 @@ function kill(st, e, q, T) {
   if (m.duel && !e.risen) return riseAgain(st, e);
   e.dead = true; st.kills++; if (q) q.kills++;
   let g = m.gold * DIFFS[st.diff].gold * (e.elite ? ruled(st, 'rich') ? 8 : 4 : 1) * (1 + 0.018 * Math.min(20, st.wave)) * (st.twist === 'moon' ? 2 : 1);
-  if (st.rush && m.boss) g *= 4;
+  if (st.rush && m.boss) g *= 4; if (e.from != null) g *= 0.4;   // what a rival sent pays little
   if (e.called && (st.wave > WAVES || e.called === 2)) g = 0;   // no farming what a boss keeps calling up
   if (st.T.some(t => t.greed && d2(t.x, t.y, e.x, e.y) < t.r2)) g *= 1.5;
   for (const o of st.P) pay(o, g * st.share * (1 + (o.mod.gold || 0)));
@@ -862,7 +863,7 @@ function stepMob(st, e, dt) {
   if (e.d >= road.len - 45) {
     e.dead = true; e.gone = true; for (const b of e.by) if (b.foe === e) b.foe = null;
     st.log.leak ||= st.wave; const cost = st.rush && m.boss ? st.lives : Math.min(m.lives || 1, m.boss ? st.max : 9); st.lives -= cost * (e.elite ? 2 : 1); st.ev.push(['leak', cost, e.x | 0, e.y | 0]); if (m.rob) for (const q of st.P) q.gold = Math.max(0, q.gold - 25);
-    if (st.lives <= 0) { st.lives = 0; finish(st, false); }
+    if (st.lives <= 0) { st.lives = 0; st.last = e; finish(st, false); }
   }
 }
 // those who help the others along: the drummers, the ones who shield and the ones who call something up
@@ -923,7 +924,7 @@ function tick(st, dt) {
   if (st.phase === 'heroes') { if (st.P.some(q => q.ready && !q.bot)) st.pt -= dt; if (st.P.every(q => q.ready) || st.pt <= 0) begin(st); return; }
   if (st.rush && st.wave > 0) st.clock += dt;
   for (let i = st.later.length - 1; i >= 0; i--) if (st.later[i].at <= st.t) { const l = st.later.splice(i, 1)[0]; l.fn(); if (st.phase === 'over') return; }
-  while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite }); }
+  while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite, from: s.from, pack: s.pack }); }
   if ((st.auraT -= dt) <= 0) { st.auraT = 0.25; auras(st); reveal(st); }
   for (const t of st.T) stepTower(st, t, dt);
   for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); if (x.wild) burn(st, e, x.wild, x.q, x.tw); } } }
@@ -937,7 +938,8 @@ function tick(st, dt) {
     st.waveT += dt; if (!st.queue.length) st.callable = !st.rush && st.wave < WAVES || st.endless;
     if (!st.queue.length && !st.E.length) endWave(st);
   } else if (st.phase === 'build') {
-    st.callable = true; st.pt -= dt;
+    st.callable = true; if (st.vs) return;   // in versus the waves start for everyone together
+    st.pt -= dt;
     if (st.pt <= 0) { autoPick(st); startWave(st); }
   }
 }
@@ -1029,7 +1031,7 @@ export function botInput(st, seat) {
 
 // ---------- what each screen gets ----------
 const r0 = Math.round;
-export function snapshot(st, seat, frame) {
+export function snapshot(st, seat, frame, to = seat) {   // to: whose screen it is for, when that isn't the player's own
   const q = st.P[seat], s = { ph: st.phase, pt: r0(st.pt), w: st.wave, li: st.lives, mx: st.max, sp: st.speed, pa: st.paused || 0, map: st.map, df: st.diff, en: st.endless ? 1 : 0, cl: st.callable && st.phase !== 'heroes' ? 1 : 0, t: r0(st.t * 100) / 100, ev: st.ev };
   if (st.day) { s.day = st.day.day; s.sc = scoreOf(st).sum; }
   if (st.rush) { s.ru = 1; s.clk = Math.floor(st.clock); s.spl = st.splits; } if (st.story) s.ch = st.ch ?? -1; if (st.twist || st.next) s.tw = st.twist || st.next; if (st.trade) s.tr = [st.trade.ids.map(k => WARE_IDS.indexOf(k)), st.trade.sold];
@@ -1040,8 +1042,8 @@ export function snapshot(st, seat, frame) {
   s.X = []; for (const x of st.X) s.X.push(r0(x.x), r0(x.y), r0(x.r), x.k === 'fi' ? 1 : 0, r0((x.t - st.t) * 10));
   if (st.B) s.B = [st.B.k, st.B.x, st.B.y, st.B.r];
   s.L = []; for (const l of st.L) s.L.push(l.id, r0(l.x), r0(l.y), l.rar);
-  if (st.sentTv?.[seat] !== st.tv || frame % 30 === 0) {   // towers only when something changed, and now and then to be safe
-    (st.sentTv ||= {})[seat] = st.tv;
+  if (st.sentTv?.[to] !== st.tv || frame % 30 === 0) {   // towers only when something changed, and now and then to be safe
+    (st.sentTv ||= {})[to] = st.tv;
     s.T = st.T.map(t => [t.id, t.plot, TOWER_IDS.indexOf(t.k), t.lv, t.form ? (t.form === 'a' ? 1 : 2) : 0, t.o, t.aim, r0(t.range), t.worth, r0(t.done), t.off > st.t ? r0((t.off - st.t) * 10) : 0, t.rx ? r0(t.rx) : 0, t.ry ? r0(t.ry) : 0, t.rk || 0, t.pk, t.cb ? COMBO_IDS.indexOf(t.cb) + 1 : 0, t.lk?.id || 0, t.o === seat ? t.of : null, t.off > st.t && t.iced >= t.off ? 1 : t.wilt > st.t ? 2 : 0]); s.xp = st.xp;
   }
   if (q) s.me = { g: Math.floor(q.gold), sk: r0(q.h.skill * 10) / 10, s2: r0(q.h.skill2 * 10) / 10, s2d: HEROES[q.hero].two.cd * (1 - (q.mod.cd || 0)), scd: HEROES[q.hero].cd * (1 - (q.mod.cd || 0)), xp: q.hl >= 12 ? 100 : r0(q.xp / xpFor(q.hl) * 100), hp: r0(q.h.hp), hm: r0(q.h.max), of: q.offer, rl: q.relics, ch: q.mod.cheap || 0, mod: q.mod, gear: q.gear };
