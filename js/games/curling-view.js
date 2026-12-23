@@ -3,7 +3,7 @@
 import { h, btn } from '../ui.js';
 import { sfx, buzz, playSound, preloadSounds, loopSound } from '../sfx.js';
 import { fitCanvas, pacer } from '../rt.js';
-import { R, HALF, HOG, BACK, HOUSE, START, KNEE, powerTo, speedTo, stone, slide, COL, ICE, paintEnd } from './curling-core.js';
+import { R, HALF, HOG, BACK, HOUSE, START, KNEE, powerTo, speedTo, stone, slide, PAL, ICE, paintEnd } from './curling-core.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, mix = (a, b, k) => a + (b - a) * k, smooth = k => (k = clamp(k, 0, 1), k * k * (3 - 2 * k)), AIM_X = 2.6, FULL = 2.5;   // seconds of holding to fill the gauge
 const TEAM = ['Red', 'Yellow'], MIX = 0.6, snd = (n, vol = 1, rate = 1, fb) => { if (!playSound('curl-' + n, { vol: vol * MIX, rate }) && fb) sfx(fb); };
