@@ -4,7 +4,7 @@ import { h, btn, COLORS } from '../ui.js';
 import { sfx, buzz, playSound, preloadSounds, loopSound, isMuted } from '../sfx.js';
 import { asset } from '../assets.js';
 import { pacer } from '../rt.js';
-import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots } from './dreadgate-core.js';
+import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, nextBoss, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots } from './dreadgate-core.js';
 
 // ---------- art ----------
 const ART = {};
@@ -457,7 +457,7 @@ export function mountDreadgate(el, ctx) {
     const c = cur, w = c.w + 1, cost = price(layCost(xp.length)), plot = xp.length < LAY_MAX && live() ? h('button', { class: 'dg-b sm new', disabled: c.me.g < cost ? '' : null, title: 'Lay a stone plot of your own, for one more tower', onclick: () => { setSel(null); lay = {}; seen.panel = ''; drawPanel(); } }, `New plot ${cost}`) : null;
     if (!c.en && w > WAVES) return [h('div', { class: 'dg-ph' }, h('b', null, 'The last wave'), plot)];
     const groups = {}; for (const q of waveFor(c.map, w)) groups[q.k] = (groups[q.k] || 0) + q.n;
-    return [h('div', { class: 'dg-ph' }, h('b', null, `Next: wave ${w}`), plot), h('div', { class: 'dg-next' }, Object.entries(groups).map(([m, n]) => h('button', { class: MOBS[m].boss ? 'boss' : '', onclick: () => say(MOBS[m].name + (MOBS[m].info ? ': ' + MOBS[m].info : MOBS[m].arm ? ': wears armour' : ''), '') }, mobIcon(m), h('small', null, MOBS[m].boss ? MOBS[m].name : `${n} ${MOBS[m].name}`)))), tip && c.w < 2 ? h('p', null, 'Tap a stone plot to build.') : null];
+    return [h('div', { class: 'dg-ph' }, h('b', null, `Next: wave ${w}`, c.en && w !== nextBoss(w) ? h('small', null, ` Boss on ${nextBoss(w)}`) : null), plot), h('div', { class: 'dg-next' }, Object.entries(groups).map(([m, n]) => h('button', { class: MOBS[m].boss ? 'boss' : '', onclick: () => say(MOBS[m].name + (MOBS[m].info ? ': ' + MOBS[m].info : MOBS[m].arm ? ': wears armour' : ''), '') }, mobIcon(m), h('small', null, MOBS[m].boss ? MOBS[m].name : `${n} ${MOBS[m].name}`)))), tip && c.w < 2 ? h('p', null, 'Tap a stone plot to build.') : null];
   }
   function drawPanel() {
     const c = cur; if (!c?.me) return; const g0 = c.me.g; let t = sel?.t ? tw(sel.t) : null; if (sel?.t && !t) sel = null; if (sel?.plot != null) { const a = towers.find(q => q[1] === sel.plot); if (a) { sel = { t: a[0] }; t = a; pickK = null; } }

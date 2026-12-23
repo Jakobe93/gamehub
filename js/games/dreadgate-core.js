@@ -300,13 +300,15 @@ const lanesIn = (m, w) => { const n = m.roads.length; return n === 1 || m.web ? 
 const laneOf = (m, g, i) => m.web ? (g.road + i * 3) % g.lanes : (g.road + i % g.lanes) % m.roads.length;
 // the roads the next wave comes down, for the markers on the map
 export function lanesFor(map, w) { const out = new Set(); for (const g of waveFor(map, w)) for (let i = 0; i < g.n; i++) out.add(g.lanes > 1 ? laneOf(MAPS[map], g, i) : g.road); return [...out]; }
+// a boss on wave 15, then in endless on every fifth: the map's own first, and all eight before one comes back
+export const nextBoss = w => Math.max(WAVES, Math.ceil(w / 5) * 5);
 export function waveFor(map, w) {
   const m = MAPS[map], r = rng(map * 977 + w * 131 + 7), groups = [];
   const late = Math.max(0, w - WAVES);
   let budget = 7 + w * 2.3 + w * w * 0.12 + late * 3;
-  const boss = w === WAVES || (w > WAVES && w % 10 === 0);
+  const boss = w === nextBoss(w);
   const known = m.mobs.filter(([, from]) => from <= w).map(([k]) => k), fresh = m.mobs.filter(([, from]) => from === w).map(([k]) => k);
-  if (boss) { groups.push({ k: w === WAVES ? m.boss : MAPS[Math.floor(r() * MAPS.length)].boss, n: 1, gap: 0, at: 4, road: m.roads.length > 2 ? w % m.roads.length : 0, lanes: 1 }); budget *= 0.55; }
+  if (boss) { groups.push({ k: MAPS[(map + 3 * (w - WAVES) / 5) % MAPS.length].boss, n: 1, gap: 0, at: 4, road: m.roads.length > 2 ? w % m.roads.length : 0, lanes: 1 }); budget *= 0.55; }
   const kinds = []; if (fresh.length) kinds.push(fresh[0]);
   while (kinds.length < Math.min(known.length, w < 3 ? 1 + (w > 1) : w < 8 ? 2 : 3)) { const k = known[Math.floor(r() ** 0.8 * known.length)]; if (!kinds.includes(k)) kinds.push(k); }
   let at = 0;
