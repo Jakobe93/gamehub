@@ -540,7 +540,7 @@ function castTwo(st, q) {
   const pw = 1 + 0.16 * (q.hl - 1) + 0.05 * st.wave, dm = 1 + (q.mod.hdmg || 0) * 0.5; let x = h.x, y = h.y;
   if (q.hero === 'warden') { h.hp = Math.min(h.max, h.hp + h.max * 0.35); for (const t of st.T) if (d2(t.x, t.y, x, y) < 220 * 220) t.cry = st.t + 8; for (const u of st.S) if (d2(u.x, u.y, x, y) < 220 * 220) u.hp = u.max; }
   else if (q.hero === 'witch') { for (const e of st.E) if (!e.dead && !MOBS[e.k].boss && !(e.by.length && e.by[0] !== h) && d2(e.x, e.y, x, y) < 125 * 125) { release(e, h); e.d = Math.max(0, e.d - 60); } h.foes = []; splash(st, x, y, 125, 90 * pw * dm, 'magic', q, 'hero', { burn: 16 * pw }); st.X.push({ x, y, r: 105, dps: 18 * pw, type: 'magic', k: 'fi', t: st.t + 4.5, q, nx: 0 }); }
-  else if (q.hero === 'hunter') { let b = null; for (const e of st.E) if (!e.dead && e.y > 0 && (!b || e.hp > b.hp)) b = e; if (!b) return; b.mark = st.t + 9; b.seen = Math.max(b.seen, st.t + 9); x = b.x; y = b.y; }
+  else if (q.hero === 'hunter') { let b = null; for (const e of st.E) if (!e.dead && e.y > 50 && e.x > 20 && e.x < W - 20 && (!b || e.hp > b.hp)) b = e; if (!b) return; b.mark = st.t + 9; b.seen = Math.max(b.seen, st.t + 9); x = b.x; y = b.y; }
   else { let n = 0; for (const e of st.E) if (!e.dead && d2(e.x, e.y, x, y) < 130 * 130) { stun(st, e, 3); n++; } h.hp = Math.min(h.max, h.hp + h.max * 0.06 * n); }
   h.skill2 = d.cd * (1 - (q.mod.cd || 0)); h.cast = st.t + 0.5; st.ev.push(['cast2', q.seat, x | 0, y | 0]);
 }
