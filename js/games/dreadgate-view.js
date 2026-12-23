@@ -1,10 +1,10 @@
 // Dreadgate's screen: the painted map with its lighting, the fighting, and the controls. Snapshots arrive about 15
 // times a second; everything glides between them, and shots, blasts and numbers are drawn from the events they carry.
 import { h, btn, COLORS } from '../ui.js';
-import { sfx, buzz, playSound, preloadSounds, isMuted } from '../sfx.js';
+import { sfx, buzz, playSound, preloadSounds, loopSound, isMuted } from '../sfx.js';
 import { asset } from '../assets.js';
 import { pacer } from '../rt.js';
-import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, roadAt, nearRoad, lanesFor } from './dreadgate-core.js';
+import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, roadAt, nearRoad, lanesFor } from './dreadgate-core.js';
 
 // ---------- art ----------
 const ART = {};
@@ -19,6 +19,7 @@ export const SOUNDS = ['bolt', 'siege', 'fire', 'meteor', 'zap', 'judge', 'ice',
 
 const KEY = 'gn.dreadgate';
 export function loadSave() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { } return { v: 1, stars: {}, best: {}, hero: 'warden' }; }
+export const starsOf = s => Object.values(s.stars).reduce((a, m) => a + Object.values(m).reduce((x, n) => x + n, 0), 0);
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };
 
 const spots = {}, near = (l, p) => l.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 40);
@@ -47,7 +48,14 @@ export function mountDreadgate(el, ctx) {
   let S = 1, DPR = 1, alive = true, raf = 0, cur = null, prev = null, towers = [], base = null, baseKey = '', sel = null, pickK = null, aim = false, rally = 0, at = 0, now = 0, clock = 0, doneSeen = false, lastMap = -1;
   const pace = pacer(15), fx = [], shots = [], nums = [], lights = [];
   const seen = { panel: '', side: '', top: '', over: '' };
-  let shake = 0, flash = 0, hoverRange = null;
+  let shake = 0, flash = 0, pickF = '', music = null, treeOpen = false, treeSel = ['war', 0];
+  const pings = [], cries = [];
+  save.tree = cleanTree(save.tree); if (treeCost(save.tree) > starsOf(save)) save.tree = cleanTree();
+  // zoom: how close, and the map point in the top left corner
+  const Z = { k: 1, x: 0, y: 0 }, fitB = h('button', { class: 'dg-b dg-fit', title: 'See the whole map', onclick: () => { Z.k = 1; fitZ(); } }, 'Whole map');
+  field.append(fitB);
+  const fitZ = () => { Z.k = Math.max(1, Math.min(2.5, Z.k)); if (Z.k < 1.04) Z.k = 1; Z.x = Math.max(0, Math.min(W - W / Z.k, Z.x)); Z.y = Math.max(0, Math.min(H - H / Z.k, Z.y)); fitB.classList.toggle('on', Z.k > 1); };
+  const zoomAt = (k, px, py) => { const mx = Z.x + px * W / Z.k, my = Z.y + py * H / Z.k; Z.k = Math.max(1, Math.min(2.5, k)); Z.x = mx - px * W / Z.k; Z.y = my - py * H / Z.k; fitZ(); };
 
   // the field keeps its 3:4 shape; portrait puts the controls under it, landscape on both sides
   function layout() {
@@ -65,7 +73,7 @@ export function mountDreadgate(el, ctx) {
 
   // ---------- the static layer: map and stone plots, drawn once per size ----------
   function drawBase(map) {
-    base ||= document.createElement('canvas'); base.width = cv.width; base.height = cv.height; const b = base.getContext('2d'); b.setTransform(S, 0, 0, S, 0, 0);
+    base ||= document.createElement('canvas'); base.width = Z.k > 1.25 ? Math.max(cv.width, Math.min(1600, cv.width * 2)) : cv.width; base.height = Math.round(base.width * H / W); const b = base.getContext('2d'); b.setTransform(base.width / W, 0, 0, base.width / W, 0, 0);
     const im = img('map_' + MAPS[map].id);
     if (im) b.drawImage(im, 0, 0, W, H);
     else {
@@ -125,7 +133,15 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'stomp') { ring(e[1], e[2], 80, '#e8d8b8', 0.35, 6); shake = Math.max(shake, 4); }
       else if (k === 'dust') spark(e[1], e[2] - 10, 8, '#cfc7b2', 80, 0.5);
       else if (k === 'cast') { const q = cur.H[e[1]], id = HERO_IDS[q[0]]; if (id === 'witch') shots.push({ k: 'met', a: [e[2] + 160, e[3] - 520], b: [e[2], e[3]], t: 0, life: 0.8, r: 95, boom: 2 }); else if (id === 'hunter') fx.push({ k: 'rain', x: e[2], y: e[3], r: 105, t: 0, life: 3.3 }); else if (id === 'caller') { ring(e[2], e[3], 70, '#9fe08a', 0.6, 6); spark(e[2], e[3], 24, '#9fe08a', 140, 0.8, 50); snd('raise'); } else snd('raise', 1.3); }
-      else if (k === 'lvl') { const q = cur.H[e[1]]; ring(q[1], q[2], 60, '#f3d45c', 0.7, 6); spark(q[1], q[2] - 30, 20, '#f3d45c', 120, 0.9, 80); text(q[1], q[2] - 90, 'Level ' + q[6], '#f3d45c', 1); if (e[1] === seat) snd('level'); }
+      else if (k === 'cast2') {
+        const q = cur.H[e[1]], id = HERO_IDS[q[0]], x = e[2], y = e[3]; if (e[1] === seat) buzz(40);
+        if (id === 'warden') { ring(x, y, 220, '#f3d45c', 0.8, 10); ring(x, y, 130, '#f3d45c', 0.6, 6); spark(x, y - 40, 30, '#f3d45c', 260, 0.8, 40); cries.push({ x, y, t: 8 }); snd('horn', 1.3); }
+        else if (id === 'witch') { for (let j = 0; j < 22 && fx.length < 420; j++) { const an = j / 22 * 6.283; fx.push({ k: 'fl', x: x + Math.cos(an) * 30, y: y + Math.sin(an) * 22, vx: Math.cos(an) * 330, vy: Math.sin(an) * 250, t: 0, life: 0.6, r: 24 }); } ring(x, y, 125, '#ff7a26', 0.5, 12); shake = Math.max(shake, 6); snd('meteor', 1.15); }
+        else if (id === 'hunter') { ring(x, y - 30, 80, '#ff3b52', 0.6, 8); spark(x, y - 40, 16, '#ff3b52', 160, 0.6); snd('judge', 0.8); }
+        else { fx.push({ k: 'cage', x, y, r: 128, t: 0, life: 3 }); shake = Math.max(shake, 5); snd('raise', 0.85); }
+      }
+      else if (k === 'ping') { pings.push({ seat: e[1], x: e[2], y: e[3], t: 0 }); snd('level', 1.6); }
+      else if (k === 'lvl') { if (e[1] === seat && cur.H[seat][6] === TWO_AT) say(`New skill: ${HEROES[HERO_IDS[cur.H[seat][0]]].two.name}`, 'ok'); const q = cur.H[e[1]]; ring(q[1], q[2], 60, '#f3d45c', 0.7, 6); spark(q[1], q[2] - 30, 20, '#f3d45c', 120, 0.9, 80); text(q[1], q[2] - 90, 'Level ' + q[6], '#f3d45c', 1); if (e[1] === seat) snd('level'); }
       else if (k === 'fall') { const q = cur.H[e[1]]; spark(q[1], q[2] - 20, 24, '#8e1f24', 160, 0.8); if (e[1] === seat) { say('Your hero has fallen', 'boss'); buzz(120); } }
       else if (k === 'rise') { const q = cur.H[e[1]]; ring(q[1], q[2], 70, '#ffe9a8', 0.7, 6); }
       else if (k === 'loot') { const r = RELICS[RELIC_IDS[e[2]]], q = cur.H[e[1]]; text(q[1], q[2] - 100, r[0], RAR[r[2]], 1); snd('relic'); if (e[1] === seat) say(`${r[0]}: ${r[1]}`, 'r' + r[2]); }
@@ -155,9 +171,9 @@ export function mountDreadgate(el, ctx) {
     raf = requestAnimationFrame(frame); if (!cur || cur.ph === 'heroes') return;
     const real = performance.now() / 1000, dt = Math.min(0.05, real - at || 0.016); at = real; if (!cur.pa) clock += dt; const t = clock; now = t;   // walking and flickering stand still while paused
     const u = pace.t(), map = cur.map;
-    const key = map + ':' + cv.width; if (baseKey !== key) { if (drawBase(map)) baseKey = key; }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.drawImage(base, 0, 0);
-    shake = Math.max(0, shake - dt * 22); const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0; g.setTransform(S, 0, 0, S, sx * S, sy * S);
+    const key = map + ':' + cv.width + (Z.k > 1.25 ? '+' : ''); if (baseKey !== key) { if (drawBase(map)) baseKey = key; }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; const vs = S * Z.k; g.setTransform(vs, 0, 0, vs, -Z.x * vs, -Z.y * vs); g.drawImage(base, 0, 0, W, H);
+    shake = Math.max(0, shake - dt * 22); const sx = shake ? (Math.random() - 0.5) * shake : 0, sy = shake ? (Math.random() - 0.5) * shake : 0; g.setTransform(vs, 0, 0, vs, (sx - Z.x) * vs, (sy - Z.y) * vs);
     const gates = gatesOf(map);
     // darkness goes over the ground only, lit by where everything stood a frame ago: monsters always stay easy to see
     drawDark(); lights.length = 0; for (const q of gates) lights.push([q[0], q[1], 150, 1]);
@@ -178,7 +194,9 @@ export function mountDreadgate(el, ctx) {
     // selection: range rings under the units
     const rangeAt = (x, y, r, col = '#f3d45c') => { g.fillStyle = col + '14'; g.strokeStyle = col + 'aa'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(x, y, r, r, 0, 0, 7); g.fill(); g.stroke(); };
     const T0 = sel?.t ? tw(sel.t) : null;
-    if (T0) { const p = MAPS[map].plots[T0[1]]; rangeAt(p[0], p[1], hoverRange || T0[7]); if (T0[11]) { g.strokeStyle = '#c9e6b8'; g.lineWidth = 3; g.beginPath(); g.ellipse(T0[11], T0[12], 30, 14, 0, 0, 7); g.stroke(); } }
+    if (T0) { const p = MAPS[map].plots[T0[1]]; rangeAt(p[0], p[1], T0[7]);
+      const nx = nextOf(T0); if (nx) { const kd = TOWER_IDS[T0[2]], R = T0[7] / statOf(kd, T0[3], '').range * nx.range; if (Math.abs(R - T0[7]) > 1) { g.setLineDash([14, 10]); g.lineDashOffset = -t * 24; g.strokeStyle = '#8fe08a'; g.lineWidth = 4; g.beginPath(); g.ellipse(p[0], p[1], R, R, 0, 0, 7); g.stroke(); g.setLineDash([]); } }
+       if (T0[11]) { g.strokeStyle = '#c9e6b8'; g.lineWidth = 3; g.beginPath(); g.ellipse(T0[11], T0[12], 30, 14, 0, 0, 7); g.stroke(); } }
     else if (sel && sel.plot != null) { const p = MAPS[map].plots[sel.plot]; if (pickK) rangeAt(p[0], p[1], TOWERS[pickK].lv[0].range * (1 + (cur.me?.mod.range || 0)), TINT[pickK]); g.strokeStyle = '#f3d45c'; g.lineWidth = 4; g.beginPath(); g.ellipse(p[0], p[1], 48 + Math.sin(t * 5) * 2, 34, 0, 0, 7); g.stroke(); if (pickK) { const im = img(TSPR(pickK, 1)); if (im) sprite(im, 1, 0, p[0], p[1] + 27, TH(im, 1), 0, { al: 0.6 }); } }
     // everything that stands, back to front
     const Q = [];
@@ -198,6 +216,12 @@ export function mountDreadgate(el, ctx) {
       else drawHero(q[2], q[3], q[4], q[5], t);
     }
     drawFx(dt, t);
+    for (let i = pings.length - 1; i >= 0; i--) {   // a friend points at something; off the edge of a zoomed map it waits at the edge
+      const p = pings[i]; p.t += dt; if (p.t > 3.2) { pings.splice(i, 1); continue; } const m = 46 / Z.k, x = Math.max(Z.x + m, Math.min(Z.x + W / Z.k - m, p.x)), y = Math.max(Z.y + m * 2, Math.min(Z.y + H / Z.k - m, p.y)), col = COLORS[p.seat % COLORS.length], b = Math.abs(Math.sin(p.t * 5)) * 14;
+      g.save(); g.translate(x, y); g.scale(1 / Z.k, 1 / Z.k); g.globalAlpha = Math.min(1, (3.2 - p.t) * 2); g.strokeStyle = col; g.lineWidth = 6; for (const o of [0, 0.5]) { const v = (p.t * 1.1 + o) % 1; g.globalAlpha = (1 - v) * Math.min(1, (3.2 - p.t) * 2); g.beginPath(); g.ellipse(0, 0, 12 + v * 48, (12 + v * 48) * 0.7, 0, 0, 7); g.stroke(); }
+      g.globalAlpha = Math.min(1, (3.2 - p.t) * 2); g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, -8 - b); g.lineTo(-17, -36 - b); g.lineTo(17, -36 - b); g.closePath(); g.stroke(); g.fill(); g.font = '700 24px Rajdhani, sans-serif'; g.textAlign = 'center'; g.lineWidth = 5; const n = p.seat === seat ? 'You' : ctx.players[p.seat].name; g.strokeText(n, 0, -46 - b); g.fillText(n, 0, -46 - b); g.restore();
+    }
+    for (let i = cries.length - 1; i >= 0; i--) if (!cur.pa && (cries[i].t -= dt) <= 0) cries.splice(i, 1);
     if (aim) { g.strokeStyle = '#ffb347'; g.lineWidth = 3; g.setLineDash([10, 8]); const p = aimAt || [W / 2, H / 2]; g.beginPath(); g.ellipse(p[0], p[1], 100, 100, 0, 0, 7); g.stroke(); g.setLineDash([]); }
     // a vignette of blood when the gate is hit or nearly lost
     if (flash > 0 || cur.li <= 5) { flash = Math.max(0, flash - dt * 1.2); const a = Math.max(flash, cur.li <= 5 ? 0.18 + 0.08 * Math.sin(t * 4) : 0); g.setTransform(1, 0, 0, 1, 0, 0); const gr = g.createRadialGradient(cv.width / 2, cv.height / 2, cv.height * 0.32, cv.width / 2, cv.height / 2, cv.height * 0.68); gr.addColorStop(0, 'rgba(140,10,16,0)'); gr.addColorStop(1, `rgba(140,10,16,${a})`); g.fillStyle = gr; g.fillRect(0, 0, cv.width, cv.height); }
@@ -206,6 +230,7 @@ export function mountDreadgate(el, ctx) {
     const k = TOWER_IDS[a[2]], im = img(TSPR(k, a[3], a[4])), hgt = im ? TH(im, a[4] ? 0 : a[3]) : 120, off = a[10] > 0;
     if (coop) { g.strokeStyle = COLORS[a[5] % COLORS.length]; g.lineWidth = 4; g.globalAlpha = 0.85; g.beginPath(); g.ellipse(p[0], p[1] + 6, 46, 30, 0, 0, 7); g.stroke(); g.globalAlpha = 1; }
     if (im) sprite(im, 1, 0, p[0], p[1] + 28, hgt, 0, off ? { al: 0.75 } : {}); else { g.fillStyle = '#23262e'; g.fillRect(p[0] - 24, p[1] - hgt + 30, 48, hgt - 20); g.fillStyle = TINT[k]; g.fillRect(p[0] - 12, p[1] - hgt + 34, 24, 24); }
+    if (cries.some(c => Math.hypot(c.x - p[0], c.y - p[1]) < 220)) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5 + 0.2 * Math.sin(t * 9); g.drawImage(glow('#f3b43c'), p[0] - 62, p[1] - 22, 124, 60); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.strokeStyle = '#f3d45c'; g.lineWidth = 4; g.lineJoin = 'round'; for (let j = 0; j < 2; j++) { const v = (t * 1.6 + j / 2) % 1, y = p[1] - hgt + 22 - v * 22; g.globalAlpha = Math.sin(v * Math.PI); g.beginPath(); g.moveTo(p[0] - 11, y + 8); g.lineTo(p[0], y); g.lineTo(p[0] + 11, y + 8); g.stroke(); } g.globalAlpha = 1; }
     if (off) { g.strokeStyle = '#b46bff'; g.lineWidth = 3; g.globalAlpha = 0.8; bolt([p[0] - 26, p[1] - 40], [p[0] + 26, p[1] - 10], a[0]); bolt([p[0] + 20, p[1] - 70], [p[0] - 20, p[1] - 30], a[0] + 3); g.globalAlpha = 1; return; }
     if (k === 'pyre' || k === 'storm' || k === 'plague' || k === 'eye' || k === 'frost') { const fl = 0.8 + 0.2 * Math.sin(t * (k === 'pyre' ? 11 : 3) + a[0]); lights.push([p[0], p[1] - 40, 130 * fl, k === 'pyre' ? 1 : 0.75]); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3 * fl; g.drawImage(glow(TINT[k]), p[0] - 55, p[1] - hgt * 0.62 - 28, 110, 110); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     else lights.push([p[0], p[1] - 20, 95, 0.55]);
@@ -224,6 +249,7 @@ export function mountDreadgate(el, ctx) {
     else if (e.f & 32) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.26; g.drawImage(glow('#6fc8ff'), e.x - hgt * 0.4, e.y - hgt * 0.85, hgt * 0.8, hgt); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     if (e.f & 128) { g.globalAlpha = 0.35; g.drawImage(glow('#8fd22f'), e.x - hgt * 0.36, e.y - hgt * 0.8, hgt * 0.72, hgt * 0.8); g.globalAlpha = 1; }
     if (e.f & 64) { lights.push([e.x, e.y - 25, 85, 0.9]); g.globalCompositeOperation = 'lighter'; for (let j = 0; j < 3; j++) { const s = hgt * (0.3 + 0.1 * Math.sin(t * 13 + j * 2 + e.id)); g.globalAlpha = 0.55; g.drawImage(glow('#ff7a26'), e.x + (j - 1) * hgt * 0.16 - s / 2, e.y - hgt * (0.35 + 0.18 * j) - s / 2, s, s * 1.3); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    if (e.f & 1024) { const y = e.y - hgt * 0.45 - fly, R = Math.max(26, hgt * 0.36); g.strokeStyle = '#ff3b52'; g.lineWidth = 4; for (let j = 0; j < 4; j++) { const an = t * 1.6 + j * 1.571; g.beginPath(); g.arc(e.x, y, R, an, an + 1.05); g.stroke(); g.beginPath(); g.moveTo(e.x + Math.cos(an - 0.26) * R * 0.7, y + Math.sin(an - 0.26) * R * 0.7); g.lineTo(e.x + Math.cos(an - 0.26) * R * 1.25, y + Math.sin(an - 0.26) * R * 1.25); g.stroke(); } }
     if (e.f & 8 && !(e.f & 16)) { g.fillStyle = '#f3e7b0'; for (let j = 0; j < 3; j++) { const an = t * 5 + j * 2.1; g.beginPath(); g.arc(e.x + Math.cos(an) * 16, e.y - hgt - 2 + Math.sin(an) * 5, 3, 0, 7); g.fill(); } }
     if (!m.boss && (e.hp < 100 || el || e.sh > 0) && !veil) bar(e.x, e.y - hgt - fly - 6, el ? 52 : 32, e.hp / 100, el ? '#f0a93a' : '#c23a3a', e.sh / 100);
     if (el && !veil) { g.font = '700 15px Rajdhani, sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.strokeStyle = '#000'; const s = AFFIX_IDS.filter((_, i) => e.af >> i & 1).map(a => AFFIX[a][0]).join(' '); g.strokeText(s, e.x, e.y - hgt - fly - 14); g.fillStyle = '#f3d45c'; g.fillText(s, e.x, e.y - hgt - fly - 14); }
@@ -258,34 +284,72 @@ export function mountDreadgate(el, ctx) {
       else if (f.k === 'rime') { g.globalAlpha = (1 - v) * 0.35; g.strokeStyle = '#8fdcff'; g.lineWidth = 6; const r = f.r * (0.4 + 0.6 * v); g.beginPath(); g.ellipse(f.x, f.y, r, r, 0, 0, 7); g.stroke(); g.globalAlpha = (1 - v) * 0.16; g.drawImage(glow('#8fdcff'), f.x - f.r, f.y - f.r, f.r * 2, f.r * 2); }
       else if (f.k === 'zap') { g.globalAlpha = 1 - v; g.strokeStyle = '#8d6bff'; g.lineWidth = f.big ? 16 : 7; bolt(f.a, f.b, f.s, f.big); g.strokeStyle = '#f2ecff'; g.lineWidth = f.big ? 5 : 2.4; bolt(f.a, f.b, f.s, f.big); }
       else if (f.k === 'line') { g.globalAlpha = 1 - v; g.strokeStyle = f.col; g.lineWidth = f.w * (1 - v) + 1; g.beginPath(); g.moveTo(f.a[0], f.a[1]); g.lineTo(f.b[0], f.b[1]); g.stroke(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); }
+      else if (f.k === 'cage') { g.globalCompositeOperation = 'source-over'; const up = Math.min(1, f.t * 6) * Math.min(1, (f.life - f.t) * 3); for (let j = 0; j < 20; j++) { const an = j / 20 * 6.283, x = f.x + Math.cos(an) * f.r, y = f.y + Math.sin(an) * f.r * 0.72, hh = (44 + (j * 37 % 5) * 7) * up, lean = Math.cos(an) * -13 * up; g.fillStyle = '#1a1710'; g.beginPath(); g.moveTo(x - 9, y + 2); g.lineTo(x + lean, y - hh - 3); g.lineTo(x + 9, y + 2); g.fill(); g.fillStyle = j % 2 ? '#cfc6a8' : '#e2dabd'; g.beginPath(); g.moveTo(x - 6, y); g.lineTo(x + lean, y - hh); g.lineTo(x + 5, y); g.fill(); } g.globalCompositeOperation = 'lighter'; }
       else if (f.k === 'rain') { g.globalAlpha = Math.min(1, (f.life - f.t) * 3) * 0.9; g.strokeStyle = '#d9f2c2'; g.lineWidth = 2.5; for (let j = 0; j < 14; j++) { const an = (j * 2.4 + Math.floor(t * 12 + j) * 1.7), rr = f.r * ((j * 0.37 + Math.floor(t * 12 + j) * 0.61) % 1), z = (t * 12 + j) % 1, x = f.x + Math.cos(an) * rr, y = f.y + Math.sin(an) * rr * 0.8 - (1 - z) * 160; g.beginPath(); g.moveTo(x + 6, y - 34); g.lineTo(x, y); g.stroke(); } }
     }
     g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.textAlign = 'center';
     for (let i = nums.length - 1; i >= 0; i--) { const n = nums[i]; n.t += dt; if (n.t > 1.1) { nums.splice(i, 1); continue; } g.globalAlpha = Math.min(1, (1.1 - n.t) * 2.5); g.font = `700 ${n.big ? 27 : 19}px Rajdhani, sans-serif`; g.lineWidth = 5; g.strokeStyle = '#000c'; const y = n.y - n.t * 42; g.strokeText(n.s, n.x, y); g.fillStyle = n.col; g.fillText(n.s, n.x, y); }
     g.globalAlpha = 1;
-    // the boss's name and health across the top
+    // the boss's name and health across the top, always in the same place
+    g.save(); g.setTransform(S, 0, 0, S, 0, 0);
     for (const e of byId.values()) if (MOBS[MOB_IDS[e.k]].boss) { g.fillStyle = '#0009'; g.fillRect(150, 26, 600, 44); g.fillStyle = '#3a0a0d'; g.fillRect(160, 52, 580, 11); g.fillStyle = '#c23a3a'; g.fillRect(160, 52, 5.8 * e.hp, 11); g.font = '700 22px Rajdhani, sans-serif'; g.fillStyle = '#f0e2c4'; g.fillText(MOBS[MOB_IDS[e.k]].name, W / 2, 46); break; }
+    g.restore();
   }
+
+  // what the selected tower would become: the next level, or the final form being looked at
+  const nextOf = t => { if (!t || t[5] !== seat || t[4]) return null; const T = TOWERS[TOWER_IDS[t[2]]]; return t[3] < 3 ? T.lv[t[3]] : pickF ? T[pickF] : null; };
 
   // ---------- controls ----------
   let aimAt = null;
-  const toMap = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]; };
-  const setSel = s => { sel = s; pickK = null; rally = 0; hoverRange = null; seen.panel = ''; drawPanel(); };
-  cv.addEventListener('pointermove', e => { if (aim) aimAt = toMap(e); });
-  cv.addEventListener('pointerdown', e => {
-    if (!cur || cur.ph === 'over' || cur.ph === 'heroes') return; const [x, y] = toMap(e); e.preventDefault();
+  const rel = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const toMap = e => { const [x, y] = rel(e); return [Z.x + x * W / Z.k, Z.y + y * H / Z.k]; };
+  const setSel = s => { sel = s; pickK = null; pickF = ''; rally = 0; seen.panel = ''; drawPanel(); };
+  const live = () => cur && cur.ph !== 'over' && cur.ph !== 'heroes';
+  function tapAt(x, y) {
+    if (!live()) return;
     if (aim) { send({ cast: 1, x: Math.round(x), y: Math.round(y) }); aim = false; seen.side = ''; drawSide(); return; }
     if (rally) { send({ rally, x: Math.round(x), y: Math.round(y) }); rally = 0; seen.panel = ''; drawPanel(); return; }
     let best = -1, bd = 1e9; MAPS[cur.map].plots.forEach((p, i) => { const t = towers.some(a => a[1] === i), d = Math.hypot(p[0] - x, (p[1] - (t ? 26 : 0) - y) * (t ? 0.8 : 1)); if (d < bd) { bd = d; best = i; } });
     if (bd < 56) { const a = towers.find(q => q[1] === best); setSel(a ? { t: a[0] } : sel?.plot === best ? null : { plot: best }); return; }
     if (sel) { setSel(null); return; }
     send({ move: 1, x: Math.round(x), y: Math.round(y) }); ring(x, y, 26, '#f3d45c', 0.35, 3);
+  }
+  const ping = (x, y) => { if (coop && live()) { send({ ping: 1, x: Math.round(x), y: Math.round(y) }); buzz(30); } };
+  // one finger taps, or drags the map when zoomed in; two fingers zoom; holding still points something out to the team
+  const pts = new Map(); let gest = null, holdT = 0;
+  const endHold = () => { clearTimeout(holdT); holdT = 0; };
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('pointerdown', e => {
+    if (!live()) return; e.preventDefault(); if (e.button === 2) { ping(...toMap(e)); return; } if (e.button) return;
+    try { cv.setPointerCapture(e.pointerId); } catch { } pts.set(e.pointerId, [e.clientX, e.clientY]); endHold();
+    if (pts.size === 1) { gest = { x: e.clientX, y: e.clientY, k: 'tap' }; if (aim) aimAt = toMap(e); else if (coop && !rally) { const at = toMap(e); holdT = setTimeout(() => { if (gest?.k === 'tap') { gest.k = 'held'; ping(...at); } }, 450); } }
+    else if (pts.size === 2) { const [a, b] = [...pts.values()]; gest = { k: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, z: Z.k, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; }
   });
+  cv.addEventListener('pointermove', e => {
+    if (aim) aimAt = toMap(e); const q = pts.get(e.pointerId); if (!q || !gest) return; const r = cv.getBoundingClientRect(), dx = e.clientX - q[0], dy = e.clientY - q[1];
+    if (gest.k === 'pinch') {
+      q[0] = e.clientX; q[1] = e.clientY; if (pts.size !== 2) return; const [a, b] = [...pts.values()], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      Z.x -= (m[0] - gest.m[0]) / r.width * W / Z.k; Z.y -= (m[1] - gest.m[1]) / r.height * H / Z.k; gest.m = m;
+      zoomAt(gest.z * Math.hypot(a[0] - b[0], a[1] - b[1]) / gest.d, (m[0] - r.left) / r.width, (m[1] - r.top) / r.height); return;
+    }
+    if (gest.k === 'tap' && Math.hypot(e.clientX - gest.x, e.clientY - gest.y) > 9) { gest.k = aim ? 'aim' : 'pan'; endHold(); }
+    if (gest.k === 'pan') { Z.x -= dx / r.width * W / Z.k; Z.y -= dy / r.height * H / Z.k; fitZ(); }
+    q[0] = e.clientX; q[1] = e.clientY;
+  });
+  const up = e => {
+    if (!pts.delete(e.pointerId)) return; endHold(); const k = gest?.k;
+    if (e.type === 'pointerup' && (k === 'tap' || k === 'aim')) tapAt(...toMap(e));
+    else if (e.type === 'pointerup' && k === 'pan' && Z.k === 1) tapAt(...toMap(e));   // nothing to drag when the whole map shows: a sloppy tap is still a tap
+    if (!pts.size) gest = null; else if (k !== 'pinch') gest = { k: 'done' };
+  };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('wheel', e => { if (!live()) return; e.preventDefault(); zoomAt(Z.k * Math.exp(-e.deltaY * 0.0016), ...rel(e)); }, { passive: false });
   const useSkill = () => { if (cur?.pa) { say('Resume first'); return; } if (!cur?.me || cur.me.sk > 0 || cur.H[seat][5]) return; aim = !aim; aimAt = null; seen.side = ''; drawSide(); };
+  const useTwo = () => { if (cur?.pa) { say('Resume first'); return; } const q = cur?.H?.[seat]; if (!cur?.me || !q || q[5]) return; const T = HEROES[HERO_IDS[q[0]]].two; if (q[6] < TWO_AT) { say(`${T.name}: ${T.info}. Unlocks when your hero reaches level ${TWO_AT}`); return; } if (cur.me.s2 > 0) return; send({ two: 1 }); };
   const buildIt = k => { if (sel?.plot == null) return; send({ build: sel.plot, k }); const p = sel.plot; setTimeout(() => { if (sel?.plot === p) { const a = towers.find(q => q[1] === p); if (a) setSel({ t: a[0] }); } }, 260); };
   const kd = e => {
     if (e.target.matches?.('input,textarea') || !cur) return; const c = e.code;
-    if (c === 'Space' || c === 'KeyQ') { useSkill(); e.preventDefault(); } else if (c === 'Escape') { aim = false; seen.side = ''; setSel(null); drawSide(); } else if (c === 'KeyN') send({ next: 1 }); else if (c === 'KeyP') pause(!cur.pa);
+    if (c === 'Space' || c === 'KeyQ') { useSkill(); e.preventDefault(); } else if (c === 'KeyE') useTwo(); else if (c === 'Escape') { aim = false; seen.side = ''; setSel(null); drawSide(); } else if (c === 'KeyN') send({ next: 1 }); else if (c === 'KeyP') pause(!cur.pa);
     else if (/^Digit[1-7]$/.test(c)) { const n = +c[5] - 1; if (cur.me?.of && cur.ph === 'build') { if (n < 3) send({ pick: n }); } else if (sel?.plot != null) buildIt(TOWER_IDS[n]); }
     else if (c === 'KeyU' && sel?.t) send({ up: sel.t, form: 'a' });
   };
@@ -297,8 +361,16 @@ export function mountDreadgate(el, ctx) {
   const pause = on => { if (cur?.ph === 'wave' || cur?.ph === 'build') send({ pause: on ? 1 : 0 }); };
   function drawPause() {
     const c = cur, k = c.ph === 'over' ? 0 : c.pa; if (k === seen.pause) return; seen.pause = k; wrap.classList.toggle('paused', !!k);
-    if (k) put(hold, h('b', null, 'Paused'), h('span', null, solo ? 'You can still build and upgrade' : k - 1 === seat ? 'You paused it. Everyone can still build' : `${ctx.players[k - 1].name} paused it. You can still build`), h('button', { class: 'dg-b go', onclick: () => pause(false) }, 'Resume'));
+    if (k) put(hold, h('b', null, 'Paused'), h('span', null, solo ? 'You can still build and upgrade' : k - 1 === seat ? 'You paused it. Everyone can still build' : `${ctx.players[k - 1].name} paused it. You can still build`), h('div', { class: 'dg-row' }, h('button', { class: 'dg-b' + (save.music === false ? '' : ' on'), 'aria-pressed': String(save.music !== false), onclick: () => { save.music = save.music === false; store(save); seen.pause = -1; drawPause(); tune(); } }, save.music === false ? 'Music off' : 'Music on'), h('button', { class: 'dg-b go', onclick: () => pause(false) }, 'Resume')));
   }
+  // the music sits well under the fighting, drops while paused, and follows the game's mute button
+  function tune() {
+    const want = save.music !== false && live() && !document.hidden && !isMuted();
+    if (want && !music) { music = loopSound('dg-music'); music?.set(0, 1); }
+    if (!want && music) { music.stop(); music = null; }
+    music?.set(cur.pa ? 0.07 : cur.ph === 'wave' ? 0.2 : 0.15, 1);
+  }
+  const tuner = setInterval(tune, 700);
   // on your own, leaving the game (a call, another app, a locked phone) pauses it
   const away = () => { if (document.hidden && solo && cur && !cur.pa) pause(true); };
   document.addEventListener('visibilitychange', away);
@@ -313,19 +385,23 @@ export function mountDreadgate(el, ctx) {
   }
   function drawSide() {
     const c = cur, me = c.me; if (!me) return; const q = c.H[seat], id = HERO_IDS[q[0]], d = HEROES[id];
-    const k = [q[0], q[3], q[5], q[6], me.xp, Math.ceil(me.sk), aim, me.rl.length, c.H.map(o => [o[0], o[5] > 0, o[6], coop ? o[7] >> 3 : 0]).join(), c.w, wrap.classList.contains('wide')].join(); if (k === seen.side) return; seen.side = k;
+    const k = [q[0], q[3], q[5], q[6], me.xp, Math.ceil(me.sk), Math.ceil(me.s2), aim, me.rl.length, c.H.map(o => [o[0], o[5] > 0, o[6], coop ? o[7] >> 3 : 0]).join(), c.w, wrap.classList.contains('wide')].join(); if (k === seen.side) return; seen.side = k;
     const ready = me.sk <= 0 && !q[5];
-    const pct = 100 - me.sk / me.scd * 100;
+    const pct = 100 - me.sk / me.scd * 100, own2 = q[6] >= TWO_AT, ready2 = own2 && me.s2 <= 0 && !q[5], pct2 = own2 ? 100 - me.s2 / me.s2d * 100 : 0;
     put(side,
       h('div', { class: 'dg-hero' }, icon('p_' + id, 'pt'), h('div', { class: 'dg-hi' }, h('b', null, d.name, h('small', null, ` Lv ${q[6]}`)), h('i', { class: 'hp' }, h('u', { style: { width: q[3] + '%' } })), h('i', { class: 'xp' }, h('u', { style: { width: me.xp + '%' } })), h('span', null, q[5] ? `Back in ${q[5]}s` : aim ? 'Tap the map to use it' : 'Tap the ground to move')),
-        h('button', { class: 'dg-skill' + (ready ? ' ready' : '') + (aim ? ' on' : ''), title: `${d.skill}: ${d.sinfo} (Space)`, onclick: useSkill, style: { backgroundImage: `linear-gradient(0deg, ${aim ? '#a4423a' : '#5b1a16'} ${pct}%, #15110e ${pct}%)` } }, h('b', null, ready ? d.skill : q[5] ? '' : Math.ceil(me.sk) + 's'))),
+        h('button', { class: 'dg-skill' + (ready ? ' ready' : '') + (aim ? ' on' : ''), title: `${d.skill}: ${d.sinfo} (Space)`, onclick: useSkill, style: { backgroundImage: `linear-gradient(0deg, ${aim ? '#a4423a' : '#5b1a16'} ${pct}%, #15110e ${pct}%)` } }, ready ? h('b', null, d.skill) : q[5] ? null : [h('b', null, Math.ceil(me.sk) + 's'), h('small', { class: 'nm' }, d.skill)]),
+        h('button', { class: 'dg-skill two' + (ready2 ? ' ready' : ''), title: `${d.two.name}: ${d.two.info} (E)`, onclick: useTwo, style: { backgroundImage: `linear-gradient(0deg, #1d3f4a ${pct2}%, #0f1315 ${pct2}%)` } }, !own2 ? [h('small', null, `Level ${TWO_AT}`), h('small', { class: 'nm' }, d.two.name)] : ready2 ? h('b', null, d.two.name) : q[5] ? null : [h('b', null, Math.ceil(me.s2) + 's'), h('small', { class: 'nm' }, d.two.name)])),
       me.rl.length ? h('div', { class: 'dg-rel' }, me.rl.map(r => h('button', { style: { color: RAR[RELICS[r][2]] }, onclick: () => say(`${RELICS[r][0]}: ${RELICS[r][1]}`, 'r' + RELICS[r][2]) }, RELICS[r][0]))) : null,
       coop ? h('div', { class: 'dg-team' }, c.H.map((o, i) => i === seat ? null : h('button', { title: 'Give 50 gold', disabled: me.g < 50 ? '' : null, onclick: () => send({ give: i }) }, icon('p_' + HERO_IDS[o[0]], 'xs'), h('span', null, h('b', { style: { color: COLORS[i % COLORS.length] } }, ctx.players[i].name), h('small', null, o[5] ? 'fallen' : `Lv ${o[6]} · ${o[7]} gold`)), h('em', null, '+50')))) : null,
       ...(wrap.classList.contains('wide') ? [] : nextWave(true)));
   }
   const line = (a, b) => h('span', null, a + ' ', h('b', null, b));
-  function facts(k, s, buff = {}) {
-    const m = 1 + (buff[TOWERS[k].type] || 0), out = [];
+  const facts = (k, s, buff) => factList(k, s, buff).map(([a, b]) => line(a, b));
+  // only what the upgrade changes, old and new
+  const gains = (k, s, n, buff) => { const was = Object.fromEntries(factList(k, s, buff)); return factList(k, n, buff).filter(([a, b]) => was[a] !== b).map(([a, b]) => h('span', null, a + ' ', was[a] ? h('i', null, was[a] + ' → ') : null, h('b', { class: 'up' }, b))); };
+  function factList(k, s, buff = {}) {
+    const m = 1 + (buff[TOWERS[k].type] || 0), out = [], line = (a, b) => [a, b];
     if (s.dmg && k !== 'frost') out.push(line('Damage', s.cone ? `${Math.round(s.dmg * m / s.rate)}/s` : String(Math.round(s.dmg * m)) + (s.multi ? ` ×${s.multi}` : ''))); if (s.dps) out.push(line('Poison', `${Math.round(s.dps * m)}/s`));
     if (s.slow) out.push(line('Slow', Math.round(s.slow * 100) + '%')); if (s.rate && !s.aura && !s.cone && k !== 'crypt') out.push(line('Every', (s.rate / (1 + (buff.rate || 0))).toFixed(1) + 's')); if (s.units) out.push(line('Soldiers', `${s.units} × ${Math.round(s.uhp * (1 + (buff.unit || 0)))} hp`)); if (s.jumps > 1) out.push(line('Jumps', String(s.jumps + (buff.jumps || 0)))); if (s.buff) out.push(line('Boost', `+${Math.round(s.buff * 100)}%`)); out.push(line('Range', String(Math.round(s.range * (1 + (buff.range || 0))))));
     return out;
@@ -338,7 +414,7 @@ export function mountDreadgate(el, ctx) {
   }
   function drawPanel() {
     const c = cur; if (!c?.me) return; const g0 = c.me.g; let t = sel?.t ? tw(sel.t) : null; if (sel?.t && !t) sel = null; if (sel?.plot != null) { const a = towers.find(q => q[1] === sel.plot); if (a) { sel = { t: a[0] }; t = a; pickK = null; } }
-    const k = [sel?.plot, sel?.t, pickK, rally, t?.slice(0, 9).join(), t ? num(t[9]) : '', sel ? TOWER_IDS.map(x => +(g0 >= price(TOWERS[x].lv[0].cost))).join('') + (t && !t[4] ? [t[3] < 3 ? TOWERS[TOWER_IDS[t[2]]].lv[t[3]].cost : TOWERS[TOWER_IDS[t[2]]].a.cost, TOWERS[TOWER_IDS[t[2]]].b.cost].map(x => +(g0 >= price(x))).join('') : '') : c.w + c.ph + c.map].join('|');
+    const k = [sel?.plot, sel?.t, pickK, pickF, rally, t?.slice(0, 9).join(), t ? num(t[9]) : '', sel ? TOWER_IDS.map(x => +(g0 >= price(TOWERS[x].lv[0].cost))).join('') + (t && !t[4] ? [t[3] < 3 ? TOWERS[TOWER_IDS[t[2]]].lv[t[3]].cost : TOWERS[TOWER_IDS[t[2]]].a.cost, TOWERS[TOWER_IDS[t[2]]].b.cost].map(x => +(g0 >= price(x))).join('') : '') : c.w + c.ph + c.map].join('|');
     if (k === seen.panel) return; seen.panel = k; wrap.classList.toggle('sel', !!sel);
     const close = h('button', { class: 'dg-x', title: 'Close', onclick: () => setSel(null) }, '×');
     if (!sel) {   // nothing chosen: what comes next
@@ -352,8 +428,8 @@ export function mountDreadgate(el, ctx) {
     }
     const kind = TOWER_IDS[t[2]], T = TOWERS[kind], form = t[4] ? (t[4] === 1 ? 'a' : 'b') : '', s = statOf(kind, t[3], form), mine = t[5] === seat, act = [];
     if (mine && !form) {
-      if (t[3] < 3) { const n = T.lv[t[3]], cost = price(n.cost); act.push(h('button', { class: 'dg-up', disabled: g0 < cost ? '' : null, onclick: () => send({ up: t[0] }) }, icon(TSPR(kind, t[3] + 1), 'tw'), h('span', null, h('b', null, `Level ${t[3] + 1}`), h('small', { class: 'dg-facts' }, facts(kind, n, c.me.mod))), h('em', null, String(cost)))); }
-      else for (const f of ['a', 'b']) { const n = T[f], cost = price(n.cost); act.push(h('button', { class: 'dg-up form', disabled: g0 < cost ? '' : null, onclick: () => send({ up: t[0], form: f }) }, icon(TSPR(kind, 3, f === 'a' ? 1 : 2), 'tw'), h('span', null, h('b', null, n.name), h('small', null, n.info)), h('em', null, String(cost)))); }
+      if (t[3] < 3) { const n = T.lv[t[3]], cost = price(n.cost); act.push(h('button', { class: 'dg-up', disabled: g0 < cost ? '' : null, onclick: () => send({ up: t[0] }) }, icon(TSPR(kind, t[3] + 1), 'tw'), h('span', null, h('b', null, `Level ${t[3] + 1}`), h('small', { class: 'dg-facts' }, gains(kind, s, n, c.me.mod))), h('em', null, String(cost)))); }
+      else for (const f of ['a', 'b']) { const n = T[f], cost = price(n.cost); act.push(h('button', { class: 'dg-up form' + (pickF === f ? ' on' : '') + (g0 < cost ? ' poor' : ''), onclick: () => { if (pickF === f) { if (g0 >= cost) send({ up: t[0], form: f }); else say('Not enough gold'); } else { pickF = f; seen.panel = ''; drawPanel(); } } }, icon(TSPR(kind, 3, f === 'a' ? 1 : 2), 'tw'), h('span', null, h('b', null, n.name), h('small', null, n.info), pickF === f ? h('small', { class: 'dg-facts' }, gains(kind, s, n, c.me.mod)) : null), h('em', null, pickF === f && g0 >= cost ? h('small', null, 'Buy') : null, String(cost)))); }
     }
     put(panel, h('div', { class: 'dg-ph' }, h('b', null, form ? T[form].name : T.name, h('small', null, form ? '' : ` Level ${t[3]}`)), mine ? null : h('span', { style: { color: COLORS[t[5] % COLORS.length] } }, `${ctx.players[t[5]].name}'s`), close),
       h('div', { class: 'dg-facts' }, facts(kind, s, mine ? c.me.mod : {}), kind !== 'eye' && kind !== 'crypt' ? line('Dealt', num(t[9])) : null), act.length ? h('div', { class: 'dg-ups' }, act) : mine ? h('p', null, form ? T[form].info : '') : null,
@@ -362,12 +438,14 @@ export function mountDreadgate(el, ctx) {
 
   // ---------- full-screen moments ----------
   function drawOver() {
-    const c = cur, key = c.ph === 'heroes' ? 'h' + c.H.map(q => q.join('.')).join() + c.pt : c.done ? 'd' : c.me?.of && c.ph === 'build' ? 'r' + c.me.of.join() + c.pt : ''; if (key === seen.over) return; seen.over = key;
+    const c = cur, key = treeOpen ? 't' + JSON.stringify(save.tree) + treeSel : c.ph === 'heroes' ? 'h' + c.H.map(q => q.join('.')).join() + c.pt : c.done ? 'd' : c.me?.of && c.ph === 'build' ? 'r' + c.me.of.join() + c.pt : ''; if (key === seen.over) return; seen.over = key;
     over.className = 'dg-over' + (key ? ' on' : '') + (key[0] === 'r' ? ' soft' : ''); if (!key) { over.replaceChildren(); return; }
+    if (key[0] === 't') { drawTree(); return; }
     if (key[0] === 'h') {
       const mine = c.H[seat], sv = save.stars[MAPS[c.map].id]?.[c.df] || 0;
-      put(over, h('div', { class: 'dg-card heroes' }, h('h2', null, MAPS[c.map].name), h('p', { class: 'dg-sub' }, `${DIFFS[c.df].name}${c.en ? ', endless' : ''}`, sv ? h('span', { class: 'dg-stars' }, ' ' + '★'.repeat(sv) + '☆'.repeat(3 - sv)) : null), h('div', { class: 'dg-heroes' }, HERO_IDS.map((id, i) => h('button', { class: mine[0] === i ? 'on' : '', disabled: mine[1] ? '' : null, onclick: () => { save.hero = id; store(save); send({ hero: id }); } }, icon('p_' + id, 'big'), h('b', null, HEROES[id].name), h('small', null, HEROES[id].info), h('small', { class: 'sk' }, `${HEROES[id].skill}: ${HEROES[id].sinfo}`), coop ? h('span', { class: 'who' }, c.H.map((q, j) => q[0] === i ? h('i', { title: ctx.players[j].name, style: { background: COLORS[j % COLORS.length], opacity: q[1] ? 1 : 0.45 } }) : null)) : null))),
-        mine[1] ? h('p', null, `Waiting for the others… ${c.pt}`) : btn(`Defend the gate`, () => { preloadSounds(SOUNDS.map(s => 'dg-' + s)); send({ hero: HERO_IDS[mine[0]], ready: 1 }); }, 'primary big'))); return;
+      put(over, h('div', { class: 'dg-card heroes' }, h('h2', null, MAPS[c.map].name), h('p', { class: 'dg-sub' }, `${DIFFS[c.df].name}${c.en ? ', endless' : ''}`, sv ? h('span', { class: 'dg-stars' }, ' ' + '★'.repeat(sv) + '☆'.repeat(3 - sv)) : null), h('div', { class: 'dg-heroes' }, HERO_IDS.map((id, i) => h('button', { class: mine[0] === i ? 'on' : '', disabled: mine[1] ? '' : null, onclick: () => { save.hero = id; store(save); send({ hero: id }); } }, icon('p_' + id, 'big'), h('b', null, HEROES[id].name), h('small', null, HEROES[id].info), h('small', { class: 'sk' }, `${HEROES[id].skill}: ${HEROES[id].sinfo}`), h('small', { class: 'sk two' }, `Level ${TWO_AT}, ${HEROES[id].two.name}: ${HEROES[id].two.info}`), coop ? h('span', { class: 'who' }, c.H.map((q, j) => q[0] === i ? h('i', { title: ctx.players[j].name, style: { background: COLORS[j % COLORS.length], opacity: q[1] ? 1 : 0.45 } }) : null)) : null))),
+        h('div', { class: 'dg-hd' }, (d => [h('p', null, d.info), h('p', null, h('b', { class: 'sk' }, d.skill), ' ' + d.sinfo), h('p', null, h('b', { class: 'sk two' }, d.two.name), ` ${d.two.info}. From level ${TWO_AT}`)])(HEROES[HERO_IDS[mine[0]]])),
+        mine[1] ? h('p', null, `Waiting for the others… ${c.pt}`) : h('div', { class: 'row center' }, treeBtn(), btn(`Defend the gate`, () => { preloadSounds([...SOUNDS, 'music'].map(s => 'dg-' + s)); send({ hero: HERO_IDS[mine[0]], tree: save.tree, ready: 1 }); }, 'primary big')))); return;
     }
     if (key[0] === 'r') {
       put(over, h('div', { class: 'dg-card relics' }, h('h2', null, 'Choose a relic'), h('div', { class: 'dg-picks' }, c.me.of.map((r, i) => { const x = RELICS[r]; return h('button', { class: 'r' + x[2], onclick: () => { snd('relic'); send({ pick: i }); } }, h('small', null, RNAME[x[2]]), h('b', null, x[0]), h('span', null, x[1])); })), h('p', null, `${c.pt}s`))); return;
@@ -375,12 +453,25 @@ export function mountDreadgate(el, ctx) {
     const d = c.done;
     if (!doneSeen) {
       doneSeen = true; snd(d.win ? 'win' : 'lose', 1); buzz(d.win ? [40, 40, 40, 40, 200] : 300); const id = MAPS[d.map].id;
-      if (d.win) { (save.stars[id] ||= {})[d.diff] = Math.max(save.stars[id][d.diff] || 0, d.stars); } if (d.endless) { const k = id + '.' + d.diff; if (d.wave > (save.best[k] || 0)) { save.best[k] = d.wave; d.record = 1; } } store(save);
+      if (d.win) { const had = starsOf(save); (save.stars[id] ||= {})[d.diff] = Math.max(save.stars[id][d.diff] || 0, d.stars); d.won = starsOf(save) - had; } if (d.endless) { const k = id + '.' + d.diff; if (d.wave > (save.best[k] || 0)) { save.best[k] = d.wave; d.record = 1; } } store(save);
     }
     put(over, h('div', { class: 'dg-card end ' + (d.win ? 'win' : 'lose') }, h('h2', null, d.win ? 'The gate holds' : d.endless ? `The gate fell on wave ${d.wave}` : 'The gate has fallen'), d.win ? h('div', { class: 'dg-stars big' }, '★'.repeat(d.stars) + '☆'.repeat(3 - d.stars)) : null,
-      h('p', null, `${MAPS[d.map].name}, ${DIFFS[d.diff].name}. ${d.win ? `${d.lives} gate health left.` : `You reached wave ${d.wave}.`} ${d.kills} monsters slain.${d.record ? ' New best.' : ''}`),
+      h('p', null, `${MAPS[d.map].name}, ${DIFFS[d.diff].name}. ${d.win ? `${d.lives} gate health left.` : `You reached wave ${d.wave}.`} ${d.kills} monsters slain.${d.record ? ' New best.' : ''}${d.won ? ` ${d.won} new ${d.won === 1 ? 'star' : 'stars'} for the skill tree.` : ''}`),
       h('div', { class: 'dg-tbl' }, d.table.map(r => h('div', { class: r.seat === seat ? 'me' : '' }, icon('p_' + r.hero, 'xs'), h('b', { style: { color: COLORS[r.seat % COLORS.length] } }, r.name), h('span', null, `Lv ${r.hl}`), h('span', null, `${num(r.dmg)} damage`), h('span', null, `${r.kills} kills`)))),
-      ctx.host ? h('div', { class: 'row center' }, btn(d.win ? 'Play again' : 'Try again', () => ctx.again(), 'primary'), btn('Lobby', () => ctx.lobby(), 'ghost')) : h('p', { class: 'muted' }, 'Waiting for the host')));
+      ctx.host ? h('div', { class: 'row center' }, btn(d.win ? 'Play again' : 'Try again', () => ctx.again(), 'primary'), treeBtn(), btn('Lobby', () => ctx.lobby(), 'ghost')) : h('div', { class: 'row center' }, treeBtn(), h('p', { class: 'muted' }, 'Waiting for the host'))));
+  }
+
+  // ---------- the skill tree: stars bought for good, taken back for free ----------
+  const left = () => starsOf(save) - treeCost(save.tree);
+  const treeBtn = () => { const n = left(); return btn(n ? `Skill tree (★ ${n})` : 'Skill tree', () => { treeOpen = true; drawOver(); }, 'big'); };
+  const tIcon = (b, i) => ({ backgroundImage: `url(${asset('assets/dreadgate/i_tree.webp')})`, backgroundPosition: `${i / 3 * 100}% ${TREE_IDS.indexOf(b) / 3 * 100}%` });
+  function drawTree() {
+    const free = left(), [sb, si] = treeSel, [name, info, cost] = TREE[sb].nodes[si], own = save.tree[sb] > si, open = save.tree[sb] === si;
+    const set = f => { f(); store(save); drawOver(); };
+    put(over, h('div', { class: 'dg-card tree' }, h('h2', null, 'Skill tree'), h('p', null, h('span', { class: 'dg-stars' }, `★ ${free}`), ` to spend, ${starsOf(save)} earned. Each map gives up to 3 on every difficulty.`),
+      h('div', { class: 'dg-tree' }, TREE_IDS.map(b => h('div', { class: 'br b-' + b }, h('b', null, TREE[b].name), h('div', { class: 'nodes' }, TREE[b].nodes.map((n, i) => h('button', { class: (save.tree[b] > i ? 'own' : save.tree[b] === i ? 'open' : 'lock') + (sb === b && si === i ? ' on' : ''), 'aria-label': `${n[0]}, ${save.tree[b] > i ? 'owned' : n[2] + ' stars'}`, onclick: () => { treeSel = [b, i]; drawOver(); } }, h('i', { style: tIcon(b, i) }), h('small', null, save.tree[b] > i ? '✓' : `★ ${n[2]}`))))))),
+      h('div', { class: 'dg-node' }, h('i', { style: tIcon(sb, si) }), h('div', null, h('b', null, name), h('span', null, info)), own ? h('em', null, 'Owned') : h('button', { class: 'dg-b go', disabled: open && free >= cost ? null : '', onclick: () => set(() => { save.tree[sb]++; if (si < 3) treeSel = [sb, si + 1]; snd('upgrade'); }) }, open ? free >= cost ? `Buy ★ ${cost}` : `Needs ★ ${cost}` : 'Locked')),
+      h('div', { class: 'row center' }, btn('Take all back', () => set(() => { save.tree = cleanTree(); treeSel = ['war', 0]; }), 'ghost'), btn('Done', () => { treeOpen = false; drawOver(); }, 'primary big'))));
   }
 
   // ---------- frames from the host ----------
@@ -394,5 +485,5 @@ export function mountDreadgate(el, ctx) {
   }
   let sent = false;
   raf = requestAnimationFrame(frame);
-  return { update, destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); }, _dbg: () => ({ cur, towers, S }) };
+  return { update, destroy() { alive = false; cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); clearInterval(tuner); endHold(); music?.stop(); }, _dbg: () => ({ cur, towers, S, Z, music }) };
 }

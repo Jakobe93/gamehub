@@ -74,12 +74,26 @@ const SELL = 0.7;
 
 // ---------- heroes ----------
 export const HEROES = {
-  warden: { name: 'Oathkeeper', info: 'Armoured and slow to die. Holds three monsters at once.', hp: 440, dmg: 22, rate: 0.9, range: 34, sp: 125, hold: 3, arm: 0.3, type: 'steel', skill: 'Leap Slam', sinfo: 'Leaps anywhere and stuns everything he lands on', cd: 26 },
-  witch: { name: 'Ash Witch', info: 'Throws fire from a distance.', hp: 240, dmg: 24, rate: 1, range: 165, sp: 130, hold: 1, type: 'magic', splash: 34, skill: 'Meteor', sinfo: 'Drops a meteor and leaves the ground burning', cd: 30 },
-  hunter: { name: 'Nightstalker', info: 'Fast arrows, sees veiled monsters from far away.', hp: 260, dmg: 14, rate: 0.45, range: 200, sp: 160, hold: 1, type: 'steel', sight: 230, skill: 'Black Rain', sinfo: 'Arrows rain on one spot for three seconds', cd: 28 },
-  caller: { name: 'Bonecaller', info: 'Drains life and raises the dead.', hp: 280, dmg: 20, rate: 0.95, range: 150, sp: 125, hold: 1, type: 'plague', leech: 0.35, skill: 'Raise Dead', sinfo: 'Five skeletons claw out of the ground to fight for a while', cd: 30 },
+  warden: { name: 'Oathkeeper', info: 'Armoured and slow to die. Holds three monsters at once.', hp: 440, dmg: 22, rate: 0.9, range: 34, sp: 125, hold: 3, arm: 0.3, type: 'steel', skill: 'Leap Slam', sinfo: 'Leaps anywhere and stuns everything he lands on', cd: 26, two: { name: 'Rallying Cry', info: 'Towers around him fire 35% faster for 8 seconds, and he and his soldiers heal', cd: 38 } },
+  witch: { name: 'Ash Witch', info: 'Throws fire from a distance.', hp: 240, dmg: 24, rate: 1, range: 165, sp: 130, hold: 1, type: 'magic', splash: 34, skill: 'Meteor', sinfo: 'Drops a meteor and leaves the ground burning', cd: 30, two: { name: 'Ring of Fire', info: 'Burns everything around her and throws it back down the road', cd: 34 } },
+  hunter: { name: 'Nightstalker', info: 'Fast arrows, sees veiled monsters from far away.', hp: 260, dmg: 14, rate: 0.45, range: 200, sp: 160, hold: 1, type: 'steel', sight: 230, skill: 'Black Rain', sinfo: 'Arrows rain on one spot for three seconds', cd: 28, two: { name: 'Death Mark', info: 'The strongest monster takes 60% more damage from everyone for 9 seconds', cd: 32 } },
+  caller: { name: 'Bonecaller', info: 'Drains life and raises the dead.', hp: 280, dmg: 20, rate: 0.95, range: 150, sp: 125, hold: 1, type: 'plague', leech: 0.35, skill: 'Raise Dead', sinfo: 'Five skeletons claw out of the ground to fight for a while', cd: 30, two: { name: 'Bone Prison', info: 'Locks everything around him in place for 3 seconds', cd: 36 } },
 };
 export const HERO_IDS = Object.keys(HEROES);
+export const TWO_AT = 3;   // hero level that unlocks the second skill
+
+// ---------- the skill tree: stars buy these for good ----------
+// each branch is bought from the top down; the number is its price in stars
+export const TREE = {
+  war: { name: 'War', nodes: [['Sharpened Steel', '+6% steel damage', 1, { steel: 0.06 }], ['Drilled Ranks', 'Soldiers: +20% health and damage', 2, { unit: 0.2 }], ['Long Sights', '+5% tower range', 3, { range: 0.05 }], ['Killing Blow', 'Towers have an 8% chance to hit for 2.5 times the damage', 4, { crit: 0.08 }]] },
+  arcane: { name: 'Sorcery', nodes: [['Old Words', '+6% magic damage', 1, { magic: 0.06 }], ['Virulence', '+12% plague damage', 2, { plague: 0.12 }], ['Deep Cold', 'Your slows are 15% stronger', 3, { slow: 0.15 }], ['Quickening', 'Towers attack 8% faster', 4, { rate: 0.08 }]] },
+  hero: { name: 'Hero', nodes: [['Scarred Hide', 'Hero: +20% health', 1, { hhp: 0.2 }], ['Cruelty', 'Hero: +25% damage', 2, { hdmg: 0.25 }], ['Focus', 'Hero skills recharge 12% faster', 3, { cd: 0.12 }], ['Veteran', 'Your hero starts at level 3, with the second skill ready', 4, { vet: 1 }]] },
+  fortune: { name: 'Fortune', nodes: [['Full Purse', 'Start with 40 more gold', 1, { start: 40 }], ['Haggler', 'Building and upgrading costs 4% less', 2, { cheap: 0.04 }], ['Toll', '+7% gold from kills', 3, { gold: 0.07 }], ['Thicker Gate', 'The gate starts with 3 more health (once per team)', 4, { gate: 3 }]] },
+};
+export const TREE_IDS = Object.keys(TREE);
+// how many of each branch somebody owns: {war: 2, hero: 1}. Anything odd counts as nothing
+export const cleanTree = t => { const o = {}; for (const b of TREE_IDS) { const n = t && Number.isInteger(t[b]) ? t[b] : 0; o[b] = n < 0 ? 0 : n > TREE[b].nodes.length ? TREE[b].nodes.length : n; } return o; };
+export const treeCost = t => TREE_IDS.reduce((a, b) => a + TREE[b].nodes.slice(0, t[b] || 0).reduce((x, n) => x + n[2], 0), 0);
 
 // ---------- relics: magic (blue), rare (yellow), unique (orange) ----------
 export const RELICS = {
@@ -99,28 +113,28 @@ export const RELIC_IDS = Object.keys(RELICS);
 // ---------- maps ----------
 // roads: points the road goes through; plots: where towers stand
 export const MAPS = [
-  { id: 'hollow', name: 'Hollowgrave', boss: 'gravelord', gold: 230, hp: 1.15, mobs: [['ghoul', 1], ['hound', 2], ['skeleton', 3], ['gargoyle', 5], ['bloat', 6], ['wraith', 7], ['brute', 9], ['cultist', 10]],
+  { id: 'hollow', name: 'Hollowgrave', tough: 'easy', boss: 'gravelord', gold: 230, hp: 1.15, mobs: [['ghoul', 1], ['hound', 2], ['skeleton', 3], ['gargoyle', 5], ['bloat', 6], ['wraith', 7], ['brute', 9], ['cultist', 10]],
     roads: [[[138, -29], [148, 35], [162, 100], [199, 150], [270, 178], [387, 193], [527, 199], [645, 211], [721, 240], [741, 281], [703, 326], [609, 347], [469, 355], [328, 366], [211, 389], [146, 428], [135, 463], [170, 504], [270, 530], [410, 541], [551, 547], [680, 565], [756, 604], [768, 645], [727, 697], [633, 727], [492, 738], [352, 745], [234, 769], [164, 809], [152, 846], [193, 891], [293, 920], [434, 934], [562, 946], [656, 970], [709, 1014], [741, 1072], [773, 1131]]],
     plots: [[281, 111], [434, 127], [270, 267], [398, 272], [527, 275], [639, 279], [281, 448], [410, 454], [539, 459], [662, 466], [305, 635], [434, 640], [562, 645], [668, 642], [316, 827], [445, 836], [574, 844], [703, 846], [387, 1015], [527, 1008]] },
-  { id: 'abbey', name: 'The Drowned Abbey', boss: 'matron', gold: 240, hp: 1.24, mobs: [['maggot', 1], ['ghoul', 1], ['skeleton', 2], ['bloat', 4], ['hound', 4], ['wraith', 5], ['cultist', 6], ['gargoyle', 7], ['brute', 9], ['knight', 11]],
+  { id: 'abbey', name: 'The Drowned Abbey', tough: 'easy', boss: 'matron', gold: 240, hp: 1.24, mobs: [['maggot', 1], ['ghoul', 1], ['skeleton', 2], ['bloat', 4], ['hound', 4], ['wraith', 5], ['cultist', 6], ['gargoyle', 7], ['brute', 9], ['knight', 11]],
     roads: [[[748, -29], [748, 35], [736, 100], [756, 164], [768, 217], [744, 258], [680, 281], [562, 281], [434, 272], [293, 267], [199, 281], [146, 322], [152, 375], [205, 416], [316, 443], [469, 455], [586, 457], [691, 475], [756, 516], [762, 574], [703, 621], [586, 642], [445, 633], [305, 615], [199, 621], [129, 656], [117, 709], [152, 762], [234, 797], [375, 809], [504, 811], [609, 826], [680, 867], [680, 926], [633, 973], [539, 1010], [469, 1049], [451, 1102], [451, 1154]]],
     plots: [[516, 209], [639, 209], [270, 357], [398, 361], [527, 368], [633, 373], [363, 533], [469, 539], [598, 541], [697, 551], [246, 712], [375, 717], [504, 720], [340, 902], [457, 908], [574, 908]] },
-  { id: 'cinder', name: 'Cinderpit', boss: 'tyrant', gold: 295, hp: 0.9, mobs: [['hound', 1], ['ghoul', 1], ['skeleton', 2], ['gargoyle', 3], ['brute', 5], ['cultist', 6], ['wraith', 7], ['knight', 8], ['bloat', 9]],
+  { id: 'cinder', name: 'Cinderpit', tough: 'medium', boss: 'tyrant', gold: 295, hp: 0.9, mobs: [['hound', 1], ['ghoul', 1], ['skeleton', 2], ['gargoyle', 3], ['brute', 5], ['cultist', 6], ['wraith', 7], ['knight', 8], ['bloat', 9]],
     roads: [[[111, -18], [117, 53], [129, 111], [158, 170], [223, 209], [316, 229], [381, 264], [398, 316], [396, 375], [428, 428], [448, 492], [457, 551], [504, 604], [586, 639], [656, 674], [686, 727], [668, 785], [598, 832], [504, 867], [434, 908], [412, 961], [422, 1020], [443, 1084], [445, 1131]], [[797, -18], [788, 53], [783, 111], [762, 166], [691, 211], [598, 234], [545, 275], [533, 340], [516, 393], [463, 439], [448, 492], [457, 551], [504, 604], [586, 639], [656, 674], [686, 727], [668, 785], [598, 832], [504, 867], [434, 908], [412, 961], [422, 1020], [443, 1084], [445, 1131]]],
     plots: [[466, 281], [287, 328], [176, 352], [322, 457], [199, 469], [340, 574], [211, 598], [457, 691], [334, 703], [557, 738], [270, 809], [422, 814], [650, 299], [750, 311], [656, 404], [592, 516], [551, 973], [662, 908], [316, 938], [703, 562]] },
-  { id: 'keep', name: 'Palecrown Keep', boss: 'paleking', gold: 330, hp: 0.84, mobs: [['skeleton', 1], ['hound', 1], ['ghoul', 1], ['wraith', 3], ['gargoyle', 4], ['knight', 5], ['cultist', 6], ['brute', 7], ['bloat', 8]],
+  { id: 'keep', name: 'Palecrown Keep', tough: 'hard', boss: 'paleking', gold: 330, hp: 0.84, mobs: [['skeleton', 1], ['hound', 1], ['ghoul', 1], ['wraith', 3], ['gargoyle', 4], ['knight', 5], ['cultist', 6], ['brute', 7], ['bloat', 8]],
     roads: [[[445, -29], [445, 70], [443, 135], [387, 188], [302, 223], [272, 275], [293, 328], [334, 387], [305, 434], [211, 463], [172, 506], [193, 562], [281, 600], [352, 645], [363, 715], [387, 785], [434, 841], [451, 896], [451, 973], [451, 1031]], [[445, -29], [445, 70], [445, 135], [504, 182], [592, 217], [633, 275], [609, 334], [562, 387], [586, 439], [668, 469], [727, 516], [715, 574], [633, 609], [568, 656], [551, 727], [516, 797], [463, 846], [451, 896], [451, 973], [451, 1031]]],
     plots: [[461, 252], [401, 424], [502, 424], [349, 530], [451, 553], [551, 530], [402, 656], [503, 656], [451, 759], [199, 352], [211, 668], [264, 762], [691, 352], [691, 668], [639, 762], [223, 850], [691, 851]] },
-  { id: 'gallows', name: 'Gallows Cross', boss: 'headsman', gold: 300, hp: 0.86, mobs: [['skeleton', 1], ['ghoul', 1], ['hound', 2], ['zealot', 4], ['brute', 5], ['wraith', 6], ['cultist', 7], ['knight', 8], ['gargoyle', 9]],
+  { id: 'gallows', name: 'Gallows Cross', tough: 'hard', boss: 'headsman', gold: 300, hp: 0.86, mobs: [['skeleton', 1], ['ghoul', 1], ['hound', 2], ['zealot', 4], ['brute', 5], ['wraith', 6], ['cultist', 7], ['knight', 8], ['gargoyle', 9]],
     roads: [[[138, -29], [152, 47], [178, 117], [170, 188], [129, 252], [131, 316], [193, 375], [267, 410], [223, 463], [182, 516], [108, 562], [80, 621], [100, 689], [176, 741], [293, 783], [398, 823], [448, 873], [459, 938], [457, 1008], [457, 1069]], [[443, -29], [443, 70], [448, 152], [495, 223], [560, 281], [595, 312], [639, 349], [727, 404], [779, 475], [750, 551], [656, 609], [551, 666], [490, 721], [466, 809], [459, 938], [457, 1008], [457, 1069]], [[768, -29], [762, 70], [738, 152], [705, 223], [654, 267], [586, 307], [492, 340], [387, 375], [299, 410], [223, 463], [182, 516], [217, 553], [293, 621], [375, 677], [436, 732], [462, 809], [459, 938], [457, 1008], [457, 1069]], [[138, -29], [152, 47], [178, 117], [170, 188], [129, 252], [131, 316], [193, 375], [267, 410], [223, 463], [182, 516], [217, 553], [293, 621], [375, 677], [436, 732], [462, 809], [459, 938], [457, 1008], [457, 1069]], [[768, -29], [762, 70], [738, 152], [705, 223], [654, 267], [586, 307], [492, 340], [387, 375], [299, 410], [223, 463], [182, 516], [108, 562], [80, 621], [100, 689], [176, 741], [293, 783], [398, 823], [448, 873], [459, 938], [457, 1008], [457, 1069]]],
     plots: [[275, 164], [369, 199], [252, 264], [352, 287], [551, 135], [650, 146], [592, 223], [387, 439], [498, 404], [609, 428], [363, 527], [469, 504], [574, 533], [463, 609], [182, 627], [264, 697], [703, 293], [809, 299], [598, 750], [703, 703], [703, 820], [270, 861]] },
-  { id: 'cove', name: 'Wrecker\'s Cove', boss: 'blackwake', gold: 320, hp: 0.84, mobs: [['deckhand', 1], ['ghoul', 1], ['hound', 2], ['gargoyle', 3], ['bloat', 5], ['wraith', 6], ['brute', 8], ['knight', 9], ['cultist', 10]],
+  { id: 'cove', name: 'Wrecker\'s Cove', tough: 'hard', boss: 'blackwake', gold: 320, hp: 0.84, mobs: [['deckhand', 1], ['ghoul', 1], ['hound', 2], ['gargoyle', 3], ['bloat', 5], ['wraith', 6], ['brute', 8], ['knight', 9], ['cultist', 10]],
     roads: [[[207, -29], [209, 47], [231, 117], [291, 182], [321, 240], [307, 299], [234, 354], [162, 404], [162, 469], [217, 527], [287, 586], [308, 645], [279, 705], [197, 759], [158, 820], [158, 879], [166, 938], [176, 996], [176, 1061]], [[735, -29], [731, 53], [707, 117], [645, 176], [601, 234], [605, 293], [653, 352], [732, 410], [762, 469], [717, 527], [639, 586], [609, 645], [621, 705], [676, 762], [734, 820], [748, 879], [744, 938], [743, 996], [743, 1061]]],
     plots: [[352, 105], [551, 111], [457, 205], [410, 281], [510, 281], [504, 375], [281, 451], [387, 463], [639, 463], [404, 568], [504, 609], [410, 668], [516, 697], [275, 826], [369, 850], [533, 785], [621, 820], [375, 932], [492, 938], [609, 926], [213, 252], [682, 252], [190, 650], [703, 650]] },
-  { id: 'weaver', name: 'The Weaver\'s Hollow', boss: 'weaver', gold: 300, hp: 0.98, web: 1, mobs: [['spiderling', 1], ['ghoul', 1], ['skeleton', 3], ['wraith', 4], ['bloat', 5], ['cultist', 7], ['brute', 8], ['gargoyle', 9]],
+  { id: 'weaver', name: 'The Weaver\'s Hollow', tough: 'medium', boss: 'weaver', gold: 300, hp: 0.98, web: 1, mobs: [['spiderling', 1], ['ghoul', 1], ['skeleton', 3], ['wraith', 4], ['bloat', 5], ['cultist', 7], ['brute', 8], ['gargoyle', 9]],
     roads: [[[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [305, 345], [457, 347], [609, 345], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [609, 345], [457, 347], [305, 345], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [305, 680], [451, 684], [586, 682], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [586, 682], [451, 684], [305, 680], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [393, 172], [307, 199], [237, 232], [206, 281], [197, 343], [305, 345], [457, 347], [609, 345], [720, 343], [743, 410], [759, 492], [750, 574], [727, 633], [717, 682], [586, 682], [451, 684], [305, 680], [176, 682], [157, 750], [157, 820], [211, 873], [316, 902], [398, 938], [448, 975], [451, 1037], [451, 1102]], [[455, -29], [455, 70], [451, 131], [516, 176], [598, 199], [680, 240], [712, 291], [720, 343], [609, 345], [457, 347], [305, 345], [197, 343], [176, 410], [148, 492], [150, 574], [170, 633], [176, 682], [305, 680], [451, 684], [586, 682], [717, 682], [738, 738], [748, 809], [691, 861], [586, 896], [504, 932], [448, 975], [451, 1037], [451, 1102]]],
     plots: [[316, 275], [410, 264], [504, 264], [598, 275], [293, 424], [398, 418], [504, 418], [609, 424], [252, 521], [352, 521], [457, 524], [562, 521], [656, 527], [305, 618], [410, 619], [516, 619], [621, 615], [281, 768], [387, 773], [504, 773], [609, 768], [451, 867]] },
-  { id: 'cathedral', name: 'The Black Cathedral', boss: 'cardinal', gold: 360, hp: 1.04, mobs: [['zealot', 1], ['skeleton', 1], ['ghoul', 2], ['cultist', 4], ['gargoyle', 5], ['wraith', 6], ['knight', 7], ['bloat', 8], ['brute', 10]],
+  { id: 'cathedral', name: 'The Black Cathedral', tough: 'medium', boss: 'cardinal', gold: 360, hp: 1.04, mobs: [['zealot', 1], ['skeleton', 1], ['ghoul', 2], ['cultist', 4], ['gargoyle', 5], ['wraith', 6], ['knight', 7], ['bloat', 8], ['brute', 10]],
     roads: [[[35, -29], [82, 53], [149, 141], [193, 211], [211, 281], [230, 366], [293, 401], [361, 450], [414, 430], [465, 424], [514, 441], [546, 476], [553, 520], [534, 561], [493, 589], [442, 595], [393, 579], [361, 544], [354, 499], [454, 510]], [[873, -29], [838, 47], [797, 141], [756, 223], [741, 293], [707, 367], [633, 402], [546, 450], [553, 499], [546, 544], [514, 579], [465, 595], [414, 589], [373, 561], [354, 520], [361, 476], [393, 441], [442, 424], [493, 430], [454, 510]], [[926, 943], [855, 891], [783, 820], [750, 756], [712, 698], [645, 652], [586, 612], [533, 572], [484, 592], [432, 594], [386, 574], [357, 537], [355, 491], [379, 451], [423, 428], [475, 425], [521, 445], [550, 483], [552, 529], [454, 510]], [[-29, 952], [47, 902], [123, 838], [173, 762], [197, 698], [264, 656], [322, 621], [375, 572], [355, 529], [357, 484], [386, 446], [431, 425], [484, 427], [527, 451], [552, 491], [550, 536], [521, 573], [476, 594], [423, 593], [454, 510]]],
     plots: [[328, 193], [457, 176], [586, 193], [322, 287], [410, 299], [504, 299], [604, 287], [457, 373], [111, 387], [88, 498], [193, 492], [281, 516], [100, 604], [803, 387], [826, 498], [721, 492], [627, 516], [814, 604], [457, 686], [363, 732], [551, 732], [311, 820], [457, 797], [604, 820], [404, 896], [516, 896]] },
 ];
@@ -194,7 +208,25 @@ export function setup(p, o = {}) {
     E: [], T: [], S: [], X: [], L: [], later: [], queue: [], ev: [], id: 1, tv: 1, auraT: 0, kills: 0, spawnDone: true, done: null, P: [] };
   st.P = p.map((q, i) => ({ seat: i, name: q.name, bot: !!q.bot, level: q.level || 2, hero: q.bot ? HERO_IDS[(i + rnd(4)) % 4] : 'warden', ready: !!q.bot, gold: Math.round(MAPS[map].gold * (n === 1 ? 1 : 0.55 + 0.45 / n)),
     relics: [], mod: {}, offer: null, kills: 0, dmg: 0, xp: 0, hl: 1, spent: 0, think: 1 + i * 0.4,
-    h: { x: 0, y: 0, tx: 0, ty: 0, hp: 1, max: 1, cd: 0, skill: 0, dead: 0, face: 1, act: 0 } }));
+    h: { x: 0, y: 0, tx: 0, ty: 0, hp: 1, max: 1, cd: 0, skill: 0, skill2: 0, dead: 0, face: 1, act: 0 } }));
+  st.solo = p.filter(q => !q.bot).length < 2;
+  return o.resume ? unpack(st, o.resume) : st;
+}
+// A run on your own is kept after every wave and again right before the next one starts, so closing the game loses nothing much.
+const KEEP = ['hero', 'gold', 'relics', 'tree', 'offer', 'kills', 'dmg', 'xp', 'hl', 'spent', 'uses', 'next', 'level'];
+function pack(st) {
+  if (!st.solo) return;
+  st.saved = JSON.parse(JSON.stringify({ v: 1, map: MAPS[st.map].id, diff: st.diff, endless: st.endless, wave: st.wave, lives: st.lives, max: st.max, kills: st.kills, speed: st.speed, first: !!st.first,
+    P: st.P.map(q => { const o = {}; for (const k of KEEP) o[k] = q[k]; o.at = [Math.round(q.h.x), Math.round(q.h.y), q.h.skill, q.h.skill2]; return o; }), T: st.T.map(t => [t.plot, t.k, t.o, t.lv, t.form, t.aim, t.worth, t.rx || 0, t.ry || 0, Math.round(t.done || 0)]) }));
+}
+function unpack(st, d) {
+  try {
+    const map = MAPS.findIndex(m => m.id === d.map); if (d.v !== 1 || map < 0 || !DIFFS[d.diff] || d.P.length !== st.n) return st;
+    Object.assign(st, { map, diff: d.diff, endless: !!d.endless, wave: d.wave, lives: d.lives, max: d.max, kills: d.kills, speed: d.speed || 1, phase: 'build', pt: 30, first: !!d.first, paused: 1 });
+    d.P.forEach((o, i) => { const q = st.P[i]; for (const k of KEEP) if (o[k] !== undefined) q[k] = o[k]; q.tree = cleanTree(q.tree); q.ready = true; rebuildMods(q); q.think = 0; Object.assign(q.h, { x: o.at[0], y: o.at[1], tx: o.at[0], ty: o.at[1], skill: o.at[2] || 0, skill2: o.at[3] || 0 }); q.h.max = q.h.hp = heroMax(st, q); });
+    for (const [plot, k, o, lv, form, aim, worth, rx, ry, done] of d.T) { const pl = MAPS[map].plots[plot]; if (!pl || !TOWERS[k]) continue; const t = { id: st.id++, plot, k, o, lv, form, x: pl[0], y: pl[1], cd: 0.4, aim, worth, u: [], off: 0, done, buff: 0, haste: 0, fz: 4 }; if (k === 'crypt') { t.rx = rx; t.ry = ry; } st.T.push(t); refresh(st, t); }
+    st.saved = d;
+  } catch (e) { console.error(e); }
   return st;
 }
 const heroMax = (st, q) => HEROES[q.hero].hp * (1 + 0.14 * (q.hl - 1)) * (1 + (q.mod.hhp || 0)) * (1 + 0.03 * Math.max(0, st.wave - 1));
@@ -203,12 +235,20 @@ function placeHeroes(st) {
   const r = ROADS[st.map][0];
   st.P.forEach((q, i) => { const [x, y] = roadAt(r, r.len * 0.55 + i * 40, 0); Object.assign(q.h, { x, y, tx: x, ty: y }); q.h.max = q.h.hp = heroMax(st, q); });
 }
-function begin(st) { placeHeroes(st); st.phase = 'build'; st.pt = 40; st.first = true; st.spawnDone = true; }
+function begin(st) {
+  let gate = 0; for (const q of st.P) { rebuildMods(q); if (q.mod.start) q.gold += Math.round(q.mod.start); if (q.mod.vet) q.hl = 3; gate = Math.max(gate, q.mod.gate || 0); }
+  st.max += gate; st.lives += gate;
+  placeHeroes(st); st.phase = 'build'; st.pt = 40; st.first = true; st.spawnDone = true; }
 
 // ---------- gold and relics ----------
 const pay = (q, g) => { q.gold += g; };
 const priceOf = (q, c) => Math.round(c * (1 - (q.mod.cheap || 0)));
-function rebuildMods(q) { q.mod = {}; for (const r of q.relics) for (const [k, v] of Object.entries(RELICS[r][3])) q.mod[k] = (q.mod[k] || 0) + v; if (q.mod.cheap > 0.3) q.mod.cheap = 0.3; if (q.mod.cd > 0.5) q.mod.cd = 0.5; }
+function rebuildMods(q) {
+  q.mod = {}; const add = m => { for (const [k, v] of Object.entries(m)) q.mod[k] = (q.mod[k] || 0) + v; };
+  for (const r of q.relics) add(RELICS[r][3]);
+  if (q.tree) for (const b of TREE_IDS) TREE[b].nodes.slice(0, q.tree[b]).forEach(n => add(n[3]));
+  if (q.mod.cheap > 0.3) q.mod.cheap = 0.3; if (q.mod.cd > 0.5) q.mod.cd = 0.5;
+}
 const UNIQUE = r => RELICS[r][2] === 3;
 function rollRelic(q, rarity, not = []) {
   const uses = k => TOWER_IDS.includes(k) && q.uses?.[k];
@@ -245,6 +285,7 @@ function spawn(st, k, o = {}) {
   st.E.push(e); return e;
 }
 function startWave(st) {
+  pack(st);
   st.wave++; st.first = false; st.phase = 'wave'; st.spawnDone = false; st.waveT = 0; st.callable = false;
   const eliteP = st.wave < 4 ? 0 : (0.022 + st.wave * 0.0022) * DIFFS[st.diff].elite, t0 = st.t;
   for (const g of waveFor(st.map, st.wave)) for (let i = 0; i < g.n; i++) st.queue.push({ at: t0 + 1 + g.at + i * g.gap, k: g.k, road: g.lanes > 1 ? laneOf(MAPS[st.map], g, i) : g.road, elite: !MOBS[g.k].boss && g.k !== 'maggot' && g.k !== 'spiderling' && Math.random() < eliteP });
@@ -264,9 +305,10 @@ function endWave(st) {
   if (st.wave >= WAVES && !st.endless) return finish(st, true);
   const relic = st.wave % 3 === 0;
   if (relic) offerRelics(st, st.wave === WAVES ? 0.5 : 0);
-  st.phase = 'build'; st.pt = relic ? 24 : 14;
+  st.phase = 'build'; st.pt = relic ? 24 : 14; pack(st);
 }
 function finish(st, win) {
+  st.saved = null;
   st.phase = 'over'; const table = st.P.map(q => ({ seat: q.seat, name: q.name, kills: q.kills, dmg: Math.round(q.dmg), hero: q.hero, hl: q.hl, relics: q.relics.length })).sort((a, b) => b.dmg - a.dmg);
   const lost = st.max - st.lives, stars = !win ? 0 : lost <= 0 ? 3 : st.lives >= st.max * 0.5 ? 2 : 1;
   st.done = { w: win ? st.P.map(q => q.seat) : [], win, table, stars, wave: st.wave, map: st.map, diff: st.diff, endless: st.endless, kills: st.kills, lives: Math.max(0, st.lives), coop: st.n > 1 };
@@ -285,6 +327,7 @@ function hurt(st, e, dmg, type, q, src) {
   if (type === 'steel') dmg *= 1 - e.arm * soft * (1 - (src?.pen || 0));
   else if (type === 'magic') dmg *= 1 - e.ward * soft;
   if (e.vuln > st.t) dmg *= 1.3;
+  if (e.mark > st.t) dmg *= 1.6;
   if (mod.shatter && e.slowT > st.t) dmg *= 1 + mod.shatter;
   if (e.sh > 0) { const a = Math.min(e.sh, dmg); e.sh -= a; dmg -= a; if (e.sh <= 0) st.ev.push(['brk', e.x | 0, e.y | 0]); }
   const real = Math.min(dmg, e.hp); e.hp -= dmg; if (q) q.dmg += real; if (src?.id) src.done = (src.done || 0) + real;
@@ -367,7 +410,7 @@ function stepTower(st, t, dt) {
   if (t.k === 'eye') return;
   if (t.off > st.t) return;   // knocked out by a boss
   if (t.k === 'crypt') return stepCrypt(st, t, dt);
-  t.cd -= dt * (1 + t.haste + (q.mod.rate || 0));
+  t.cd -= dt * (1 + t.haste + (q.mod.rate || 0) + (t.cry > st.t ? 0.35 : 0));
   const dm = (s.dmg || 0) * (1 + t.buff);
   if (s.freeze) { t.fz -= dt; if (t.fz <= 0) { let n = 0; for (const e of st.E) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { stun(st, e, s.freeze); e.ice = st.t + s.freeze; n++; } if (n) { t.fz = 5; st.ev.push(['ice', t.x, t.y, Math.round(t.range)]); } else t.fz = 0.2; } }
   if (t.cd > 0) return;
@@ -465,7 +508,7 @@ function hitUnit(st, u, dmg) {
 
 // ---------- heroes ----------
 function stepHero(st, q, dt) {
-  const h = q.h, d = HEROES[q.hero]; h.skill = Math.max(0, h.skill - dt);
+  const h = q.h, d = HEROES[q.hero]; h.skill = Math.max(0, h.skill - dt); h.skill2 = Math.max(0, h.skill2 - dt);
   if (h.dead) { if ((h.dead -= dt) <= 0) { h.dead = 0; h.hp = h.max = heroMax(st, q); st.ev.push(['rise', q.seat]); } return; }
   h.max = heroMax(st, q); h.cd -= dt; h.mv = 0;
   const dd = Math.hypot(h.tx - h.x, h.ty - h.y);
@@ -491,6 +534,15 @@ function stepHero(st, q, dt) {
 function hitHero(st, q, dmg) {
   const h = q.h; if (h.dead) return; h.hp -= dmg * (1 - (HEROES[q.hero].arm || 0));
   if (h.hp <= 0) { h.dead = 14 + q.hl; h.hp = 0; for (const e of h.foes || []) release(e, h); h.foes = []; h.tx = h.x; h.ty = h.y; st.ev.push(['fall', q.seat]); }
+}
+function castTwo(st, q) {
+  const h = q.h, d = HEROES[q.hero].two; if (h.dead || h.skill2 > 0 || q.hl < TWO_AT || st.phase === 'over' || st.phase === 'heroes') return;
+  const pw = 1 + 0.16 * (q.hl - 1) + 0.05 * st.wave, dm = 1 + (q.mod.hdmg || 0) * 0.5; let x = h.x, y = h.y;
+  if (q.hero === 'warden') { h.hp = Math.min(h.max, h.hp + h.max * 0.35); for (const t of st.T) if (d2(t.x, t.y, x, y) < 220 * 220) t.cry = st.t + 8; for (const u of st.S) if (d2(u.x, u.y, x, y) < 220 * 220) u.hp = u.max; }
+  else if (q.hero === 'witch') { for (const e of st.E) if (!e.dead && !MOBS[e.k].boss && !(e.by.length && e.by[0] !== h) && d2(e.x, e.y, x, y) < 125 * 125) { release(e, h); e.d = Math.max(0, e.d - 60); } h.foes = []; splash(st, x, y, 125, 90 * pw * dm, 'magic', q, 'hero', { burn: 16 * pw }); st.X.push({ x, y, r: 105, dps: 18 * pw, type: 'magic', k: 'fi', t: st.t + 4.5, q, nx: 0 }); }
+  else if (q.hero === 'hunter') { let b = null; for (const e of st.E) if (!e.dead && e.y > 0 && (!b || e.hp > b.hp)) b = e; if (!b) return; b.mark = st.t + 9; b.seen = Math.max(b.seen, st.t + 9); x = b.x; y = b.y; }
+  else { let n = 0; for (const e of st.E) if (!e.dead && d2(e.x, e.y, x, y) < 130 * 130) { stun(st, e, 3); n++; } h.hp = Math.min(h.max, h.hp + h.max * 0.06 * n); }
+  h.skill2 = d.cd * (1 - (q.mod.cd || 0)); h.cast = st.t + 0.5; st.ev.push(['cast2', q.seat, x | 0, y | 0]);
 }
 function castSkill(st, q, x, y) {
   const h = q.h, d = HEROES[q.hero]; if (h.dead || h.skill > 0 || st.phase === 'over' || st.phase === 'heroes') return;
@@ -574,7 +626,7 @@ export function step(st, dt) {
 }
 function tick(st, dt) {
   st.t += dt;
-  if (st.phase === 'heroes') { st.pt -= dt; if (st.P.every(q => q.ready) || st.pt <= 0) begin(st); return; }
+  if (st.phase === 'heroes') { if (st.P.some(q => q.ready && !q.bot)) st.pt -= dt; if (st.P.every(q => q.ready) || st.pt <= 0) begin(st); return; }
   for (let i = st.later.length - 1; i >= 0; i--) if (st.later[i].at <= st.t) { const l = st.later.splice(i, 1)[0]; l.fn(); if (st.phase === 'over') return; }
   while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite }); }
   if ((st.auraT -= dt) <= 0) { st.auraT = 0.25; auras(st); reveal(st); }
@@ -599,11 +651,13 @@ function autoPick(st) { for (const q of st.P) if (q.offer) { takeRelic(st, q, q.
 const num = v => typeof v === 'number' && isFinite(v);
 export function input(st, seat, i) {
   const q = st.P[seat]; if (!q || st.phase === 'over') return;
-  if (st.phase === 'heroes') { if (HEROES[i.hero]) q.hero = i.hero; if (i.ready) q.ready = true; return; }
+  if (st.phase === 'heroes') { if (HEROES[i.hero]) q.hero = i.hero; if (i.tree && typeof i.tree === 'object') q.tree = cleanTree(i.tree); if (i.ready) q.ready = true; return; }
   fresh(st);
   // anyone can pause and anyone can go on; building, upgrading and orders still work while it is paused
   if (num(i.pause)) { st.paused = i.pause ? seat + 1 : 0; return; }
-  if (st.paused && (i.cast || i.next)) return;
+  if (i.ping && num(i.x) && num(i.y)) { if (!(q.pinged > Date.now() - 900)) { q.pinged = Date.now(); st.ev.push(['ping', seat, clamp(i.x, 0, W) | 0, clamp(i.y, 0, H) | 0]); } return; }
+  if (st.paused && (i.cast || i.two || i.next)) return;
+  if (i.two) { castTwo(st, q); return; }
   if (num(i.build) && typeof i.k === 'string') build(st, seat, i.build | 0, i.k);
   else if (num(i.up)) upgrade(st, seat, i.up | 0, i.form);
   else if (num(i.sell)) sell(st, seat, i.sell | 0);
@@ -635,6 +689,7 @@ export function botInput(st, seat) {
     const lead = st.E.reduce((a, e) => !MOBS[e.k].fly && len(e) - e.d < len(a) - a.d ? e : a);
     if (h.skill <= 0 && lv > 1) {
       let best = null, bn = 0; for (const e of st.E) { let n = 0; for (const o of st.E) if (d2(e.x, e.y, o.x, o.y) < 90 * 90) n += MOBS[o.k].cost || 14; if (n > bn && e.y > 40) { bn = n; best = e; } }
+      if (h.skill2 <= 0 && q.hl >= TWO_AT && st.E.filter(e => d2(e.x, e.y, h.x, h.y) < 125 * 125).length >= (q.hero === 'hunter' ? 1 : 3)) return { two: 1 };
       if (best && (bn > 6 + st.wave * 0.5 || len(lead) - lead.d < 350)) return { cast: 1, x: best.x, y: best.y };
     }
     if (st.L.length && lv > 2 && Math.random() < 0.5) return { move: 1, x: st.L[0].x, y: st.L[0].y };
@@ -672,7 +727,7 @@ const r0 = Math.round;
 export function snapshot(st, seat, frame) {
   const q = st.P[seat], s = { ph: st.phase, pt: r0(st.pt), w: st.wave, li: st.lives, mx: st.max, sp: st.speed, pa: st.paused || 0, map: st.map, df: st.diff, en: st.endless ? 1 : 0, cl: st.callable && st.phase !== 'heroes' ? 1 : 0, t: r0(st.t * 100) / 100, ev: st.ev };
   if (st.phase === 'heroes') { s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), o.ready ? 1 : 0]); return s; }
-  s.E = []; for (const e of st.E) s.E.push(e.id, MOB_IDS.indexOf(e.k), r0(e.x), r0(e.y), Math.max(1, r0(e.hp / e.max * 100)), (e.face < 0 ? 1 : 0) | (e.mv ? 2 : 0) | (e.sw > st.t ? 4 : 0) | (e.stun > st.t ? 8 : 0) | (e.ice > st.t ? 16 : 0) | (e.slowT > st.t ? 32 : 0) | (e.burn ? 64 : 0) | (e.pois ? 128 : 0) | (visible(st, e) ? 0 : 256) | (e.vuln > st.t ? 512 : 0), e.elite ? e.af.reduce((a, x) => a | 1 << AFFIX_IDS.indexOf(x), 0) : 0, e.shm ? r0(Math.max(0, e.sh) / e.shm * 100) : 0);
+  s.E = []; for (const e of st.E) s.E.push(e.id, MOB_IDS.indexOf(e.k), r0(e.x), r0(e.y), Math.max(1, r0(e.hp / e.max * 100)), (e.face < 0 ? 1 : 0) | (e.mv ? 2 : 0) | (e.sw > st.t ? 4 : 0) | (e.stun > st.t ? 8 : 0) | (e.ice > st.t ? 16 : 0) | (e.slowT > st.t ? 32 : 0) | (e.burn ? 64 : 0) | (e.pois ? 128 : 0) | (visible(st, e) ? 0 : 256) | (e.vuln > st.t ? 512 : 0) | (e.mark > st.t ? 1024 : 0), e.elite ? e.af.reduce((a, x) => a | 1 << AFFIX_IDS.indexOf(x), 0) : 0, e.shm ? r0(Math.max(0, e.sh) / e.shm * 100) : 0);
   s.S = []; for (const u of st.S) s.S.push(u.id, u.kind, r0(u.x), r0(u.y), r0(u.hp / u.max * 100), (u.face < 0 ? 1 : 0) | (u.mv ? 2 : 0) | (u.sw > st.t ? 4 : 0), u.o);
   s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), r0(o.h.x), r0(o.h.y), r0(o.h.hp / o.h.max * 100), (o.h.face < 0 ? 1 : 0) | (o.h.mv ? 2 : 0) | (o.h.sw > st.t ? 4 : 0) | (o.h.cast > st.t ? 8 : 0), r0(o.h.dead), o.hl, Math.floor(o.gold), o.offer ? 1 : 0]);
   s.X = []; for (const x of st.X) s.X.push(r0(x.x), r0(x.y), r0(x.r), x.k === 'fi' ? 1 : 0, r0((x.t - st.t) * 10));
@@ -681,7 +736,8 @@ export function snapshot(st, seat, frame) {
     (st.sentTv ||= {})[seat] = st.tv;
     s.T = st.T.map(t => [t.id, t.plot, TOWER_IDS.indexOf(t.k), t.lv, t.form ? (t.form === 'a' ? 1 : 2) : 0, t.o, t.aim, r0(t.range), t.worth, r0(t.done), t.off > st.t ? r0((t.off - st.t) * 10) : 0, t.rx ? r0(t.rx) : 0, t.ry ? r0(t.ry) : 0]);
   }
-  if (q) s.me = { g: Math.floor(q.gold), sk: r0(q.h.skill * 10) / 10, scd: HEROES[q.hero].cd * (1 - (q.mod.cd || 0)), xp: q.hl >= 12 ? 100 : r0(q.xp / xpFor(q.hl) * 100), hp: r0(q.h.hp), hm: r0(q.h.max), of: q.offer, rl: q.relics, ch: q.mod.cheap || 0, mod: q.mod };
+  if (q) s.me = { g: Math.floor(q.gold), sk: r0(q.h.skill * 10) / 10, s2: r0(q.h.skill2 * 10) / 10, s2d: HEROES[q.hero].two.cd * (1 - (q.mod.cd || 0)), scd: HEROES[q.hero].cd * (1 - (q.mod.cd || 0)), xp: q.hl >= 12 ? 100 : r0(q.xp / xpFor(q.hl) * 100), hp: r0(q.h.hp), hm: r0(q.h.max), of: q.offer, rl: q.relics, ch: q.mod.cheap || 0, mod: q.mod };
   if (st.done) s.done = st.done;
+  if (st.solo && st.saved !== undefined) s.sv = st.saved;   // the app keeps this so a run can be continued; null when it has ended
   return s;
 }

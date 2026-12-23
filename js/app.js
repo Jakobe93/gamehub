@@ -24,8 +24,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.44.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 36; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.45.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 37; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -41,7 +41,8 @@ const S = {
   status: '',
 };
 const root = document.getElementById('app');
-const screen = (...kids) => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } root.classList.remove('wide', 'rtmode', 'ingame'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
+const closeView = () => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } };   // a real-time game's screen: its drawing, keys and music stop with it
+const screen = (...kids) => { closeView(); root.classList.remove('wide', 'rtmode', 'ingame'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home ----------
 // Card back picker: tap one and every card game uses it from then on (saved on this device)
@@ -67,7 +68,7 @@ function home() {
       h('div', { class: 'join-row' }, code, btn('Join', () => needName() && startJoin(code.value.trim()), 'big')),
       h('div', { class: 'or' }, 'OR'),
       btn('Play on this device', () => needName() && startLocal(), 'big')),
-    resumePanel(),
+    resumePanel(), GAME_LIST.filter(g => g.runText).map(g => runPanel(g.meta.id, home)),
     h('div', { class: 'game-icons' }, CARDS.map(g => { const f = FAMILY_OF[g.meta.id], name = f ? f.name : g.meta.name; return h('button', { class: 'gi-btn', title: name, 'aria-label': `Play ${name}`, onclick: () => {
       if (!needName()) return;
       // tap a game: pick how to play it, then land in the lobby with it already chosen
@@ -177,7 +178,7 @@ async function startJoin(code) {
 // ---------- lobby ----------
 let pendingGame = null; // a game tapped on the home screen, picked as soon as the lobby opens
 function lobby() {
-  S.live = null;
+  S.live = null; closeView();
   if (pendingGame && S.mode !== 'client') { S.gameId = pendingGame; S.scrollPick = true; pendingGame = null; }
   const host = S.mode !== 'client';
   const game = GAMES[S.gameId];
@@ -230,6 +231,7 @@ function lobby() {
     h('h3', null, 'Players ', h('small', { class: 'muted' }, `${n} / ${MAX_SEATS}`)), list, addRow,
     h('h3', null, host ? 'Pick a game' : 'Games'), chips, grid,
     game ? h('div', { class: 'pick-info' }, h('h2', null, iconEl(game.meta.id), game.meta.name), h('p', null, game.meta.blurb),
+      host && game.runText && S.players.filter(p => !p.bot).length < 2 ? runPanel(game.meta.id, refresh) : null,
       variantEl, optionsEl(game, host),
       h('details', null, h('summary', null, 'How to play'), h('div', { html: game.meta.rules })),
       host ? (problem ? h('p', { class: 'bad' }, problem, game.meta.bots !== false && n < game.meta.min ? btn('Fill with bots', () => { while (S.players.length < game.meta.min) S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small') : null)
@@ -248,10 +250,14 @@ function multiEl(o, vals, host) {
   const on = Array.isArray(vals[o.key]) ? vals[o.key] : [], set = v => host ? () => { vals[o.key] = v; refresh(); } : null, chip = (label, lit, f) => h('button', { class: 'mchip' + (lit ? ' on' : ''), 'aria-pressed': String(lit), disabled: !host, onclick: f }, label);
   return h('div', { class: 'opt multi' }, h('span', null, o.label), h('div', { class: 'mchips' }, chip('Everything', !on.length, set([])), o.choices.map(([label, v]) => chip(label, on.includes(v), set(on.includes(v) ? on.filter(x => x !== v) : on.length + 1 === o.choices.length ? [] : [...on, v])))));
 }
+// choices shown as pictures (Dreadgate's maps)
+function picsEl(o, vals, host) {
+  return h('div', { class: 'opt multi' }, h('span', null, o.label), h('div', { class: 'mpics' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', 'aria-pressed': String(vals[o.key] === v), disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, h('img', { src: asset(o.pic(v)), alt: '' }), h('b', null, label), o.tag?.(v, vals)))));
+}
 function optionsEl(game, host) {
   if (!game.meta.options?.length) return null;
   const vals = gameOpts(game);
-  return h('div', null, game.meta.options.map(o => o.multi ? multiEl(o, vals, host) : o.text ?
+  return h('div', null, game.meta.options.map(o => o.multi ? multiEl(o, vals, host) : o.pic ? picsEl(o, vals, host) : o.text ?
     h('div', { class: 'opt text' }, h('span', null, o.label), h('textarea', { class: 'inp', rows: o.rows || 2, maxlength: o.max || 2000, placeholder: o.placeholder || '', disabled: !host, value: vals[o.key] || '', oninput: host ? e => { vals[o.key] = e.target.value; if (o.keep) LS.set(`opt.${game.meta.id}.${o.key}`, e.target.value); } : null, onchange: host ? () => { if (S.mode === 'host') S.net.broadcast(lobbyMsg()); } : null })) :
     h('div', { class: 'opt' }, h('span', null, o.label),
     h('div', { class: 'seg' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, label))))));
@@ -295,7 +301,8 @@ function startRealtime(game) {
   if (S.series?.key !== key) S.series = { key, wins: {} };
   const mySeat = S.mode === 'local' ? S.players.findIndex(p => !p.bot) : S.players.findIndex(p => p.cid === me.cid);
   // one device = one pair of hands: other people on a shared screen get steered by the computer (couch games let everyone touch the same screen)
-  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat && !game.meta.couch), level: p.level })), { options: { ...gameOpts(game), local: S.mode === 'local' } });
+  const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat && !game.meta.couch), level: p.level })), { options: { ...gameOpts(game), local: S.mode === 'local', resume: S.resumeState || undefined } });
+  S.resumeState = null;
   rs.rt = true; rs.round = (S.rtRound = (S.rtRound || 0) + 1);
   rs.onDone = d => { for (const w of [].concat(d.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; } };
   S.session = rs;
@@ -303,7 +310,7 @@ function startRealtime(game) {
   if (S.mode === 'host') S.players.forEach((p, seat) => { if (!p.bot && p.cid !== me.cid) rs.sink(seat, snap => S.net.send(p.cid, { t: 'rt', g: S.gameId, seat, r: rs.round, pl, s: snap })); });
   S.live = { gameId: S.gameId, realtime: true, seat: mySeat, round: rs.round, players: pl };
   drawGame();
-  rs.sink(mySeat, snap => S.rtView?.update(snap));
+  let kept; rs.sink(mySeat, snap => { if (snap.sv !== undefined && snap.sv !== kept) { kept = snap.sv; keepRun(kept); } S.rtView?.update(snap); });
   rs.start();
 }
 
@@ -364,6 +371,16 @@ function resumePanel() {
       if (r.mode === 'host') { if (!me.name) me.name = r.players.find(p => p.cid === me.cid)?.name || 'Host'; startHost(r); }
       else { stopAll(); S.mode = 'local'; restore(r); }
     }, 'primary'), btn('Discard', () => { clearResume(); home(); }, 'ghost')));
+}
+// a run on your own in a real-time game (Dreadgate): kept until it ends, separate from the unfinished game above
+function keepRun(state) {
+  try { state ? localStorage.setItem('gn.run.' + S.gameId, JSON.stringify({ gameId: S.gameId, opts: gameOpts(GAMES[S.gameId]), players: S.players.map(p => ({ name: p.name, bot: !!p.bot, level: p.level, cid: p.cid, local: p.local })), state, at: Date.now() })) : localStorage.removeItem('gn.run.' + S.gameId); } catch { }
+}
+function runPanel(id, redraw) {
+  const r = LS.get('run.' + id, null), game = GAMES[id], text = r && Array.isArray(r.players) && game?.runText?.(r.state); if (!text) return null;
+  return h('div', { class: 'panel resume' },
+    h('div', { class: 'rhead' }, iconEl(id), h('div', null, h('b', null, `Your ${game.meta.name} run`), h('div', { class: 'muted small' }, text))),
+    h('div', { class: 'row' }, btn('Continue', () => { stopAll(); S.mode = 'local'; restore({ gameId: id, opts: { ...S.opts, [id]: r.opts }, players: r.players, state: r.state }); }, 'primary'), btn('Discard', () => { try { localStorage.removeItem('gn.run.' + id); } catch { } redraw(); }, 'ghost')));
 }
 // rebuild seats and the running game from a save (host keeps the room open for the others to rejoin)
 function restore(r) {
