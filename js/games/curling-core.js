@@ -37,7 +37,7 @@ export function slide(S, dt, sweep = 0, ev = null, ice = null) {
 export const hogged = s => s.on && s.live && !s.hit && s.y - R <= HOG;
 export function run(S, shot, dt = 1 / 50, sweep = 0, ice = null) {
   const T = S.filter(s => s.on).map(s => ({ ...s, vx: 0, vy: 0, live: false, hit: false, sp: 0 })); if (shot) T.push(stone(shot.id ?? 99, shot.t, shot.bx, shot.v, shot.sp)); let n = 0; const L = T[T.length - 1];
-  if (shot) { let y0 = 9; for (const q of T) if (q !== L) y0 = Math.min(y0, q.y); const one = [L]; while (L.on && L.y < y0 - 1.1 && slide(one, 1 / 22, sweep, null, ice) && n++ < 400); }   // nothing in the way yet: bigger steps
+  if (shot) { let y0 = 9; for (const q of T) if (q !== L) y0 = Math.min(y0, q.y); const one = [L]; while (L.on && L.y < y0 - 1.1 && slide(one, 1 / 40, sweep, null, ice) && n++ < 400); }   // nothing in the way yet: bigger steps
   while (slide(T, dt, sweep, null, ice) && n++ < 1600); if (hogged(L)) { L.on = false; L.out = 'hog'; } return T;
 }
 
