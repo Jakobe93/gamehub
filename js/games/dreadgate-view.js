@@ -5,15 +5,17 @@ import { sfx, buzz, playSound, preloadSounds, loopSound, isMuted } from '../sfx.
 import { asset } from '../assets.js';
 import { pacer } from '../rt.js';
 import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, nextBoss, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots } from './dreadgate-core.js';
+import { CUT, SIZES } from './dreadgate-art.js';
 
 // ---------- art ----------
 const ART = {};
 const img = n => { if (!ART[n]) { const i = new Image(); i.src = asset(`assets/dreadgate/${n}.webp`); ART[n] = i; } const i = ART[n]; return i.complete && i.naturalWidth ? i : null; };
 const TSPR = (k, lv, f) => `t_${k}${f ? (f === 1 ? 'a' : 'b') : Math.min(lv, 2)}`;   // level 3 is level 2 grown
 const TH = (im, lv) => Math.min(142, im.naturalHeight * 0.48) * (lv === 3 ? 1.12 : 1);   // every tower's foundation is drawn as wide as its plot
-const SIZE = { ghoul: 72, skeleton: 74, hound: 58, gargoyle: 74, wraith: 80, cultist: 78, bloat: 92, maggot: 30, brute: 112, knight: 94, gravelord: 200, matron: 200, tyrant: 205, paleking: 215, spiderling: 46, deckhand: 78, zealot: 78, headsman: 205, blackwake: 205, weaver: 165, cardinal: 215, duellist: 205, bloomwarden: 235 };
-const STEP = { duellist: [0, 1, 3, 1], bloomwarden: [0, 1, 3, 1] };   // their third frame is a lunge, so walking leaves it out
-const UNIT = ['u_bones', 'u_dread', 'u_revenant', 'u_bones'], USIZE = [60, 84, 68, 60];
+const SIZE = { ghoul: 72, skeleton: 74, hound: 58, gargoyle: 74, wraith: 80, cultist: 78, bloat: 92, maggot: 30, brute: 112, knight: 94, gravelord: 200, matron: 200, tyrant: 205, paleking: 215, spiderling: 46, deckhand: 78, zealot: 78, headsman: 205, blackwake: 205, weaver: 165, cardinal: 215, duellist: 205, bloomwarden: 235, ...SIZES };
+const STEP = [0, 1, 3, 1], lunges = k => k === 'duellist' || k === 'bloomwarden' || !!CUT[k];   // their third frame is an attack, so walking leaves it out
+const tall = k => CUT[k]?.[0] || 1;
+const UNIT = ['u_bones1', 'u_dread', 'u_revenant', 'u_bones', 'u_bones3', 'u_thrall', 'u_reaper', 'u_mage', 'u_nbrute', 'u_guard'], USIZE = [56, 84, 68, 60, 68, 62, 72, 66, 82, 66];
 const RAR = ['', '#7ea6ff', '#f3d45c', '#e08a3c'], RNAME = ['', 'Magic', 'Rare', 'Unique'];
 const TINT = { bolt: '#d6d3cc', pyre: '#ff8a3d', frost: '#8fdcff', crypt: '#c9e6b8', storm: '#b79bff', plague: '#a5e04b', eye: '#ff5a6e' };
 const CTINT = { shatter: '#8fdcff', wildfire: '#ff8a3d', blackice: '#a9b8ff', firearrows: '#ff9a4a', graverot: '#a5e04b', stormeye: '#d08bff', hellguard: '#ff6a3c', blight: '#b8e04b' };
@@ -36,7 +38,10 @@ function glow(col, r = 32) {
 }
 
 // one frame of a monster's strip as an icon, kept to its own shape
-const mobIcon = m => { const im = img('m_' + m), a = im ? im.naturalWidth / 4 / im.naturalHeight : 1, w = Math.min(50, 40 * a); return h('span', { class: 'dg-ic mob', style: { width: w + 'px', height: w / a + 'px', backgroundImage: `url(${asset(`assets/dreadgate/m_${m}.webp`)})` } }); };
+const mobIcon = m => {
+  for (const x of [MOBS[m].split?.[0], MOBS[m].raise]) if (x) img('m_' + x);   // what comes out of it is loaded before the wave starts
+  const c = CUT[m]; if (c) { const im = img('m_' + m), [, x, y, cw, ch] = c, a = im ? im.naturalWidth / 4 / im.naturalHeight : 1.6, k = Math.min(50 / (cw * a), 40 / ch); return h('span', { class: 'dg-ic mob', style: { width: cw * a * k + 'px', height: ch * k + 'px', backgroundImage: `url(${asset(`assets/dreadgate/m_${m}.webp`)})`, backgroundSize: `${a * k * 4}px ${k}px`, backgroundPosition: `${-x * a * k}px ${-y * k}px` } }); }
+  const im = img('m_' + m), a = im ? im.naturalWidth / 4 / im.naturalHeight : 1, w = Math.min(50, 40 * a); return h('span', { class: 'dg-ic mob', style: { width: w + 'px', height: w / a + 'px', backgroundImage: `url(${asset(`assets/dreadgate/m_${m}.webp`)})` } }); };
 // gear is kept on this device: what somebody owns {id: rarity} and what each hero wears {hero: {w, a, c}}
 const wornBy = (s, hero) => { const o = {}; for (const k of Object.keys(SLOTS)) { const id = s.worn?.[hero]?.[k]; if (id && s.gear?.[id] && GEAR[id]?.s === k && canWear(id, hero)) o[k] = [id, s.gear[id]]; } return o; };
 const gearIcon = id => { const i = GEAR_IDS.indexOf(id); return h('span', { class: 'dg-gear', style: { backgroundImage: `url(${asset('assets/dreadgate/gear.webp')})`, backgroundPosition: `${i % 4 / 3 * 100}% ${(i >> 2) / 4 * 100}%` } }); };
@@ -122,7 +127,7 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'hit') spark(e[1], e[2] - 20, 3, '#f1e6d0', 110, 0.22);
       else if (k === 'die') {
         const id = MOB_IDS[e[3]], big = MOBS[id].boss; spark(e[1], e[2] - 16, big ? 60 : e[4] ? 18 : 7, big ? '#ffb070' : '#8e1f24', big ? 320 : 120, big ? 1.2 : 0.5, 30); fx.push({ k: 'blood', x: e[1], y: e[2], r: (SIZE[id] || 60) * 0.42, t: 0, life: 5, a: Math.random() * 6 });
-        if (big) { shake = 14; flash = 0.5; boom(e[1], e[2], 160, '#ffb070'); snd('boss', 0.8); buzz([60, 40, 160]); } else snd('die' + (1 + Math.floor(Math.random() * 3)), id === 'brute' || id === 'bloat' ? 0.7 : id === 'maggot' || id === 'hound' ? 1.25 : undefined);
+        if (big) { shake = 14; flash = 0.5; boom(e[1], e[2], 160, '#ffb070'); snd('boss', 0.8); buzz([60, 40, 160]); } else snd('die' + (1 + Math.floor(Math.random() * 3)), MOBS[id].cost > 4 ? 0.7 : MOBS[id].r < 14 ? 1.25 : undefined);
         if (e[5] >= 1 && (MOBS[id].gold >= 10 || e[4])) text(e[1], e[2] - 50, '+' + e[5], '#f3d45c', e[4] || big);
       }
       else if (k === 'crit') text(e[1], e[2] - 60, String(e[3]), '#ff6a5a', 1);
@@ -145,6 +150,10 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'shell') { shots.push({ k: 'met', a: [e[1] + 160, e[2] - 520], b: [e[1], e[2] - 30], t: 0, life: 0.6, r: 55, boom: 2 }); }
       else if (k === 'web') { fx.push({ k: 'line', a: [e[1], e[2] - 60], b: [e[3], e[4] - 40], t: 0, life: 0.6, col: '#e6dcff', w: 6 }); ring(e[3], e[4] - 30, 60, '#e6dcff', 0.6, 5); snd('plague', 1.3); }
       else if (k === 'blink') { for (const [x, y] of [[e[1], e[2]], [e[3], e[4]]]) { ring(x, y, 110, '#ff3b52', 0.7, 9); spark(x, y - 60, 30, '#ff3b52', 200, 0.9, 40); } shake = Math.max(shake, 5); snd('raise', 0.8); }
+      else if (k === 'miss') text(e[1], e[2] - 60, 'Miss', '#cfd6e2');
+      else if (k === 'drum') { ring(e[1], e[2], 110, '#ffb060', 0.5, 5); ring(e[1], e[2], 70, '#ffb060', 0.35, 3); }
+      else if (k === 'bless') { ring(e[1], e[2], 110, '#9fc2ff', 0.6, 5); spark(e[1], e[2] - 40, 8, '#9fc2ff', 110, 0.6, 30); }
+      else if (k === 'knell') { fx.push({ k: 'line', a: [e[1], e[2] - 30], b: [e[3], e[4] - 40], t: 0, life: 0.5, col: '#f0d890', w: 7 }); ring(e[3], e[4] - 20, 60, '#f0d890', 0.7, 6); }
       else if (k === 'again') {
         const col = e[4] ? '#ff2a40' : '#8fdcff'; say('She rises again', 'boss'); boom(e[1], e[2], e[3], col); ring(e[1], e[2], e[3] * 1.5, col, 1, 12); spark(e[1], e[2], 60, col, 340, 1.4, 60); shake = 12; flash = 0.3; buzz([40, 40, 120]); snd('boss', 0.8); if (!e[4]) snd('ice', 0.7);
       }
@@ -233,7 +242,7 @@ export function mountDreadgate(el, ctx) {
     for (const q of Q) {
       if (q[1] === 0) drawTower(q[2], q[3], t);
       else if (q[1] === 1) drawMob(q[2], t);
-      else if (q[1] === 2) { const s = q[2], im = img(UNIT[s.k]), hgt = USIZE[s.k], fr = s.f & 2 ? Math.floor(t * 8 + s.id) % 4 : s.f & 4 ? 2 : 0; shadow(s.x, s.y, hgt * 0.24); if (im) sprite(im, 4, fr, s.x + (s.f & 4 ? (s.f & 1 ? -6 : 6) : 0), s.y + 4, hgt, s.f & 1); else blobShape(s.x, s.y, hgt, '#8a8d80'); if (s.hp < 100) bar(s.x, s.y - hgt - 2, 30, s.hp / 100, '#7fbf5a'); }
+      else if (q[1] === 2) { const s = q[2], im = img(UNIT[s.k]), hgt = USIZE[s.k], cut = CUT[UNIT[s.k].slice(2)], st = Math.floor(t * 8 + s.id) % 4, fr = s.f & 4 && (cut || !(s.f & 2)) ? 2 : s.f & 2 ? cut ? STEP[st] : st : 0; shadow(s.x, s.y, hgt * 0.24); if (im) sprite(im, 4, fr, s.x + (s.f & 4 ? (s.f & 1 ? -6 : 6) : 0), s.y + 4, hgt * (cut?.[0] || 1), s.f & 1); else blobShape(s.x, s.y, hgt, '#8a8d80'); if (s.hp < 100) bar(s.x, s.y - hgt - 2, 30, s.hp / 100, '#7fbf5a'); }
       else drawHero(q[2], q[3], q[4], q[5], t);
     }
     if (MAPS[map].id === 'bloom') petals(t, bloom ? 40 : 14);
@@ -307,15 +316,15 @@ export function mountDreadgate(el, ctx) {
   function drawMob(e, t) {
     const id = MOB_IDS[e.k], m = MOBS[id], im = img('m_' + id), el = e.af > 0; let hgt = SIZE[id] * (el ? 1.28 : 1);
     const veil = e.f & 256, frozen = e.f & 24, move = e.f & 2 && !frozen, sp = m.sp / 11; let fr = move ? Math.floor(t * Math.max(4, Math.min(11, sp)) + e.id * 1.7) % 4 : e.f & 4 ? 2 : 0;
-    if (STEP[id] && move) fr = e.f & 4 ? 2 : STEP[id][fr];
-    const fly = m.fly ? 34 + Math.sin(t * 5 + e.id) * 5 : id === 'wraith' ? 8 + Math.sin(t * 3 + e.id) * 4 : 0, bob = move && !fly ? Math.abs(Math.sin(t * sp * 1.6 + e.id)) * hgt * 0.03 : 0;
+    if (lunges(id) && move) fr = e.f & 4 ? 2 : STEP[fr];
+    const fly = m.fly ? 34 + Math.sin(t * 5 + e.id) * 5 : m.veil ? 8 + Math.sin(t * 3 + e.id) * 4 : 0, bob = move && !fly ? Math.abs(Math.sin(t * sp * 1.6 + e.id)) * hgt * 0.03 : 0;
     if (!veil) shadow(e.x, e.y, hgt * (fly ? 0.18 : 0.27));
     if (el) { const col = '#f3d45c'; g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.45 + 0.15 * Math.sin(t * 4 + e.id); g.drawImage(glow(col), e.x - hgt * 0.5, e.y - hgt * 0.22, hgt, hgt * 0.44); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; lights.push([e.x, e.y - 20, 80, 0.7]); }
     if (m.boss) lights.push([e.x, e.y - 60, 210, 0.9]);
     const o = { al: veil ? 0.22 : 1 }; if (e.f & 4 && !m.boss) o.rot = 0.12;
     if (e.f & 2048) { const v = 0.5 + 0.5 * Math.sin(t * 6); o.al = 0.55 + 0.35 * v; o.sx = 1.08; o.sy = 0.72 + 0.1 * v; }   // down, and getting up again
     const lx = e.f & 4 ? (e.f & 1 ? -7 : 7) : 0;
-    if (im) sprite(im, 4, fr, e.x + lx, e.y + 5 - fly - bob, hgt, e.f & 1, o); else { g.globalAlpha = o.al; blobShape(e.x, e.y - fly, hgt, '#4a2a2a'); g.globalAlpha = 1; }
+    if (im) sprite(im, 4, fr, e.x + lx, e.y + 5 - fly - bob, hgt * tall(id), e.f & 1, o); else { g.globalAlpha = o.al; blobShape(e.x, e.y - fly, hgt, '#4a2a2a'); g.globalAlpha = 1; }
     if (e.f & 16) { g.globalAlpha = m.boss ? 0.14 : 0.5; g.fillStyle = '#bfeeff'; g.beginPath(); g.ellipse(e.x, e.y - hgt * 0.42, hgt * 0.34, hgt * 0.5, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
     else if (e.f & 32) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.26; g.drawImage(glow('#6fc8ff'), e.x - hgt * 0.4, e.y - hgt * 0.85, hgt * 0.8, hgt); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     if (e.f & 128) { g.globalAlpha = 0.35; g.drawImage(glow('#8fd22f'), e.x - hgt * 0.36, e.y - hgt * 0.8, hgt * 0.72, hgt * 0.8); g.globalAlpha = 1; }
