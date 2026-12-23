@@ -24,8 +24,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.46.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 38; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.47.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 39; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -257,7 +257,7 @@ function picsEl(o, vals, host) {
 function optionsEl(game, host) {
   if (!game.meta.options?.length) return null;
   const vals = gameOpts(game);
-  return h('div', null, game.meta.options.map(o => o.multi ? multiEl(o, vals, host) : o.pic ? picsEl(o, vals, host) : o.text ?
+  return h('div', null, game.meta.options.filter(o => !o.when || o.when(vals)).map(o => o.multi ? multiEl(o, vals, host) : o.pic ? picsEl(o, vals, host) : o.text ?
     h('div', { class: 'opt text' }, h('span', null, o.label), h('textarea', { class: 'inp', rows: o.rows || 2, maxlength: o.max || 2000, placeholder: o.placeholder || '', disabled: !host, value: vals[o.key] || '', oninput: host ? e => { vals[o.key] = e.target.value; if (o.keep) LS.set(`opt.${game.meta.id}.${o.key}`, e.target.value); } : null, onchange: host ? () => { if (S.mode === 'host') S.net.broadcast(lobbyMsg()); } : null })) :
     h('div', { class: 'opt' }, h('span', null, o.label),
     h('div', { class: 'seg' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, label))))));

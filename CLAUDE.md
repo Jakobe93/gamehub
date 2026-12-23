@@ -28,3 +28,5 @@ python3 tools/online.py              # two browsers in one online room (needs in
 
 Follow nxt-md `WORKING.md` for how work is done (mockup before visual changes, honest flagging,
 reports), except the resource-only parts (contracts, fxmanifest, Lua).
+
+Ideas Jakobe mentions go in nxt-md `ideas/gamehub/` (format in its `ideas/README.md`), as a pull request, when they come up.

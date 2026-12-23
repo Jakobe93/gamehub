@@ -69,6 +69,68 @@ export const TOWERS = {
 };
 export const TOWER_IDS = Object.keys(TOWERS);
 export const statOf = (k, lv, form) => form ? TOWERS[k][form] : TOWERS[k].lv[lv - 1];
+// after its final form a tower keeps going: ranks in three tracks, each rank dearer, and a choice of perk every fifth rank
+export const TRACKS = ['Power', 'Speed', 'Reach'], REACH_MAX = 10;
+export const rankCost = (tr, n) => Math.round([250, 262, 226][tr] * 1.17 ** n / 5) * 5;
+const hits = k => !['eye', 'crypt', 'plague'].includes(k);
+// f: which towers can have it; a: what it does to the tower's numbers
+export const PERKS = {
+  heavy: { n: 'Heavy Hand', i: '25% more damage', f: k => hits(k), a: s => { s.dmg *= 1.25; } },
+  keen: { n: 'Keen Edge', i: 'A 15% chance to hit for 2.5 times the damage', f: k => hits(k), a: s => { s.crit = 0.15; } },
+  king: { n: 'Kingslayer', i: '35% more damage to bosses and elites', f: k => hits(k), a: s => { s.king = 0.35; } },
+  mercy: { n: 'No Mercy', i: 'Kills anything under 10% health (not bosses)', f: k => hits(k), a: s => { s.exec = 0.1; } },
+  bounty: { n: 'Bounty', i: 'You get 40% more gold for what it kills', f: k => hits(k), a: s => { s.bounty = 0.4; } },
+  numb: { n: 'Numbing Blows', i: 'Some hits stun for a moment', f: k => hits(k) && k !== 'frost', a: s => { s.numb = 0.09 * Math.min(1.5, s.rate); } },
+  far: { n: 'Far Sight', i: '15% more range', f: () => true, a: s => { s.range *= 1.15; } },
+  bolts: { n: 'Full Quiver', i: 'Fires two more bolts', f: (k, f) => k === 'bolt' && f === 'a', a: s => { s.multi += 2; } },
+  broad: { n: 'Broadhead', i: 'The spear is twice as wide', f: (k, f) => k === 'bolt' && f === 'b', a: s => { s.wide = 2; } },
+  jaws: { n: 'Wide Jaws', i: 'The flames fan out much wider', f: (k, f) => k === 'pyre' && f === 'a', a: s => { s.fan = 0.75; } },
+  twin: { n: 'Twin Meteors', i: 'A second, smaller meteor follows the first', f: (k, f) => k === 'pyre' && f === 'b', a: s => { s.twin = 0.6; } },
+  scorch: { n: 'Scorched Earth', i: 'The ground burns three times as long', f: (k, f) => k === 'pyre' && f === 'b', a: s => { s.fire = 3; } },
+  rock: { n: 'Heavy Rock', i: 'Stuns everything it lands on for a second', f: (k, f) => k === 'pyre' && f === 'b', a: s => { s.stun = 1; } },
+  winter: { n: 'Long Winter', i: 'The freeze lasts 0.7 seconds longer', f: (k, f) => k === 'frost' && f === 'a', a: s => { s.freeze += 0.7; } },
+  brittle: { n: 'Brittle', i: 'Chilled monsters take 45% more, not 30%', f: (k, f) => k === 'frost' && f === 'b', a: s => { s.vuln = 0.45; } },
+  bite: { n: 'Bitter Cold', i: 'Its slow is 15% stronger', f: k => k === 'frost', a: s => { s.slow *= 1.15; } },
+  chain: { n: 'Long Chain', i: 'Lightning jumps five more times', f: (k, f) => k === 'storm' && f === 'a', a: s => { s.jumps += 5; } },
+  second: { n: 'Second Verdict', i: 'Strikes the next strongest too', f: (k, f) => k === 'storm' && f === 'b', a: s => { s.two = 1; } },
+  more: { n: 'Open Graves', i: 'One more soldier', f: (k, f) => k === 'crypt' && f === 'a', a: s => { s.units++; } },
+  bones: { n: 'Old Bones', i: 'Soldiers have 45% more health', f: k => k === 'crypt', a: s => { s.uhp *= 1.45; } },
+  blades: { n: 'Fresh Blades', i: 'Soldiers do 35% more damage', f: k => k === 'crypt', a: s => { s.dmg *= 1.35; } },
+  restless: { n: 'Restless', i: 'Fallen soldiers come back twice as fast', f: k => k === 'crypt', a: s => { s.back = (s.back || 1) * 2; } },
+  linger: { n: 'Lingering', i: 'Clouds last half as long again', f: k => k === 'plague', a: s => { s.dur *= 1.5; } },
+  billow: { n: 'Billowing', i: 'Clouds are 30% bigger', f: k => k === 'plague', a: s => { s.pool *= 1.3; } },
+  venom: { n: 'Pure Venom', i: 'Poison is 30% stronger', f: k => k === 'plague', a: s => { s.dps *= 1.3; } },
+  tar: { n: 'Black Tar', i: 'Clouds slow by 25%', f: (k, f) => k === 'plague' && f === 'a', a: s => { s.slow = 0.25; } },
+  gaze: { n: 'Burning Gaze', i: 'Its damage boost grows by 10%', f: k => k === 'eye', a: s => { s.buff += 0.1; } },
+  drums: { n: 'War Drums', i: 'Towers around it fire 8% faster', f: k => k === 'eye', a: s => { s.haste = (s.haste || 0) + 0.08; } },
+};
+export const PERK_IDS = Object.keys(PERKS);
+
+// two different towers side by side link up; each tower is in one link at most. a: what it does, to whichever of the two it helps
+export const COMBO_AT = 132;
+export const COMBOS = {
+  shatter: { n: 'Shatter', i: 'Bolts do 40% more to slowed monsters', p: ['frost', 'bolt'], a: (s, k) => { if (k === 'bolt') s.shat = 0.4; } },
+  wildfire: { n: 'Wildfire', i: 'Poison clouds catch fire and burn too', p: ['pyre', 'plague'], a: (s, k) => { if (k === 'plague') s.wild = 0.8; } },
+  blackice: { n: 'Black Ice', i: 'Lightning jumps twice more, and hits slowed monsters 25% harder', p: ['storm', 'frost'], a: (s, k) => { if (k === 'storm') { s.shat = 0.25; if (!s.strong) s.jumps += 2; } } },
+  firearrows: { n: 'Fire Arrows', i: 'Bolts set monsters alight', p: ['pyre', 'bolt'], a: (s, k) => { if (k === 'bolt') s.lit = 0.3; } },
+  graverot: { n: 'Grave Rot', i: 'Soldiers poison what they hit', p: ['crypt', 'plague'], a: (s, k) => { if (k === 'crypt') s.rot = 0.6; } },
+  stormeye: { n: 'Storm Eye', i: 'Every fifth strike stuns', p: ['storm', 'eye'], a: (s, k) => { if (k === 'storm') s.fifth = 1; } },
+  hellguard: { n: 'Hellguard', i: 'Fallen soldiers explode', p: ['crypt', 'pyre'], a: (s, k) => { if (k === 'crypt') s.burst = Math.max((s.burst || 0) * 1.6, s.uhp * 0.45); } },
+  blight: { n: 'Blight', i: 'Poison clouds are 40% bigger', p: ['eye', 'plague'], a: (s, k) => { if (k === 'plague') s.pool *= 1.4; } },
+};
+export const COMBO_IDS = Object.keys(COMBOS);
+export const comboOf = (a, b) => COMBO_IDS.find(c => COMBOS[c].p.includes(a) && COMBOS[c].p.includes(b) && a !== b) || '';
+
+// a tower's numbers with its ranks, perks and link worked in
+export function statsFor(k, lv, form, rk, pk, cb) {
+  const b = statOf(k, lv, form); if (!rk && !pk?.length && !cb) return b;
+  const s = { ...b }, [p, q, r] = rk || [0, 0, 0], pw = 1.09 ** p, sp = 1 + 0.06 * q;
+  for (const x of ['dmg', 'burn', 'dps', 'uhp', 'burst']) if (s[x]) s[x] *= pw;
+  if (k === 'eye') { s.buff += 0.015 * p; if (q) s.haste = (s.haste || 0) + 0.008 * q; } else if (k === 'plague') s.pool *= 1 + 0.03 * q; else { s.rate /= sp; s.back = sp; }
+  s.range *= 1 + 0.025 * Math.min(REACH_MAX, r); s.pw = pw;
+  for (const x of pk || []) PERKS[x]?.a(s, k); if (cb) COMBOS[cb].a(s, k);
+  return s;
+}
 export const AIMS = ['first', 'strong', 'close', 'last'];
 const SELL = 0.7;
 
@@ -110,6 +172,37 @@ export const RELICS = {
 };
 export const RELIC_IDS = Object.keys(RELICS);
 
+// ---------- hero gear: every boss drops two things, better ones on a harder difficulty ----------
+// slot w(eapon), a(rmour) or c(harm); hero: who can wear it; m: what it gives as magic, rare and unique. The order is the picture sheet's
+export const GEAR = {
+  sword: { n: 'Notched Greatsword', s: 'w', hero: 'warden', boss: 'paleking', m: { hdmg: [0.15, 0.3, 0.5], steel: [0.03, 0.05, 0.08] } },
+  staff: { n: 'Emberwood Staff', s: 'w', hero: 'witch', boss: 'tyrant', m: { hdmg: [0.15, 0.3, 0.5], magic: [0.03, 0.05, 0.08] } },
+  bow: { n: 'Blackyew Bow', s: 'w', hero: 'hunter', boss: 'matron', m: { hdmg: [0.15, 0.3, 0.5], crit: [0.02, 0.04, 0.06] } },
+  scythe: { n: 'Reaper\'s Scythe', s: 'w', hero: 'caller', boss: 'headsman', m: { hdmg: [0.15, 0.3, 0.5], plague: [0.04, 0.07, 0.1] } },
+  plate: { n: 'Battered Breastplate', s: 'a', hero: 'warden', boss: 'gravelord', m: { hhp: [0.2, 0.4, 0.7] } },
+  robe: { n: 'Blood Robe', s: 'a', hero: 'witch', boss: 'cardinal', m: { hhp: [0.12, 0.24, 0.4], cd: [0.05, 0.08, 0.12] } },
+  coat: { n: 'Studded Coat', s: 'a', hero: 'hunter', boss: 'blackwake', m: { hhp: [0.15, 0.3, 0.5], gold: [0.02, 0.04, 0.06] } },
+  ribs: { n: 'Ribcage', s: 'a', hero: 'caller', boss: 'weaver', m: { hhp: [0.12, 0.24, 0.4], unit: [0.1, 0.2, 0.3] } },
+  raven: { n: 'Raven Skull', s: 'c', boss: 'gravelord', m: { range: [0.03, 0.05, 0.08] } },
+  blood: { n: 'Vial of Blood', s: 'c', boss: 'weaver', m: { gate: [1, 2, 3], hhp: [0.05, 0.1, 0.15] } },
+  ring: { n: 'Garnet Ring', s: 'c', boss: 'paleking', m: { gold: [0.04, 0.07, 0.1] } },
+  glass: { n: 'Stopped Hourglass', s: 'c', boss: 'blackwake', m: { rate: [0.03, 0.05, 0.08] } },
+  candles: { n: 'Crown of Candles', s: 'c', boss: 'cardinal', m: { magic: [0.06, 0.1, 0.16] } },
+  pearls: { n: 'Drowned Pearls', s: 'c', boss: 'matron', m: { slow: [0.08, 0.14, 0.22] } },
+  horn: { n: 'Molten Horn', s: 'c', boss: 'tyrant', m: { echo: [0.3, 0.5, 0.8] } },
+  hood: { n: 'Headsman\'s Hood', s: 'c', boss: 'headsman', m: { exec: [0.03, 0.05, 0.08] } },
+};
+export const GEAR_IDS = Object.keys(GEAR), SLOTS = { w: 'Weapon', a: 'Armour', c: 'Charm' };
+const SAYS = { hdmg: v => [`+${v}%`, 'hero damage'], hhp: v => [`+${v}%`, 'hero health'], steel: v => [`+${v}%`, 'steel damage from your towers'], magic: v => [`+${v}%`, 'magic damage from your towers'], plague: v => [`+${v}%`, 'plague damage from your towers'], crit: v => [`${v}%`, 'chance for a tower to hit for 2.5 times the damage'], cd: v => [`${v}%`, 'faster hero skills'], gold: v => [`+${v}%`, 'gold from kills'], unit: v => [`+${v}%`, 'health and damage for soldiers'], range: v => [`+${v}%`, 'tower range'], rate: v => [`${v}%`, 'faster towers'], slow: v => [`${v}%`, 'stronger slows'], echo: v => [`${v}%`, 'as strong: your first skill strikes again a second later'], exec: v => [`${v}%`, 'health or less left: your towers finish it off (not bosses)'], gate: v => [`+${v / 100}`, 'gate health (once per team)'] };
+export const gearMods = (id, rar) => Object.fromEntries(Object.entries(GEAR[id].m).map(([k, v]) => [k, v[rar - 1]]));
+export const gearSays = (id, rar) => Object.entries(gearMods(id, rar)).map(([k, v]) => SAYS[k](Math.round(v * 100)));
+export const canWear = (id, hero) => !!GEAR[id] && (!GEAR[id].hero || GEAR[id].hero === hero);
+// what somebody wears: {w: [id, rarity], a, c}. Anything that doesn't fit counts as nothing
+export const cleanGear = (g, hero) => { const o = {}; for (const s of Object.keys(SLOTS)) { const x = g?.[s]; if (Array.isArray(x) && typeof x[0] === 'string' && Object.hasOwn(GEAR, x[0]) && GEAR[x[0]].s === s && canWear(x[0], hero) && [1, 2, 3].includes(x[1])) o[s] = [x[0], x[1]]; } return o; };
+export const DROP_RAR = { grim: 1, dire: 2, damned: 3 };
+// the next thing a boss has for somebody who owns {id: rarity}; null when they have it all at this difficulty
+export const dropFor = (boss, diff, own) => { const rar = DROP_RAR[diff], c = GEAR_IDS.filter(i => GEAR[i].boss === boss && !(own?.[i] >= rar)).sort((a, b) => (own?.[a] || 0) - (own?.[b] || 0) || (GEAR[b].s === 'c') - (GEAR[a].s === 'c')); return c.length ? [c[0], rar] : null; };
+
 // ---------- maps ----------
 // roads: points the road goes through; plots: where towers stand
 export const MAPS = [
@@ -141,6 +234,18 @@ export const MAPS = [
 export const DIFFS = { grim: { name: 'Grim', hp: 1, lives: 20, elite: 1, gold: 1 }, dire: { name: 'Dire', hp: 1.3, lives: 15, elite: 1.6, gold: 1.05 }, damned: { name: 'Damned', hp: 1.7, lives: 10, elite: 2.4, gold: 1.1 } };
 export const WAVES = 15;
 
+// ---------- the daily run: the day picks the map, the hero, the difficulty and three rules ----------
+export const RULES = {
+  swift: ['Restless dead', 'Monsters walk 12% faster', 'bad'], tough: ['Thick hides', 'Monsters have 15% more health', 'bad'], blood: ['Bad blood', 'Twice as many elites', 'bad'], gate: ['Cracked gate', 'The gate starts with 5 less health', 'bad'],
+  rich: ['Blood money', 'Elites carry twice the gold', 'good'], stone: ['Good stone', 'Building and upgrading costs 12% less', 'good'], relics: ['Old magic', 'A relic after every second wave', 'good'], quick: ['Quickened', 'Hero skills recharge 30% faster', 'good'],
+};
+export const today = () => { const d = new Date(); return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
+export function dailyOf(day) {
+  const R = rng(day * 7919), pick = l => l[Math.floor(R() * l.length)], of = t => Object.keys(RULES).filter(k => RULES[k][2] === t); R();
+  return { day, map: pick(MAPS).id, diff: R() < 0.6 ? 'grim' : 'dire', hero: pick(HERO_IDS), rules: [pick(of('bad')), pick(of('good'))], ban: pick(TOWER_IDS.filter(k => k !== 'eye')) };
+}
+export const SCORE = { wave: 400, life: 120, early: 60 };
+
 // a smooth road through the points, sampled every few units, with the distance along it
 export function buildRoad(pts) {
   const out = [];
@@ -169,6 +274,20 @@ export function nearRoad(map, x, y) {
   return [...best, Math.sqrt(bd)];
 }
 
+// ---------- plots people lay themselves ----------
+export const LAY_MAX = 12, layCost = n => 450 + 75 * n;
+const roadGap = MAPS.map((m, i) => Math.min(80, ...m.plots.map(p => nearRoad(i, p[0], p[1])[4])));   // never closer to the road than the map's own plots
+export const canLay = (map, plots, x, y) => x >= 50 && x <= W - 50 && y >= 95 && y <= H - 60 && nearRoad(map, x, y)[4] >= roadGap[map] && plots.every(p => Math.hypot(p[0] - x, (p[1] - y) * 1.1) >= 88) && ROADS[map].every(r => Math.hypot(...r.p[r.p.length - 1].map((v, i) => v - [x, y][i])) > 110);
+// good spots, best first: those with the most road within reach
+export function layspots(map, plots) {
+  const all = []; for (let y = 95; y <= H - 60; y += 15) for (let x = 50; x <= W - 50; x += 15) if (canLay(map, plots, x, y)) { const d = nearRoad(map, x, y)[4]; if (d < 150) all.push([x, y, coverXY(map, x, y, 170) - d]); }
+  const out = []; for (const a of all.sort((p, q) => q[2] - p[2])) if (out.length < 14 && out.every(b => Math.hypot(a[0] - b[0], a[1] - b[1]) > 96)) out.push([a[0], a[1]]);
+  return out;
+}
+const coverXY = (map, x, y, range) => { let n = 0; for (const r of ROADS[map]) for (let i = 0; i < r.p.length; i++) if (r.p[i][1] > 0 && r.p[i][1] < H && d2(r.p[i][0], r.p[i][1], x, y) < range * range) n++; return n / ROADS[map].length; };
+const plotsOf = st => st.xp.length ? [...MAPS[st.map].plots, ...st.xp] : MAPS[st.map].plots;
+
+const num = v => typeof v === 'number' && isFinite(v);
 const rnd = n => Math.floor(Math.random() * n);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const d2 = (ax, ay, bx, by) => (ax - bx) ** 2 + (ay - by) ** 2;
@@ -202,30 +321,31 @@ export function waveFor(map, w) {
 
 // ---------- setup ----------
 export function setup(p, o = {}) {
+  const day = o.length === 'daily' ? dailyOf(num(o.day) ? o.day : today()) : null; if (day) o = { ...o, map: day.map, diff: day.diff };
   const map = clamp(MAPS.findIndex(m => m.id === o.map), 0, MAPS.length - 1), diff = DIFFS[o.diff] ? o.diff : 'grim', n = p.length;
   const f = 1 + 0.66 * (n - 1);   // co-op: tougher monsters and more gold in all, shared between more people
   const st = { p, map, diff, endless: o.length === 'endless', n, tf: f, share: f / n, t: 0, phase: 'heroes', pt: 45, wave: 0, speed: 1, lives: DIFFS[diff].lives, max: DIFFS[diff].lives,
-    E: [], T: [], S: [], X: [], L: [], later: [], queue: [], ev: [], id: 1, tv: 1, auraT: 0, kills: 0, spawnDone: true, done: null, P: [] };
-  st.P = p.map((q, i) => ({ seat: i, name: q.name, bot: !!q.bot, level: q.level || 2, hero: q.bot ? HERO_IDS[(i + rnd(4)) % 4] : 'warden', ready: !!q.bot, gold: Math.round(MAPS[map].gold * (n === 1 ? 1 : 0.55 + 0.45 / n)),
+    E: [], T: [], S: [], X: [], L: [], later: [], queue: [], ev: [], id: 1, tv: 1, auraT: 0, kills: 0, spawnDone: true, done: null, P: [], xp: [], early: 0, day };
+  st.P = p.map((q, i) => ({ seat: i, name: q.name, bot: !!q.bot, level: q.level || 2, hero: day ? day.hero : q.bot ? HERO_IDS[(i + rnd(4)) % 4] : 'warden', ready: !!q.bot, gold: Math.round(MAPS[map].gold * (n === 1 ? 1 : 0.55 + 0.45 / n)),
     relics: [], mod: {}, offer: null, kills: 0, dmg: 0, xp: 0, hl: 1, spent: 0, think: 1 + i * 0.4,
     h: { x: 0, y: 0, tx: 0, ty: 0, hp: 1, max: 1, cd: 0, skill: 0, skill2: 0, dead: 0, face: 1, act: 0 } }));
   st.solo = p.filter(q => !q.bot).length < 2;
   return o.resume ? unpack(st, o.resume) : st;
 }
 // A run on your own is kept after every wave and again right before the next one starts, so closing the game loses nothing much.
-const KEEP = ['hero', 'gold', 'relics', 'tree', 'offer', 'kills', 'dmg', 'xp', 'hl', 'spent', 'uses', 'next', 'level'];
+const KEEP = ['hero', 'gold', 'relics', 'tree', 'offer', 'kills', 'dmg', 'xp', 'hl', 'spent', 'uses', 'next', 'level', 'gear'];
 function pack(st) {
   if (!st.solo) return;
-  st.saved = JSON.parse(JSON.stringify({ v: 1, map: MAPS[st.map].id, diff: st.diff, endless: st.endless, wave: st.wave, lives: st.lives, max: st.max, kills: st.kills, speed: st.speed, first: !!st.first,
-    P: st.P.map(q => { const o = {}; for (const k of KEEP) o[k] = q[k]; o.at = [Math.round(q.h.x), Math.round(q.h.y), q.h.skill, q.h.skill2]; return o; }), T: st.T.map(t => [t.plot, t.k, t.o, t.lv, t.form, t.aim, t.worth, t.rx || 0, t.ry || 0, Math.round(t.done || 0)]) }));
+  st.saved = JSON.parse(JSON.stringify({ v: 1, map: MAPS[st.map].id, diff: st.diff, endless: st.endless, wave: st.wave, lives: st.lives, max: st.max, kills: st.kills, speed: st.speed, first: !!st.first, xp: st.xp, early: st.early, day: st.day?.day,
+    P: st.P.map(q => { const o = {}; for (const k of KEEP) o[k] = q[k]; o.at = [Math.round(q.h.x), Math.round(q.h.y), q.h.skill, q.h.skill2]; return o; }), T: st.T.map(t => [t.plot, t.k, t.o, t.lv, t.form, t.aim, t.worth, t.rx || 0, t.ry || 0, Math.round(t.done || 0), t.rk, t.pk, t.of]) }));
 }
 function unpack(st, d) {
   try {
     const map = MAPS.findIndex(m => m.id === d.map); if (d.v !== 1 || map < 0 || !DIFFS[d.diff] || d.P.length !== st.n) return st;
-    Object.assign(st, { map, diff: d.diff, endless: !!d.endless, wave: d.wave, lives: d.lives, max: d.max, kills: d.kills, speed: d.speed || 1, phase: 'build', pt: 30, first: !!d.first, paused: 1 });
-    d.P.forEach((o, i) => { const q = st.P[i]; for (const k of KEEP) if (o[k] !== undefined) q[k] = o[k]; q.tree = cleanTree(q.tree); q.ready = true; rebuildMods(q); q.think = 0; Object.assign(q.h, { x: o.at[0], y: o.at[1], tx: o.at[0], ty: o.at[1], skill: o.at[2] || 0, skill2: o.at[3] || 0 }); q.h.max = q.h.hp = heroMax(st, q); });
-    for (const [plot, k, o, lv, form, aim, worth, rx, ry, done] of d.T) { const pl = MAPS[map].plots[plot]; if (!pl || !TOWERS[k]) continue; const t = { id: st.id++, plot, k, o, lv, form, x: pl[0], y: pl[1], cd: 0.4, aim, worth, u: [], off: 0, done, buff: 0, haste: 0, fz: 4 }; if (k === 'crypt') { t.rx = rx; t.ry = ry; } st.T.push(t); refresh(st, t); }
-    st.saved = d;
+    Object.assign(st, { map, diff: d.diff, endless: !!d.endless, wave: d.wave, lives: d.lives, max: d.max, kills: d.kills, speed: d.speed || 1, phase: 'build', pt: 30, first: !!d.first, paused: 1, xp: Array.isArray(d.xp) ? d.xp : [], early: d.early || 0, day: d.day ? dailyOf(d.day) : null });
+    d.P.forEach((o, i) => { const q = st.P[i]; for (const k of KEEP) if (o[k] !== undefined) q[k] = o[k]; q.tree = cleanTree(q.tree); q.ready = true; q.gear = cleanGear(q.gear, q.hero); rebuildMods(q, st); q.think = 0; Object.assign(q.h, { x: o.at[0], y: o.at[1], tx: o.at[0], ty: o.at[1], skill: o.at[2] || 0, skill2: o.at[3] || 0 }); q.h.max = q.h.hp = heroMax(st, q); });
+    for (const [plot, k, o, lv, form, aim, worth, rx, ry, done, rk, pk, of] of d.T) { const pl = plotsOf(st)[plot]; if (!pl || !TOWERS[k]) continue; const t = { id: st.id++, plot, k, o, lv, form, x: pl[0], y: pl[1], cd: 0.4, aim, worth, u: [], off: 0, done, buff: 0, haste: 0, fz: 4, rk: rk || null, pk: (pk || []).filter(x => PERKS[x]), of: of || null, cb: '' }; if (k === 'crypt') { t.rx = rx; t.ry = ry; } st.T.push(t); refresh(st, t); }
+    relink(st); st.ev = []; st.saved = d;
   } catch (e) { console.error(e); }
   return st;
 }
@@ -236,50 +356,59 @@ function placeHeroes(st) {
   st.P.forEach((q, i) => { const [x, y] = roadAt(r, r.len * 0.55 + i * 40, 0); Object.assign(q.h, { x, y, tx: x, ty: y }); q.h.max = q.h.hp = heroMax(st, q); });
 }
 function begin(st) {
-  let gate = 0; for (const q of st.P) { rebuildMods(q); if (q.mod.start) q.gold += Math.round(q.mod.start); if (q.mod.vet) q.hl = 3; gate = Math.max(gate, q.mod.gate || 0); }
+  let gate = 0; if (st.day) for (const q of st.P) { q.tree = null; q.gear = {}; }   // the daily is the same for everyone
+  for (const q of st.P) { rebuildMods(q, st); if (q.mod.start) q.gold += Math.round(q.mod.start); if (q.mod.vet) q.hl = 3; gate = Math.max(gate, q.mod.gate || 0); }
+  if (ruled(st, 'gate')) gate -= 5;
   st.max += gate; st.lives += gate;
   placeHeroes(st); st.phase = 'build'; st.pt = 40; st.first = true; st.spawnDone = true; }
 
 // ---------- gold and relics ----------
+const ruled = (st, k) => !!st.day?.rules.includes(k);
 const pay = (q, g) => { q.gold += g; };
 const priceOf = (q, c) => Math.round(c * (1 - (q.mod.cheap || 0)));
-function rebuildMods(q) {
+function rebuildMods(q, st) {
   q.mod = {}; const add = m => { for (const [k, v] of Object.entries(m)) q.mod[k] = (q.mod[k] || 0) + v; };
   for (const r of q.relics) add(RELICS[r][3]);
   if (q.tree) for (const b of TREE_IDS) TREE[b].nodes.slice(0, q.tree[b]).forEach(n => add(n[3]));
+  for (const [id, rar] of Object.values(q.gear || {})) add(gearMods(id, rar));
+  if (ruled(st, 'stone')) add({ cheap: 0.12 }); if (ruled(st, 'quick')) add({ cd: 0.3 });
   if (q.mod.cheap > 0.3) q.mod.cheap = 0.3; if (q.mod.cd > 0.5) q.mod.cd = 0.5;
 }
 const UNIQUE = r => RELICS[r][2] === 3;
-function rollRelic(q, rarity, not = []) {
+function rollRelic(q, rarity, not = [], R = Math.random) {
   const uses = k => TOWER_IDS.includes(k) && q.uses?.[k];
   let pool = RELIC_IDS.filter(r => RELICS[r][2] === rarity && !not.includes(r) && !(UNIQUE(r) && q.relics.includes(r)));
   if (rarity === 3) { const need = { strings: 'bolt', coal: 'pyre', rod: 'storm', frozen: 'frost' }, fit = pool.filter(r => !need[r] || uses(need[r])); if (fit.length) pool = fit; }
-  return pool[rnd(pool.length)];
+  return pool[Math.floor(R() * pool.length)];
 }
-const rarityRoll = (st, luck = 0) => { const r = Math.random() * (1 - luck); return r < 0.12 + st.wave * 0.004 ? 3 : r < 0.45 ? 2 : 1; };
+const rarityRoll = (st, luck = 0, R = Math.random) => { const r = R() * (1 - luck); return r < 0.12 + st.wave * 0.004 ? 3 : r < 0.45 ? 2 : 1; };
+// on the daily, relics and elites are rolled from the day, so everybody meets the same ones
+const dayRng = (st, n) => st.day ? rng(st.day.day * 131 + st.wave * 17 + n) : Math.random;
 function offerRelics(st, luck = 0) {
-  for (const q of st.P) { const o = []; for (let i = 0; i < 3; i++) { const r = rollRelic(q, rarityRoll(st, luck), o) || rollRelic(q, 1, o); if (r) o.push(r); } q.offer = o; }
+  const R = dayRng(st, 1);
+  for (const q of st.P) { const o = []; for (let i = 0; i < 3; i++) { const r = rollRelic(q, rarityRoll(st, luck, R), o, R) || rollRelic(q, 1, o, R); if (r) o.push(r); } q.offer = o; }
 }
 function takeRelic(st, q, r) {
-  q.relics.push(r); rebuildMods(q); st.tv++;
+  q.relics.push(r); rebuildMods(q, st); st.tv++;
   if (r === 'oath') st.lives = Math.min(st.max + 10, st.lives + 3);
   st.ev.push(['rel', q.seat, RELIC_IDS.indexOf(r)]);
 }
 
 // ---------- monsters ----------
 function spawn(st, k, o = {}) {
-  const m = MOBS[k], w = st.wave, late = Math.max(0, w - WAVES);
-  let hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (1 + 0.1 * (w - 1) + 0.011 * (w - 1) ** 2) * (late ? 1.09 ** late : 1);
-  if (m.boss) hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (late ? 1.4 ** (late / 5) : 1) * 1.7;
+  const m = MOBS[k], w = st.wave, late = Math.max(0, w - WAVES), deep = 1.05 ** Math.max(0, late - 15);   // past wave 30 they grow faster than ranks can keep up with
+  let hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (1 + 0.1 * (w - 1) + 0.011 * (w - 1) ** 2) * (late ? 1.09 ** late * deep : 1);
+  if (m.boss) hp = m.hp * MAPS[st.map].hp * DIFFS[st.diff].hp * st.tf * (late ? 1.4 ** (late / 5) * deep : 1) * 1.7;
   const e = { id: st.id++, k, d: 0, road: 0, lane: (Math.random() - 0.5) * 34, x: 0, y: 0, sp: m.sp * (0.94 + Math.random() * 0.12), arm: m.arm || 0, ward: m.ward || 0, af: [], slow: 0, slowT: 0, stun: 0, by: [], cd: 1, spell: 7, seen: 0, bt: 0, ...o };
   if (o.elite) {
-    hp *= 3.2; const n = st.diff === 'damned' ? 2 : st.wave > 9 ? 1 + rnd(2) : 1, pool = [...AFFIX_IDS];
-    for (let i = 0; i < n; i++) e.af.push(pool.splice(rnd(pool.length), 1)[0]);
+    hp *= 3.2; const R = rng(o.elite * 1e9), n = st.diff === 'damned' ? 2 : st.wave > 9 ? 1 + Math.floor(R() * 2) : 1, pool = [...AFFIX_IDS];
+    for (let i = 0; i < n; i++) e.af.push(pool.splice(Math.floor(R() * pool.length), 1)[0]);
     if (e.af.includes('swift')) e.sp *= 1.45;
     if (e.af.includes('iron')) e.arm = Math.min(0.85, e.arm + 0.45);
     if (e.af.includes('ward')) e.ward = Math.min(0.85, e.ward + 0.5);
     if (e.af.includes('shield')) e.sh = e.shm = hp * 0.5;
   }
+  if (ruled(st, 'swift')) e.sp *= 1.12; if (ruled(st, 'tough')) hp *= 1.15;
   e.hp = e.max = hp;
   const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y;
   st.E.push(e); return e;
@@ -287,10 +416,10 @@ function spawn(st, k, o = {}) {
 function startWave(st) {
   pack(st);
   st.wave++; st.first = false; st.phase = 'wave'; st.spawnDone = false; st.waveT = 0; st.callable = false;
-  const eliteP = st.wave < 4 ? 0 : (0.022 + st.wave * 0.0022) * DIFFS[st.diff].elite, t0 = st.t;
-  for (const g of waveFor(st.map, st.wave)) for (let i = 0; i < g.n; i++) st.queue.push({ at: t0 + 1 + g.at + i * g.gap, k: g.k, road: g.lanes > 1 ? laneOf(MAPS[st.map], g, i) : g.road, elite: !MOBS[g.k].boss && g.k !== 'maggot' && g.k !== 'spiderling' && Math.random() < eliteP });
+  const R = dayRng(st, 2), eliteP = st.wave < 4 ? 0 : (0.022 + st.wave * 0.0022) * DIFFS[st.diff].elite * (ruled(st, 'blood') ? 2 : 1), t0 = st.t;
+  for (const g of waveFor(st.map, st.wave)) for (let i = 0; i < g.n; i++) st.queue.push({ at: t0 + 1 + g.at + i * g.gap, k: g.k, road: g.lanes > 1 ? laneOf(MAPS[st.map], g, i) : g.road, elite: !MOBS[g.k].boss && g.k !== 'maggot' && g.k !== 'spiderling' && R() < eliteP && R() + 0.001 });   // an elite carries the number its powers are rolled from
   // a sure elite every fourth wave
-  if (st.wave >= 4 && st.wave % 4 === 0) { const c = st.queue.filter(q => !MOBS[q.k].boss && q.k !== 'maggot' && MOBS[q.k].cost < 6); if (c.length) c[Math.floor(c.length * 0.7)].elite = true; }
+  if (st.wave >= 4 && st.wave % 4 === 0) { const c = st.queue.filter(q => !MOBS[q.k].boss && q.k !== 'maggot' && MOBS[q.k].cost < 6); if (c.length) c[Math.floor(c.length * 0.7)].elite ||= R() + 0.001; }
   st.queue.sort((a, b) => a.at - b.at);
   st.ev.push(['wave', st.wave, waveFor(st.map, st.wave).some(g => MOBS[g.k].boss) ? 1 : 0]);
 }
@@ -303,44 +432,50 @@ function endWave(st) {
     q.h.max = heroMax(st, q);
   }
   if (st.wave >= WAVES && !st.endless) return finish(st, true);
-  const relic = st.wave % 3 === 0;
+  const relic = st.wave % (ruled(st, 'relics') ? 2 : 3) === 0;
   if (relic) offerRelics(st, st.wave === WAVES ? 0.5 : 0);
   st.phase = 'build'; st.pt = relic ? 24 : 14; pack(st);
 }
+const ranksOf = t => t.rk ? t.rk[0] + t.rk[1] + t.rk[2] : 0;
+export function scoreOf(st) { const w = st.phase === 'wave' || st.phase === 'over' && st.lives <= 0 ? st.wave - 1 : st.wave, l = Math.max(0, st.lives), full = st.phase === 'over' && l > 0; return { w, l: full ? l : 0, e: st.early, sum: w * SCORE.wave + (full ? l * SCORE.life : 0) + st.early * SCORE.early }; }
 function finish(st, win) {
   st.saved = null;
   st.phase = 'over'; const table = st.P.map(q => ({ seat: q.seat, name: q.name, kills: q.kills, dmg: Math.round(q.dmg), hero: q.hero, hl: q.hl, relics: q.relics.length })).sort((a, b) => b.dmg - a.dmg);
   const lost = st.max - st.lives, stars = !win ? 0 : lost <= 0 ? 3 : st.lives >= st.max * 0.5 ? 2 : 1;
-  st.done = { w: win ? st.P.map(q => q.seat) : [], win, table, stars, wave: st.wave, map: st.map, diff: st.diff, endless: st.endless, kills: st.kills, lives: Math.max(0, st.lives), coop: st.n > 1 };
+  st.done = { w: win ? st.P.map(q => q.seat) : [], win, table, stars, wave: st.wave, map: st.map, diff: st.diff, endless: st.endless, kills: st.kills, lives: Math.max(0, st.lives), coop: st.n > 1, laid: st.xp.length, towers: st.T.length, ranks: st.T.reduce((a, t) => a + ranksOf(t), 0), score: st.day ? scoreOf(st) : null, day: st.day?.day,
+    top: [...st.T].sort((a, b) => b.done - a.done).slice(0, 3).map(t => ({ k: t.k, lv: t.lv, form: t.form, rank: ranksOf(t), pk: t.pk, dmg: Math.round(t.done) })) };
 }
 
 // ---------- damage ----------
 const visible = (st, e) => !MOBS[e.k].veil || e.seen > st.t;
 function hurt(st, e, dmg, type, q, src) {
   if (e.dead || e.d < 0) return 0;
-  const mod = src === 'hero' ? {} : q?.mod || {};
+  const mod = src === 'hero' ? {} : q?.mod || {}, T = src?.s, crit = (mod.crit || 0) + (T?.crit || 0), exec = Math.max(mod.exec || 0, T?.exec || 0);
   if (src !== 'hero' && src !== 'dot') {
     dmg *= 1 + (mod[type] || 0);
-    if (mod.crit && Math.random() < mod.crit) { dmg *= 2.5; st.ev.push(['crit', e.x | 0, e.y | 0, Math.round(dmg)]); }
+    if (T?.king && (e.elite || MOBS[e.k].boss)) dmg *= 1 + T.king; if (T?.shat && e.slowT > st.t) dmg *= 1 + T.shat;
+    if (crit && Math.random() < crit) { dmg *= 2.5; st.ev.push(['crit', e.x | 0, e.y | 0, Math.round(dmg)]); }
   } else if (src === 'dot') dmg *= 1 + (mod[type] || 0);
   const soft = e.corr > st.t ? 0.5 : 1;
   if (type === 'steel') dmg *= 1 - e.arm * soft * (1 - (src?.pen || 0));
   else if (type === 'magic') dmg *= 1 - e.ward * soft;
-  if (e.vuln > st.t) dmg *= 1.3;
+  if (e.vuln > st.t) dmg *= 1 + (e.vulnBy || 0.3);
   if (e.mark > st.t) dmg *= 1.6;
   if (mod.shatter && e.slowT > st.t) dmg *= 1 + mod.shatter;
   if (e.sh > 0) { const a = Math.min(e.sh, dmg); e.sh -= a; dmg -= a; if (e.sh <= 0) st.ev.push(['brk', e.x | 0, e.y | 0]); }
   const real = Math.min(dmg, e.hp); e.hp -= dmg; if (q) q.dmg += real; if (src?.id) src.done = (src.done || 0) + real;
-  if (e.hp > 0 && mod.exec && !MOBS[e.k].boss && e.hp < e.max * mod.exec) e.hp = 0;
-  if (e.hp <= 0) kill(st, e, q);
+  if (e.hp > 0 && exec && !MOBS[e.k].boss && e.hp < e.max * exec) e.hp = 0;
+  if (e.hp <= 0) kill(st, e, q, T); else if (T?.numb && Math.random() < T.numb) stun(st, e, 0.6);
   return real;
 }
-function kill(st, e, q) {
+function kill(st, e, q, T) {
   if (e.dead) return; e.dead = true;
   const m = MOBS[e.k]; st.kills++; if (q) q.kills++;
-  let g = m.gold * DIFFS[st.diff].gold * (e.elite ? 4 : 1) * (1 + 0.018 * Math.min(20, st.wave));
+  let g = m.gold * DIFFS[st.diff].gold * (e.elite ? ruled(st, 'rich') ? 8 : 4 : 1) * (1 + 0.018 * Math.min(20, st.wave));
+  if (e.called && st.wave > WAVES) g = 0;   // no farming what a boss keeps calling up
   if (st.T.some(t => t.greed && d2(t.x, t.y, e.x, e.y) < t.r2)) g *= 1.5;
   for (const o of st.P) pay(o, g * st.share * (1 + (o.mod.gold || 0)));
+  if (T?.bounty && q) pay(q, g * st.share * T.bounty);
   st.ev.push(['die', e.x | 0, e.y | 0, MOB_IDS.indexOf(e.k), e.elite ? 1 : 0, Math.round(g * st.share)]);
   if (e.k === 'bloat') for (let i = 0; i < 5; i++) spawn(st, 'maggot', { d: Math.max(0, e.d - i * 9), road: e.road });
   if (e.af.includes('split')) for (let i = 0; i < 4; i++) spawn(st, 'ghoul', { d: Math.max(0, e.d - i * 14), road: e.road });
@@ -359,21 +494,46 @@ function splash(st, x, y, r, dmg, type, q, src, o = {}) {
 }
 const burn = (st, e, dps, q, tw) => { if (!(e.burn?.t > st.t) || e.burn.dps <= dps) e.burn = { dps, t: st.t + 3, q, tw }; };
 const slow = (st, e, s, dur, q) => { s = Math.min(0.75, s * (1 + (q?.mod.slow || 0))) * (MOBS[e.k].boss ? 0.5 : 1); if (!(e.slowT > st.t) || s >= e.slow) { e.slow = s; e.slowT = st.t + dur; } };
-const stun = (st, e, s) => { const b = MOBS[e.k].boss ? 0.3 : e.elite ? 0.6 : 1; e.stun = Math.max(e.stun, st.t + s * b); };
+// deep in endless they shake it off sooner, or enough freezing would hold them for ever
+const stun = (st, e, s) => { const b = (MOBS[e.k].boss ? 0.3 : e.elite ? 0.6 : 1) * Math.max(0.2, 1 - 0.02 * Math.max(0, st.wave - 25)); e.stun = Math.max(e.stun, st.t + s * b); };
 
 // ---------- towers ----------
 function refresh(st, t) {
-  const s = statOf(t.k, t.lv, t.form), q = st.P[t.o];
+  const s = statsFor(t.k, t.lv, t.form, t.rk, t.pk, t.cb), q = st.P[t.o];
   Object.assign(t, { s, range: s.range * (1 + (q.mod.range || 0)), greed: s.greed }); t.r2 = t.range * t.range; st.tv++;
   if (s.units) { while (t.u.length > s.units) { const u = t.u.pop(); u.dead = true; } }
 }
 export function build(st, seat, plot, k) {
-  const q = st.P[seat], pl = MAPS[st.map].plots[plot]; if (!pl || !TOWERS[k] || st.T.some(t => t.plot === plot)) return false;
+  const q = st.P[seat], pl = plotsOf(st)[plot]; if (!pl || !Object.hasOwn(TOWERS, k) || k === st.day?.ban || st.T.some(t => t.plot === plot)) return false;
   const c = priceOf(q, TOWERS[k].lv[0].cost); if (q.gold < c) return false;
   q.gold -= c; q.spent += c; (q.uses ||= {})[k] = (q.uses[k] || 0) + 1;
-  const t = { id: st.id++, plot, k, o: seat, lv: 1, form: '', x: pl[0], y: pl[1], cd: 0.4, aim: k === 'storm' ? 1 : 0, worth: c, u: [], off: 0, done: 0, buff: 0, haste: 0, fz: 4 };
+  const t = { id: st.id++, plot, k, o: seat, lv: 1, form: '', x: pl[0], y: pl[1], cd: 0.4, aim: k === 'storm' ? 1 : 0, worth: c, u: [], off: 0, done: 0, buff: 0, haste: 0, fz: 4, rk: null, pk: [], of: null, cb: '' };
   if (k === 'crypt') { const [x, y, , , dist] = nearRoad(st.map, pl[0], pl[1]); t.rx = x; t.ry = y; t.far = dist; }
-  st.T.push(t); refresh(st, t); st.ev.push(['bld', t.x, t.y, seat]); st.auraT = 0; return true;
+  st.T.push(t); refresh(st, t); st.ev.push(['bld', t.x, t.y, seat]); relink(st); st.auraT = 0; return true;
+}
+// links: a pair stays together as long as both stand; anything left over takes its nearest free partner, oldest tower first
+function relink(st) {
+  for (const t of st.T) if (t.lk && !st.T.includes(t.lk)) { t.lk = null; t.cb = ''; refresh(st, t); }
+  for (const t of st.T) {
+    if (t.lk) continue; let best = null, bd = COMBO_AT ** 2;
+    for (const o of st.T) if (o !== t && !o.lk && comboOf(t.k, o.k)) { const d = d2(t.x, t.y, o.x, o.y); if (d < bd) { bd = d; best = o; } }
+    if (best) { t.lk = best; best.lk = t; t.cb = best.cb = comboOf(t.k, best.k); for (const x of [t, best]) { refresh(st, x); toughen(st, x); } st.ev.push(['link', COMBO_IDS.indexOf(t.cb), t.x, t.y, best.x, best.y]); }
+  }
+}
+function toughen(st, t) { for (const u of t.u) { const m = unitHp(st.P[t.o], t); u.hp += Math.max(0, m - u.max); u.max = m; } }
+// a rank on a finished tower. Every fifth in a track brings a choice of perk, which has to be made before the next rank
+export function rank(st, seat, id, tr) {
+  const q = st.P[seat], t = st.T.find(x => x.id === id); if (!t || t.o !== seat || !t.form || t.of || !TRACKS[tr] || tr === 2 && t.rk?.[2] >= REACH_MAX) return false;
+  const c = priceOf(q, rankCost(tr, t.rk?.[tr] || 0)); if (q.gold < c) return false;
+  q.gold -= c; q.spent += c; t.worth += c; (t.rk ||= [0, 0, 0])[tr]++;
+  if (t.rk[tr] % 5 === 0) { const pool = PERK_IDS.filter(p => PERKS[p].f(t.k, t.form) && !t.pk.includes(p)), o = []; while (pool.length && o.length < 3) o.push(pool.splice(rnd(pool.length), 1)[0]); if (o.length) t.of = o; }
+  refresh(st, t); toughen(st, t); st.ev.push(['up', t.x, t.y, seat, t.of ? 1 : 0]); st.auraT = 0; return true;
+}
+function takePerk(st, seat, id, i) { const t = st.T.find(x => x.id === id); if (!t?.of || t.o !== seat || !t.of[i]) return; t.pk.push(t.of[i]); t.of = null; refresh(st, t); toughen(st, t); st.auraT = 0; st.ev.push(['up', t.x, t.y, seat, 1]); }
+export function lay(st, seat, x, y) {
+  const q = st.P[seat], c = priceOf(q, layCost(st.xp.length)); x = Math.round(x); y = Math.round(y);
+  if (st.xp.length >= LAY_MAX || q.gold < c || !canLay(st.map, plotsOf(st), x, y)) return false;
+  q.gold -= c; q.spent += c; st.xp.push([x, y]); st.tv++; st.ev.push(['laid', x, y, seat]); return true;
 }
 export function upgradeCost(q, t) { return t.form ? 0 : t.lv < 3 ? priceOf(q, TOWERS[t.k].lv[t.lv].cost) : null; }
 export function upgrade(st, seat, id, form) {
@@ -385,7 +545,7 @@ export function upgrade(st, seat, id, form) {
 }
 function sell(st, seat, id) {
   const i = st.T.findIndex(x => x.id === id), t = st.T[i]; if (!t || t.o !== seat) return;
-  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.tv++; st.ev.push(['sell', t.x, t.y]);
+  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
 }
 function auras(st) {
   for (const t of st.T) { t.buff = 0; t.haste = 0; }
@@ -412,11 +572,11 @@ function stepTower(st, t, dt) {
   if (t.k === 'crypt') return stepCrypt(st, t, dt);
   t.cd -= dt * (1 + t.haste + (q.mod.rate || 0) + (t.cry > st.t ? 0.35 : 0));
   const dm = (s.dmg || 0) * (1 + t.buff);
-  if (s.freeze) { t.fz -= dt; if (t.fz <= 0) { let n = 0; for (const e of st.E) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { stun(st, e, s.freeze); e.ice = st.t + s.freeze; n++; } if (n) { t.fz = 5; st.ev.push(['ice', t.x, t.y, Math.round(t.range)]); } else t.fz = 0.2; } }
+  if (s.freeze) { t.fz -= dt; if (t.fz <= 0) { let n = 0; for (const e of st.E) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { stun(st, e, s.freeze); e.ice = st.t + s.freeze; n++; } if (n) { t.fz = 5 / (s.back || 1); st.ev.push(['ice', t.x, t.y, Math.round(t.range)]); } else t.fz = 0.2; } }
   if (t.cd > 0) return;
   if (s.aura) {
     t.cd = s.rate; let n = 0;
-    for (const e of [...st.E]) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { n++; slow(st, e, s.slow, 1.1, q); if (s.vuln) e.vuln = st.t + 1.1; hurt(st, e, dm, 'magic', q, t); }
+    for (const e of [...st.E]) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { n++; slow(st, e, s.slow, 1.1, q); if (s.vuln) { e.vulnBy = e.vuln > st.t ? Math.max(e.vulnBy || 0, s.vuln) : s.vuln; e.vuln = st.t + 1.1; } hurt(st, e, dm, 'magic', q, t); }
     if (n) st.ev.push(['rime', t.x, t.y, Math.round(t.range)]);
     return;
   }
@@ -425,29 +585,32 @@ function stepTower(st, t, dt) {
   t.cd = s.rate; const e = aim[0];
   if (s.cone) {
     const a = Math.atan2(e.y - t.y, e.x - t.x); t.ang = a;
-    for (const o of [...st.E]) { if (o.dead || d2(t.x, t.y, o.x, o.y) > t.r2) continue; let da = Math.abs(Math.atan2(o.y - t.y, o.x - t.x) - a); if (da > Math.PI) da = Math.PI * 2 - da; if (da < 0.42) { hurt(st, o, dm, 'magic', q, t); if (!o.dead) burn(st, o, s.burn * (1 + t.buff), q, t); } }
+    for (const o of [...st.E]) { if (o.dead || d2(t.x, t.y, o.x, o.y) > t.r2) continue; let da = Math.abs(Math.atan2(o.y - t.y, o.x - t.x) - a); if (da > Math.PI) da = Math.PI * 2 - da; if (da < (s.fan || 0.42)) { hurt(st, o, dm, 'magic', q, t); if (!o.dead) burn(st, o, s.burn * (1 + t.buff), q, t); } }
     st.ev.push(['cone', t.id, Math.round(a * 100), Math.round(t.range)]); return;
   }
   if (t.k === 'bolt') {
     if (s.pierce) {
       const a = Math.atan2(e.y - t.y, e.x - t.x), cx = Math.cos(a), cy = Math.sin(a);
-      for (const o of [...st.E]) { if (o.dead) continue; const px = o.x - t.x, py = o.y - t.y, al = px * cx + py * cy; if (al > 0 && al < t.range + 40 && Math.abs(px * cy - py * cx) < 16 + MOBS[o.k].r * 0.5) hurt(st, o, dm, 'steel', q, Object.assign(t, { pen: s.pen })); }
+      for (const o of [...st.E]) { if (o.dead) continue; const px = o.x - t.x, py = o.y - t.y, al = px * cx + py * cy; if (al > 0 && al < t.range + 40 && Math.abs(px * cy - py * cx) < 16 * (s.wide || 1) + MOBS[o.k].r * 0.5) { hurt(st, o, dm, 'steel', q, Object.assign(t, { pen: s.pen })); if (s.lit && !o.dead) burn(st, o, dm * s.lit * 0.5, q, t); } }
       st.ev.push(['spear', t.id, Math.round(t.x + cx * (t.range + 40)), Math.round(t.y + cy * (t.range + 40))]); return;
     }
-    for (const o of aim) { st.ev.push(['bolt', t.id, o.id]); st.later.push({ at: st.t + 0.12, fn: () => hurt(st, o, dm, 'steel', q, t) }); }
+    for (const o of aim) { st.ev.push(['bolt', t.id, o.id]); st.later.push({ at: st.t + 0.12, fn: () => { hurt(st, o, dm, 'steel', q, t); if (s.lit && !o.dead) burn(st, o, dm * s.lit, q, t); } }); }
     return;
   }
   if (t.k === 'pyre') {
     const lead = MOBS[e.k].boss ? 0 : s.meteor ? 0.8 : 0.35, [x, y] = e.stun > st.t || e.by.length ? [e.x, e.y] : roadAt(ROADS[st.map][e.road], e.d + e.sp * (e.slowT > st.t ? 1 - e.slow : 1) * lead, e.lane);
     st.ev.push([s.meteor ? 'met' : 'fire', t.id, Math.round(x), Math.round(y), Math.round(s.splash)]);
-    st.later.push({ at: st.t + lead || st.t + 0.3, fn: () => { splash(st, x, y, s.splash, dm, 'magic', q, t, { burn: s.burn * (1 + t.buff) }); if (s.meteor) st.X.push({ x, y, r: s.splash * 0.8, dps: 26 * (1 + t.buff), type: 'magic', k: 'fi', t: st.t + 3.5, q, tw: t, nx: 0 }); } });
+    const land = (x, y, f) => { splash(st, x, y, s.splash, dm * f, 'magic', q, t, { burn: s.burn * (1 + t.buff), stun: s.stun }); if (s.meteor) st.X.push({ x, y, r: s.splash * 0.8, dps: 26 * (s.pw || 1) * (1 + t.buff), type: 'magic', k: 'fi', t: st.t + 3.5 * (s.fire || 1), q, tw: t, nx: 0 }); };
+    st.later.push({ at: st.t + lead || st.t + 0.3, fn: () => land(x, y, 1) });
+    if (s.twin) { const a = Math.random() * 6.28, x2 = Math.round(x + Math.cos(a) * 60), y2 = Math.round(y + Math.sin(a) * 45); st.later.push({ at: st.t + 0.35, fn: () => st.ev.push(['met', t.id, x2, y2, Math.round(s.splash * 0.8)]) }); st.later.push({ at: st.t + 1.15, fn: () => land(x2, y2, s.twin) }); }
     return;
   }
   if (t.k === 'storm') {
-    if (s.strong) { const b = st.E.filter(o => !o.dead && visible(st, o) && o.y > -10 && d2(t.x, t.y, o.x, o.y) < t.r2).sort((a, c) => c.hp - a.hp)[0]; st.ev.push(['jdg', t.id, b.x | 0, b.y | 0]); hurt(st, b, dm, 'magic', q, t); if (!b.dead) stun(st, b, s.stun); return; }
+    const jolt = s.fifth && (t.nth = (t.nth || 0) + 1) % 5 === 0;
+    if (s.strong) { for (const b of st.E.filter(o => !o.dead && visible(st, o) && o.y > -10 && d2(t.x, t.y, o.x, o.y) < t.r2).sort((a, c) => c.hp - a.hp).slice(0, s.two ? 2 : 1)) { st.ev.push(['jdg', t.id, b.x | 0, b.y | 0]); hurt(st, b, dm, 'magic', q, t); if (!b.dead) stun(st, b, s.stun + (jolt ? 1.2 : 0)); } return; }
     let cur = e, power = dm; const hit = [e], path = [];
     for (let j = s.jumps + (q.mod.jumps || 0); j > 0 && cur; j--) {
-      path.push(cur.x | 0, cur.y | 0); hurt(st, cur, power, 'magic', q, t); power *= 0.88;
+      path.push(cur.x | 0, cur.y | 0); hurt(st, cur, power, 'magic', q, t); if (jolt && !cur.dead) stun(st, cur, 1); power *= 0.88;
       let nx = null, bd = 115 * 115; for (const o of st.E) if (!o.dead && !hit.includes(o)) { const dd = d2(cur.x, cur.y, o.x, o.y); if (dd < bd) { bd = dd; nx = o; } }
       if (nx) hit.push(nx); cur = nx;
     }
@@ -456,7 +619,7 @@ function stepTower(st, t, dt) {
   if (t.k === 'plague') {
     const [x, y] = roadAt(ROADS[st.map][e.road], e.d + (e.by.length ? 0 : e.sp * 0.7), 0);
     st.ev.push(['vial', t.id, Math.round(x), Math.round(y)]);
-    st.later.push({ at: st.t + 0.5, fn: () => st.X.push({ x, y, r: s.pool, dps: s.dps * (1 + t.buff), type: 'plague', k: 'pl', t: st.t + s.dur, q, tw: t, nx: 0, spread: s.spread, corrode: s.corrode, slow: s.slow }) });
+    st.later.push({ at: st.t + 0.5, fn: () => st.X.push({ x, y, r: s.pool, dps: s.dps * (1 + t.buff), type: 'plague', k: 'pl', t: st.t + s.dur, q, tw: t, nx: 0, spread: s.spread, corrode: s.corrode, slow: s.slow, wild: s.wild && s.dps * s.wild * (1 + t.buff) }) });
   }
 }
 
@@ -465,7 +628,7 @@ const unitHp = (q, t) => t.s.uhp * (1 + (q.mod.unit || 0));
 function stepCrypt(st, t, dt) {
   const s = t.s, q = st.P[t.o];
   t.u = t.u.filter(u => !u.dead);
-  if (t.u.length < s.units) { t.rt = (t.rt ?? 0.3) - dt * (t.fresh === undefined ? 4 : 1); if (t.rt <= 0) { t.rt = 5.5; if (t.u.length + 1 >= s.units) t.fresh = 1; mkUnit(st, t, q, t.x, t.y + 10); } }
+  if (t.u.length < s.units) { t.rt = (t.rt ?? 0.3) - dt * (t.fresh === undefined ? 4 : 1); if (t.rt <= 0) { t.rt = 5.5 / (s.back || 1); if (t.u.length + 1 >= s.units) t.fresh = 1; mkUnit(st, t, q, t.x, t.y + 10); } }
 }
 function mkUnit(st, t, q, x, y, o = {}) {
   const u = { id: st.id++, o: q.seat, tw: t, x, y, hp: 1, max: 1, cd: 0, foe: null, kind: t ? (t.form === 'a' ? 1 : t.form === 'b' ? 2 : 0) : 3, rest: 0, slot: t ? [0, 1, 2, 3, 4].find(i => !t.u.some(v => v.slot === i)) : rnd(5), ...o };
@@ -490,7 +653,7 @@ function stepUnit(st, u, dt) {
     const e = u.foe, side = u.x < e.x ? -1 : 1, gx = e.x + side * (MOBS[e.k].r + 13), gy = e.y + (u.slot % 3 - 1) * 6, dd = Math.hypot(gx - u.x, gy - u.y);
     u.face = -side;
     if (dd > 7) { const v = Math.min(dd, sp * 1.25 * dt); u.x += (gx - u.x) / dd * v; u.y += (gy - u.y) / dd * v; u.mv = 1; }
-    else { u.at = 1; u.cd -= dt; if (u.cd <= 0) { u.cd = rate; u.sw = st.t + 0.25; hurt(st, e, dmg, 'steel', q, t || 'hero'); if (t?.form === 'b' && Math.random() < 0.25) st.ev.push(['hit', e.x | 0, e.y | 0]); } }
+    else { u.at = 1; u.cd -= dt; if (u.cd <= 0) { u.cd = rate; u.sw = st.t + 0.25; hurt(st, e, dmg, 'steel', q, t || 'hero'); if (s?.rot && !e.dead && !(e.pois?.t > st.t && e.pois.dps > dmg * s.rot)) e.pois = { dps: dmg * s.rot, t: st.t + 3, q, tw: t }; if (t?.form === 'b' && Math.random() < 0.25) st.ev.push(['hit', e.x | 0, e.y | 0]); } }
     u.rest = 0;
   } else {
     const gx = hold[0] + SLOT[u.slot][0], gy = hold[1] + SLOT[u.slot][1], dd = Math.hypot(gx - u.x, gy - u.y);
@@ -548,8 +711,12 @@ function castSkill(st, q, x, y) {
   const h = q.h, d = HEROES[q.hero]; if (h.dead || h.skill > 0 || st.phase === 'over' || st.phase === 'heroes') return;
   x = clamp(x, 10, W - 10); y = clamp(y, 10, H - 10);
   const pw = 1 + 0.16 * (q.hl - 1) + 0.05 * st.wave, dm = 1 + (q.mod.hdmg || 0) * 0.5; h.skill = d.cd * (1 - (q.mod.cd || 0)); h.cast = st.t + 0.5;
-  st.ev.push(['cast', q.seat, x | 0, y | 0]);
-  if (q.hero === 'warden') { for (const e of h.foes || []) release(e, h); h.foes = []; const [nx, ny] = [x, y]; h.x = h.tx = nx; h.y = h.ty = ny; st.later.push({ at: st.t + 0.4, fn: () => { st.ev.push(['boom', x | 0, y | 0, 100]); splash(st, x, y, 100, 95 * pw * dm, 'steel', q, 'hero', { stun: 2.2 }); } }); }
+  st.ev.push(['cast', q.seat, x | 0, y | 0]); strike(st, q, x, y, pw, dm);
+  if (q.mod.echo) st.later.push({ at: st.t + 1.1, fn: () => { st.ev.push(['cast', q.seat, x | 0, y | 0]); strike(st, q, x, y, pw * q.mod.echo, dm, true); } });
+}
+function strike(st, q, x, y, pw, dm, again) {
+  const h = q.h;
+  if (q.hero === 'warden') { if (!again) { for (const e of h.foes || []) release(e, h); h.foes = []; h.x = h.tx = x; h.y = h.ty = y; } st.later.push({ at: st.t + 0.4, fn: () => { st.ev.push(['boom', x | 0, y | 0, 100]); splash(st, x, y, 100, 95 * pw * dm, 'steel', q, 'hero', { stun: 2.2 }); } }); }
   else if (q.hero === 'witch') st.later.push({ at: st.t + 0.8, fn: () => { st.ev.push(['boom', x | 0, y | 0, 95]); splash(st, x, y, 95, 210 * pw * dm, 'magic', q, 'hero', { burn: 20 * pw }); st.X.push({ x, y, r: 80, dps: 24 * pw, type: 'magic', k: 'fi', t: st.t + 5, q, nx: 0 }); } });
   else if (q.hero === 'hunter') { for (let i = 0; i < 12; i++) st.later.push({ at: st.t + 0.3 + i * 0.25, fn: () => splash(st, x, y, 105, 24 * pw * dm, 'steel', q, 'hero') }); }
   else for (let i = 0; i < 5; i++) { const a = i / 5 * 6.28, u = mkUnit(st, null, q, x + Math.cos(a) * 26, y + Math.sin(a) * 20, { hx: x, hy: y, slot: i, life: 20, dmg: 12 * pw * dm }); u.hp = u.max = 110 * pw; }
@@ -591,8 +758,8 @@ function bossSpell(st, e, dt, m) {
   if ((e.spell -= dt) > 0) return;
   e.spell = 9; const low = e.hp < e.max * 0.5;
   const knock = (r, s) => { for (const t of st.T) if (d2(t.x, t.y, e.x, e.y) < r * r) { t.off = st.t + s; st.tv++; } st.ev.push(['dread', e.x | 0, e.y | 0, r]); };
-  if (m.spell === 'raise') { for (let i = 0; i < (low ? 7 : 5); i++) spawn(st, 'skeleton', { d: Math.max(0, e.d - 20 + i * 16), road: e.road }); st.ev.push(['call', e.x | 0, e.y | 0]); }
-  else if (m.spell === 'spawn') { for (let i = 0; i < (low ? 14 : 9); i++) spawn(st, 'maggot', { d: Math.max(0, e.d - 30 + i * 9), road: e.road }); e.hp = Math.min(e.max, e.hp + e.max * 0.015); st.ev.push(['call', e.x | 0, e.y | 0]); }
+  if (m.spell === 'raise') { for (let i = 0; i < (low ? 7 : 5); i++) spawn(st, 'skeleton', { d: Math.max(0, e.d - 20 + i * 16), road: e.road, called: 1 }); st.ev.push(['call', e.x | 0, e.y | 0]); }
+  else if (m.spell === 'spawn') { for (let i = 0; i < (low ? 14 : 9); i++) spawn(st, 'maggot', { d: Math.max(0, e.d - 30 + i * 9), road: e.road, called: 1 }); e.hp = Math.min(e.max, e.hp + e.max * 0.015); st.ev.push(['call', e.x | 0, e.y | 0]); }
   else if (m.spell === 'slam') { knock(190, low ? 4.5 : 3); for (const u of st.S) if (d2(u.x, u.y, e.x, e.y) < 130 * 130) hitUnit(st, u, 160); for (const q of st.P) if (d2(q.h.x, q.h.y, e.x, e.y) < 130 * 130) hitHero(st, q, 110); }
   else if (m.spell === 'rally') {   // drives everything around him forward
     for (const o of st.E) if (o !== e && !o.dead && d2(o.x, o.y, e.x, e.y) < 300 * 300) o.rush = st.t + (low ? 6 : 4.5);
@@ -602,15 +769,15 @@ function bossSpell(st, e, dt, m) {
   else if (m.spell === 'barrage') { const t = [...st.T]; for (let i = low ? 5 : 3; i > 0 && t.length; i--) { const x = t.splice(rnd(t.length), 1)[0]; x.off = st.t + 4.5; st.tv++; st.ev.push(['shell', x.x, x.y]); } st.ev.push(['call', e.x | 0, e.y | 0]); }
   else if (m.spell === 'brood') {
     const n = ROADS[st.map].length, left = ROADS[st.map][e.road].len - e.d;
-    for (let i = 0; i < (low ? 11 : 7); i++) { const rd = (e.road + i) % n; spawn(st, 'spiderling', { d: Math.max(0, ROADS[st.map][rd].len - left - 20 - i * 8), road: rd }); }
+    for (let i = 0; i < (low ? 11 : 7); i++) { const rd = (e.road + i) % n; spawn(st, 'spiderling', { d: Math.max(0, ROADS[st.map][rd].len - left - 20 - i * 8), road: rd, called: 1 }); }
     for (const t of [...st.T].sort((a, b) => d2(a.x, a.y, e.x, e.y) - d2(b.x, b.y, e.x, e.y)).slice(0, low ? 3 : 2)) { t.off = st.t + 4; st.tv++; st.ev.push(['web', e.x | 0, e.y | 0, t.x, t.y]); }
   }
   else if (m.spell === 'blink') {   // steps onto another road, just as far from the gate
     const n = ROADS[st.map].length, left = ROADS[st.map][e.road].len - e.d, from = [e.x | 0, e.y | 0];
     if (n > 1) { for (const b of e.by) { if (b.foe === e) b.foe = null; if (b.foes) b.foes = b.foes.filter(x => x !== e); } e.by = []; e.road = (e.road + 1 + rnd(n - 1)) % n; e.d = Math.max(0, ROADS[st.map][e.road].len - left); const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y; }
-    for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'zealot', { d: Math.max(0, e.d - 25 + i * 18), road: e.road }); e.spell = low ? 8 : 11; st.ev.push(['blink', ...from, e.x | 0, e.y | 0]);
+    for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'zealot', { d: Math.max(0, e.d - 25 + i * 18), road: e.road, called: 1 }); e.spell = low ? 8 : 11; st.ev.push(['blink', ...from, e.x | 0, e.y | 0]);
   }
-  else { knock(240, 3); for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'wraith', { d: e.d + 20 + i * 20, road: e.road }); e.spell = low ? 7 : 10; }
+  else { knock(240, 3); for (let i = 0; i < (low ? 4 : 2); i++) spawn(st, 'wraith', { d: e.d + 20 + i * 20, road: e.road, called: 1 }); e.spell = low ? 7 : 10; }
 }
 
 // ---------- the clock ----------
@@ -631,7 +798,7 @@ function tick(st, dt) {
   while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite }); }
   if ((st.auraT -= dt) <= 0) { st.auraT = 0.25; auras(st); reveal(st); }
   for (const t of st.T) stepTower(st, t, dt);
-  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); } } }
+  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); if (x.wild) burn(st, e, x.wild, x.q, x.tw); } } }
   st.X = st.X.filter(x => x.t > st.t); st.L = st.L.filter(l => l.t > st.t);
   for (const u of st.S) if (!u.dead) stepUnit(st, u, dt);
   for (const q of st.P) stepHero(st, q, dt);
@@ -648,10 +815,9 @@ function tick(st, dt) {
 function autoPick(st) { for (const q of st.P) if (q.offer) { takeRelic(st, q, q.offer[rnd(q.offer.length)]); q.offer = null; } }
 
 // ---------- what players may do ----------
-const num = v => typeof v === 'number' && isFinite(v);
 export function input(st, seat, i) {
   const q = st.P[seat]; if (!q || st.phase === 'over') return;
-  if (st.phase === 'heroes') { if (HEROES[i.hero]) q.hero = i.hero; if (i.tree && typeof i.tree === 'object') q.tree = cleanTree(i.tree); if (i.ready) q.ready = true; return; }
+  if (st.phase === 'heroes') { if (!st.day && Object.hasOwn(HEROES, i.hero)) q.hero = i.hero; if (i.tree && typeof i.tree === 'object') q.tree = cleanTree(i.tree); if (i.ready) q.gear = cleanGear(i.gear, q.hero); if (i.ready) q.ready = true; return; }
   fresh(st);
   // anyone can pause and anyone can go on; building, upgrading and orders still work while it is paused
   if (num(i.pause)) { st.paused = i.pause ? seat + 1 : 0; return; }
@@ -660,6 +826,9 @@ export function input(st, seat, i) {
   if (i.two) { castTwo(st, q); return; }
   if (num(i.build) && typeof i.k === 'string') build(st, seat, i.build | 0, i.k);
   else if (num(i.up)) upgrade(st, seat, i.up | 0, i.form);
+  else if (num(i.rank)) rank(st, seat, i.rank | 0, i.tr);
+  else if (num(i.perk)) takePerk(st, seat, i.perk | 0, i.v | 0);
+  else if (i.lay && num(i.x) && num(i.y)) lay(st, seat, i.x, i.y);
   else if (num(i.sell)) sell(st, seat, i.sell | 0);
   else if (num(i.aimt)) { const t = st.T.find(x => x.id === i.aimt); if (t && t.o === seat && num(i.v)) { t.aim = clamp(i.v | 0, 0, 3); st.tv++; } }
   else if (num(i.rally) && num(i.x) && num(i.y)) { const t = st.T.find(x => x.id === i.rally); if (t && t.o === seat && t.k === 'crypt') { let [x, y] = nearRoad(st.map, i.x, i.y); const dd = Math.sqrt(d2(x, y, t.x, t.y)); if (dd <= t.range + 25) { t.rx = x; t.ry = y; st.tv++; } } }
@@ -671,7 +840,7 @@ export function input(st, seat, i) {
   else if (i.next && st.callable && !st.P.some(o => !o.bot && o.offer)) {
     // calling a wave early pays for the seconds you gave up
     const early = st.phase === 'build' && !st.first ? Math.floor(st.pt * 1.2) : 0; if (early > 0) { for (const o of st.P) pay(o, early); st.ev.push(['early', early]); }
-    autoPick(st); startWave(st);
+    if (!st.first) st.early++; autoPick(st); startWave(st);
   }
 }
 
@@ -679,7 +848,7 @@ export function input(st, seat, i) {
 // They build where the road is longest within reach, mix towers, upgrade before spreading out, and walk the hero to trouble.
 const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0.9, eye: 0.25 };
 const cover = {};
-function coverage(map, plot, range) { const key = map + ':' + plot + ':' + Math.round(range / 10); if (cover[key] != null) return cover[key]; const [x, y] = MAPS[map].plots[plot]; let n = 0; for (const r of ROADS[map]) for (let i = 0; i < r.p.length; i++) if (r.p[i][1] > 0 && r.p[i][1] < H && d2(r.p[i][0], r.p[i][1], x, y) < range * range) n++; return cover[key] = n / ROADS[map].length; }
+function coverage(map, [x, y], range) { const key = [map, x, y, Math.round(range / 10)].join(); return cover[key] ??= coverXY(map, x, y, range); }
 export function botInput(st, seat) {
   const q = st.P[seat]; if (!q || st.phase === 'over' || st.phase === 'heroes' || st.paused || st.t < q.think) return null;
   const lv = q.level; q.think = st.t + [0, 2.6, 1.6, 1, 0.7, 0.45][lv] * (0.8 + Math.random() * 0.4);
@@ -701,31 +870,37 @@ export function botInput(st, seat) {
   }
   if (lv === 1 && Math.random() < 0.4) return null;
   // spend: an upgrade that is affordable, or the next tower
-  const mine = st.T.filter(t => t.o === seat), plots = MAPS[st.map].plots.map((_, i) => i).filter(i => !st.T.some(t => t.plot === i));
+  const mine = st.T.filter(t => t.o === seat), at = plotsOf(st), plots = at.map((_, i) => i).filter(i => !st.T.some(t => t.plot === i));
   const count = k => st.T.filter(t => t.k === k).length, veil = MAPS[st.map].mobs.find(m => m[0] === 'wraith')[1];
-  const wantN = Math.min(2 + Math.floor(st.wave * 0.7), Math.ceil(MAPS[st.map].plots.length / st.n) + 1);
-  const ups = mine.filter(t => !t.form).map(t => ({ t, c: upgradeCost(q, t) ?? priceOf(q, TOWERS[t.k].a.cost), v: coverage(st.map, t.plot, t.range) * (t.k === 'eye' ? 0.5 : 1) * (lv > 2 ? 1 : Math.random()) })).sort((a, b) => b.v - a.v);
+  const wantN = Math.min(2 + Math.floor(st.wave * 0.7), Math.ceil(at.length / st.n) + 1);
+  const ups = mine.filter(t => !t.form).map(t => ({ t, c: upgradeCost(q, t) ?? priceOf(q, TOWERS[t.k].a.cost), v: coverage(st.map, at[t.plot], t.range) * (t.k === 'eye' ? 0.5 : 1) * (lv > 2 ? 1 : Math.random()) })).sort((a, b) => b.v - a.v);
   if (plots.length && mine.length < wantN) {
     let k = null;
     if (!count('eye') && st.wave >= veil - 2 && mine.length >= 2) k = 'eye';
-    else { const w = TOWER_IDS.filter(x => x !== 'eye' || (lv > 3 && count('eye') < 2 && st.T.length > 6)).map(x => [x, PLAN[x] / (1 + count(x)) * (lv > 2 ? 0.8 + Math.random() * 0.4 : Math.random())]).sort((a, b) => b[1] - a[1]); k = q.next || w[0][0]; }
+    else { const w = TOWER_IDS.filter(x => x !== st.day?.ban && (x !== 'eye' || (lv > 3 && count('eye') < 2 && st.T.length > 6))).map(x => [x, PLAN[x] / (1 + count(x)) * (lv > 2 ? 0.8 + Math.random() * 0.4 : Math.random())]).sort((a, b) => b[1] - a[1]); k = q.next || w[0][0]; }
     q.next = k; const c = priceOf(q, TOWERS[k].lv[0].cost);
     if (q.gold >= c) {
       q.next = null; const s = TOWERS[k].lv[0];
-      const val = i => k === 'eye' ? st.T.filter(t => d2(t.x, t.y, ...MAPS[st.map].plots[i]) < s.range ** 2).length + Math.random() : coverage(st.map, i, s.range) * (lv > 2 ? 0.92 + Math.random() * 0.16 : 0.3 + Math.random());
+      const val = i => k === 'eye' ? st.T.filter(t => d2(t.x, t.y, ...at[i]) < s.range ** 2).length + Math.random() : coverage(st.map, at[i], s.range) * (lv > 2 ? 0.92 + Math.random() * 0.16 : 0.3 + Math.random());
       return { build: plots.reduce((a, b) => val(b) > val(a) ? b : a), k };
     }
     if (ups.length && mine.length >= 3 && lv < 3) { const u = ups[0]; if (q.gold >= u.c) return { up: u.t.id, form: Math.random() < 0.5 ? 'a' : 'b' }; }
     return null;
   }
-  const u = ups[0]; if (u && q.gold >= u.c) return { up: u.t.id, form: Math.random() < 0.5 ? 'a' : 'b' };
-  return null;
+  const u = ups[0]; if (u) return q.gold >= u.c ? { up: u.t.id, form: Math.random() < 0.5 ? 'a' : 'b' } : null;
+  // everything is finished: perks, then new plots, then the cheapest useful rank
+  const pend = mine.find(t => t.of); if (pend) return { perk: pend.id, v: rnd(pend.of.length) };
+  if (lv > 2 && st.xp.length < LAY_MAX && !plots.length && q.gold > priceOf(q, layCost(st.xp.length)) + 300) { const s = layspots(st.map, at)[0]; if (s) return { lay: 1, x: s[0], y: s[1] }; }
+  const done = mine.filter(t => t.form && t.k !== 'eye'); if (!done.length) return null;
+  const t = done.reduce((a, b) => (b.done + 1) / (1 + ranksOf(b)) > (a.done + 1) / (1 + ranksOf(a)) ? b : a), rk = t.rk || [0, 0, 0], tr = rk[0] <= rk[1] * 1.4 + 1 ? 0 : rk[2] < Math.min(REACH_MAX, rk[1] / 2) ? 2 : 1;
+  return q.gold >= priceOf(q, rankCost(tr, rk[tr])) ? { rank: t.id, tr } : null;
 }
 
 // ---------- what each screen gets ----------
 const r0 = Math.round;
 export function snapshot(st, seat, frame) {
   const q = st.P[seat], s = { ph: st.phase, pt: r0(st.pt), w: st.wave, li: st.lives, mx: st.max, sp: st.speed, pa: st.paused || 0, map: st.map, df: st.diff, en: st.endless ? 1 : 0, cl: st.callable && st.phase !== 'heroes' ? 1 : 0, t: r0(st.t * 100) / 100, ev: st.ev };
+  if (st.day) { s.day = st.day.day; s.sc = scoreOf(st).sum; }
   if (st.phase === 'heroes') { s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), o.ready ? 1 : 0]); return s; }
   s.E = []; for (const e of st.E) s.E.push(e.id, MOB_IDS.indexOf(e.k), r0(e.x), r0(e.y), Math.max(1, r0(e.hp / e.max * 100)), (e.face < 0 ? 1 : 0) | (e.mv ? 2 : 0) | (e.sw > st.t ? 4 : 0) | (e.stun > st.t ? 8 : 0) | (e.ice > st.t ? 16 : 0) | (e.slowT > st.t ? 32 : 0) | (e.burn ? 64 : 0) | (e.pois ? 128 : 0) | (visible(st, e) ? 0 : 256) | (e.vuln > st.t ? 512 : 0) | (e.mark > st.t ? 1024 : 0), e.elite ? e.af.reduce((a, x) => a | 1 << AFFIX_IDS.indexOf(x), 0) : 0, e.shm ? r0(Math.max(0, e.sh) / e.shm * 100) : 0);
   s.S = []; for (const u of st.S) s.S.push(u.id, u.kind, r0(u.x), r0(u.y), r0(u.hp / u.max * 100), (u.face < 0 ? 1 : 0) | (u.mv ? 2 : 0) | (u.sw > st.t ? 4 : 0), u.o);
@@ -734,9 +909,9 @@ export function snapshot(st, seat, frame) {
   s.L = []; for (const l of st.L) s.L.push(l.id, r0(l.x), r0(l.y), l.rar);
   if (st.sentTv?.[seat] !== st.tv || frame % 30 === 0) {   // towers only when something changed, and now and then to be safe
     (st.sentTv ||= {})[seat] = st.tv;
-    s.T = st.T.map(t => [t.id, t.plot, TOWER_IDS.indexOf(t.k), t.lv, t.form ? (t.form === 'a' ? 1 : 2) : 0, t.o, t.aim, r0(t.range), t.worth, r0(t.done), t.off > st.t ? r0((t.off - st.t) * 10) : 0, t.rx ? r0(t.rx) : 0, t.ry ? r0(t.ry) : 0]);
+    s.T = st.T.map(t => [t.id, t.plot, TOWER_IDS.indexOf(t.k), t.lv, t.form ? (t.form === 'a' ? 1 : 2) : 0, t.o, t.aim, r0(t.range), t.worth, r0(t.done), t.off > st.t ? r0((t.off - st.t) * 10) : 0, t.rx ? r0(t.rx) : 0, t.ry ? r0(t.ry) : 0, t.rk || 0, t.pk, t.cb ? COMBO_IDS.indexOf(t.cb) + 1 : 0, t.lk?.id || 0, t.o === seat ? t.of : null]); s.xp = st.xp;
   }
-  if (q) s.me = { g: Math.floor(q.gold), sk: r0(q.h.skill * 10) / 10, s2: r0(q.h.skill2 * 10) / 10, s2d: HEROES[q.hero].two.cd * (1 - (q.mod.cd || 0)), scd: HEROES[q.hero].cd * (1 - (q.mod.cd || 0)), xp: q.hl >= 12 ? 100 : r0(q.xp / xpFor(q.hl) * 100), hp: r0(q.h.hp), hm: r0(q.h.max), of: q.offer, rl: q.relics, ch: q.mod.cheap || 0, mod: q.mod };
+  if (q) s.me = { g: Math.floor(q.gold), sk: r0(q.h.skill * 10) / 10, s2: r0(q.h.skill2 * 10) / 10, s2d: HEROES[q.hero].two.cd * (1 - (q.mod.cd || 0)), scd: HEROES[q.hero].cd * (1 - (q.mod.cd || 0)), xp: q.hl >= 12 ? 100 : r0(q.xp / xpFor(q.hl) * 100), hp: r0(q.h.hp), hm: r0(q.h.max), of: q.offer, rl: q.relics, ch: q.mod.cheap || 0, mod: q.mod, gear: q.gear };
   if (st.done) s.done = st.done;
   if (st.solo && st.saved !== undefined) s.sv = st.saved;   // the app keeps this so a run can be continued; null when it has ended
   return s;

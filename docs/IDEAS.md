@@ -15,8 +15,6 @@ Mini Golf shipped in 1.36.0 (2026-12-21).
 3. New worlds: haunted mansion, pirate cove, volcano, arctic.
 4. Daily hole: the same one for everyone each day; its leaderboard waits for accounts.
 
-## Back burner
+## Back burner and new ideas
 
-- Team shooter inspired by CS: Chaos Squad (Jakobe, 2026-12-21): online play and bots. Needs an original name.
-  Proposed, not decided: "Bargain Bin", where all the gear is a knockoff (guns that jam, cardboard vests);
-  buy rounds, plant or stop a package, up to 6 friends with bots to 5v5. Start with one map and bots.
+In the private guides repo, `Jakobe93/nxt-md`, under `ideas/gamehub/`. File new ones there, not here.
