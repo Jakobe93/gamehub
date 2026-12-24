@@ -4,7 +4,7 @@ import { asset } from '../assets.js';
 import { buzz } from '../sfx.js';
 import { Water } from './stormglass-water.js';
 import { W, H, N, CAP, GLASS, HEROES, KIT, can, textOf, groups, moves, near, waterRows, tideIn } from './stormglass-core.js';
-import { snd, preload, Loops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
+import { snd, preload, Loops, fightLoops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 import { STOPS, loadSave, store } from './stormglass-voyage.js';
 import { renderVoyage, result, gi } from './stormglass-port.js';
 export { loadSave };
@@ -44,7 +44,7 @@ class Fight {
     this.L = side('l'); this.R = side('r');
     this.water = new Water(still()); this.gems = h('div', { class: 'sg-gems' }); this.mark = h('div', { class: 'sg-row' }); this.say = h('div', { class: 'sg-say', 'aria-live': 'polite' });
     this.board = h('div', { class: 'sg-board', onpointerdown: e => this.down(e), onpointermove: e => this.move(e), onpointerup: () => { this.drag = null; }, onpointercancel: () => { this.drag = null; } }, this.water.el, this.gems, this.water.front, this.mark, this.say);
-    this.bar = h('div', { class: 'sg-bar' }); this.quiet = !musicOn(); this.loops = new Loops(() => ({ sea: .16, music: this.quiet ? 0 : this.st.done || this.st.end ? .07 : .17 }), () => this.root.isConnected);
+    this.bar = h('div', { class: 'sg-bar' }); this.quiet = !musicOn(); this.loops = new Loops(() => fightLoops(this.st, this.quiet ? 0 : this.st.done || this.st.end ? .07 : .17), () => this.root.isConnected);
     this.next = h('div', { class: 'sg-next', 'aria-hidden': 'true' }); this.tip = h('div', { class: 'sg-tell' });
     this.root = h('div', { class: 'sg' }, this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.next, this.board), this.R.head, this.R.fig, this.R.met, this.R.sp, this.tip);
   }
@@ -53,7 +53,7 @@ class Fight {
     if (!first && st.evn === this.evn) { this.st = st; if (!this.busy) this.settle(); return; }
     const before = this.st; this.evn = st.evn; this.st = st;
     if (first && !st.intro || still()) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
-    if (first) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.rows(waterRows(st)); }
+    if (first) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.rows(waterRows(st)); setTimeout(() => this.root.isConnected && snd('v-' + st.f.at(-1).kind, .6), 900); }
     this.clearAsk(); this.busy++; this.draw();
     this.queue = this.queue.then(() => this.play(st, before)).catch(e => console.error(e)).then(() => { this.busy--; if (!this.busy) { this.shown = snap(this.st); this.sync(this.st.b); this.settle(); } });
   }
@@ -183,7 +183,7 @@ class Fight {
       case 'turn': for (const i of e.cells) { this.cells[i]?.remove(); const c = this.gem(i, e.b[i]); this.cells[i] = c; this.gems.append(c); c.firstChild.animate([{ transform: 'rotateY(90deg) scale(1.3)' }, { transform: 'none' }], { duration: ms }); } snd('orb', .4, 1.2); break;
       case 'stir': this.shout('No moves left: the sea stirs the glass'); this.sync(e.b); this.gems.animate([{ opacity: 0 }, { opacity: 1 }], ms); snd('fall', .5, .8); break;
       case 'tide': snd(e.rows > this.water.rows ? 'tidein' : 'tideout', .6); this.rows(e.rows, true); this.shout(e.rows > 3 ? 'Spring tide' : e.rows ? 'The tide comes in' : 'The tide goes out', 'tide'); break;
-      case 'cast': this.actor = e.who; this.pose(e.who, 'cast'); this.shout(e.name, 'cast'); snd(CAST[e.id] || 'orb', .5); break;
+      case 'cast': this.actor = e.who; this.pose(e.who, 'cast'); this.shout(e.name, 'cast'); snd(CAST[e.id] || 'orb', .5); if (st.f[e.who].foe) snd('v-' + st.f[e.who].kind, .6); break;
       case 'again': this.shout('Another turn'); snd('orb', .35, 1.3); break;
       case 'down': { const S = this.sideOf(e.to); S?.img.classList.add('dead'); snd(st.f[e.to].foe ? 'sink' : 'bell', .6); break; }
     }

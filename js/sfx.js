@@ -112,8 +112,9 @@ if (typeof window !== 'undefined') {
 const named = {};
 function loadNamed(c, n) {
   if (named[n]) return; named[n] = 'loading';
-  fetch(asset(`assets/sfx/${n}.mp3`)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(buf => { named[n] = buf; }).catch(() => { named[n] = 'failed'; });
+  fetch(asset(`assets/sfx/${n}.mp3`)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(buf => { if (named[n] === 'loading') named[n] = buf; }).catch(() => { named[n] = 'failed'; });
 }
+export const dropSound = n => { delete named[n]; };   // a long track takes 15 MB once loaded, so a game can let go of one it left behind
 export function preloadSounds(names) { const c = ac(); if (c) names.forEach(n => loadNamed(c, n)); }
 export function playSound(name, { vol = 1, rate = 1 } = {}) {
   const c = ac(); if (!c) return true;

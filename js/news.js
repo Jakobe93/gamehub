@@ -7,7 +7,7 @@ export const FEATURED = [
 ];
 export const UPDATED = { stormglass: 'New', snakepit: 'Updated', curling: 'Updated', dreadgate: 'Updated', liars: 'New look', farkle: 'New look', trivia: 'New look', sketchy: 'New look', tictactoe: 'New look', connect4: 'New look' };
 export const NEWS = {
-  stormglass: ['1.58.0', ['The Voyage: a map, a port and seven fights in Lantern Shallows, up to the Rum Baron and his bottle', 'Level up your captain, find or buy 16 pieces of gear, improve your ship and hire a mate', 'Bring friends: everyone sails with their own captain and keeps their own loot', 'The tide is real water now, with its own sounds and a sea shanty']],
+  stormglass: ['1.61.0', ['Every stop in Lantern Shallows has its own tune and its own sounds, and so do the port and the chart', 'Every enemy has a voice', 'The Voyage: a map, a port and seven fights in Lantern Shallows, up to the Rum Baron and his bottle', 'Level up your captain, find or buy 16 pieces of gear, improve your ship and hire a mate', 'Bring friends: everyone sails with their own captain and keeps their own loot', 'The tide is real water now, with its own sounds and a sea shanty']],
   dreadgate: ['1.53.0', ['Versus for 2 to 6 players, or two teams', 'Story: ten maps in three acts', 'Boss rush against the clock', 'Monster book, blood moons, fog and a trader']],
   curling: ['1.50.0', ['Anyone can pause, and anyone can go on', 'A tournament and a skills challenge', 'Smarter bots, sweeping calls, worn ice and replays']],
   snakepit: ['1.54.0', ['Redrawn with real snakes, frogs, eggs and dirt', 'Moves smoothly', 'Bots no longer go round in circles']],

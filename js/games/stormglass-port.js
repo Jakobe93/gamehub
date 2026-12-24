@@ -17,7 +17,7 @@ export function renderVoyage(el, st, ctx) {
   ctx.store.sg = null;
   const go = at => { ui.at = at; ctx.rerender(); }, save = sound => { store(s); if (sound) snd(sound, .5); ctx.rerender(); };
   if (v.hero && restock(v)) store(s);
-  ui.loops ||= new Loops(() => ({ [ui.at === 'port' ? 'port' : 'sea']: ui.at === 'port' ? .3 : .16, music: musicOn() ? .1 : 0 }), () => !!document.querySelector('.sv'));
+  ui.loops ||= new Loops(() => ({ [ui.at === 'port' ? 'port' : ui.at === 'sea' && STOPS[ui.sel] ? 'at-' + STOPS[ui.sel].id : 'sea']: ui.at === 'map' ? .16 : .28, [{ port: 'm-harbour', sea: 'm-lantern' }[ui.at] || 'music']: musicOn() ? .12 : 0 }), () => !!document.querySelector('.sv'));
   ui.loops.start();
   // tell the room who you are bringing
   if (v.hero) { const b = buildOf(v); if (JSON.stringify(b) !== JSON.stringify(st.voy.crew[ctx.seat])) setTimeout(() => ctx.send({ type: 'ready', build: b })); }
