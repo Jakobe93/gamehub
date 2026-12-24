@@ -7,7 +7,7 @@ async def main():
         errs=[]; pg.on('pageerror',lambda e:errs.append(str(e)[:200]))
         await pg.goto('http://localhost:8765/'); await pg.fill('input[placeholder="Your name"]','J'); await pg.click('text=Play on this device')
         for _ in range(3): await pg.click('text=+ Bot')
-        await pg.click('.gcard:has-text("Euchre")'); await pg.click('.pick-info button:has-text("Start")')
+        await pg.click('.gp-games button:has-text("Euchre")'); await pg.click('.gp-go')
         # wait until it's my turn to play a card, then play and measure
         for _ in range(60):
             await pg.wait_for_timeout(500)

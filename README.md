@@ -10,7 +10,7 @@ Open the link on any phone, tablet or computer. No install, no account. It opens
 
 ## Bot difficulty
 
-Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlike**. Godlike cheats on purpose: it sees hidden cards, the deck order or the dice that are coming, so it's close to unbeatable.
+Pressing Play opens the game's setup as a pop-up over the launcher: its settings, who plays, and a room code if friends join online. Every bot has its own level: **Easy, Normal, Hard, Expert or Godlike**. Godlike cheats on purpose: it sees hidden cards, the deck order or the dice that are coming, so it's close to unbeatable.
 
 ## The games
 
@@ -71,7 +71,7 @@ After the 50th game: a launcher-style hub, real accounts with chips that carry o
 - `js/engine.js`: game session, bots, turn handling
 - `js/net.js`: online rooms
 - `js/launcher.js`: the home screen (store, library, game pages, friends, unlocks, profile); `js/news.js` is what the store shows, so add a game's lines there with every update; `js/records.js` reads each game's saved bests
-- `js/app.js`: rooms, lobby and screen handoff
+- `js/app.js`: the setup pop-up, rooms and screen handoff
 - `js/games/*.js`: one file per game (rules, bot, screen)
 - `words.txt`: Wordsmith dictionary (~270k words)
 

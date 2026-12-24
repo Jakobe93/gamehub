@@ -5,8 +5,8 @@ Not a FiveM resource: nxt-md lists it under `tools/repos-other.json` (ignore), s
 checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 
 - Plain ES modules, no build step. `js/engine.js` runs a game on the host (rules, bots, turns);
-  `js/net.js` is the online room (PeerJS, host's device is the server); `js/app.js` is menus,
-  lobby and the pass-the-device screen; each game is one file in `js/games/` with
+  `js/net.js` is the online room (PeerJS, host's device is the server); `js/app.js` is the
+  setup pop-up over the launcher, rooms and the pass-the-device screen; each game is one file in `js/games/` with
   `meta`, `setup`, `turn`, `view`, `act`, `bot`, `render`.
 - The host decides every outcome. `act` validates the seat and the move and throws on anything
   illegal; `view(st, seat)` hides what that seat must not see (hands, racks, keys).

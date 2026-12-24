@@ -13,7 +13,7 @@ async def main():
         if code:
             await B.goto('http://localhost:8765/?room=' + code); await B.fill('.modal input', 'Guest'); await B.keyboard.press('Enter')
             await B.wait_for_timeout(8000); await B.screenshot(path='on-b.png')
-            await A.click('.gcard:has-text("Connect Four")'); await A.click('.pick-info button:has-text("Start")'); await A.wait_for_timeout(1500)
+            await A.click('.gp-games button:has-text("Connect Four")'); await A.wait_for_timeout(600); await A.click('.gp-go'); await A.wait_for_timeout(1500)
             await A.click('.slot >> nth=3'); await A.wait_for_timeout(1500)
             await B.click('.slot >> nth=4'); await A.wait_for_timeout(1500)
             await A.screenshot(path='on-a2.png'); await B.screenshot(path='on-b2.png')

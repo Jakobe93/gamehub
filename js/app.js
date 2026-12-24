@@ -7,7 +7,7 @@ import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 import { sfx, buzz, isMuted, setMuted } from './sfx.js';
 import { RTSession } from './rt.js';
 import { asset } from './assets.js';
-import { createLauncher, askName, notePlay } from './launcher.js';
+import { createLauncher, askName, notePlay, cover, wide, WIDE, cardId, nameOf, span } from './launcher.js';
 
 // Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
 for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
@@ -26,7 +26,7 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.58.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.59.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 48; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -44,7 +44,7 @@ const S = {
 };
 const root = document.getElementById('app'), urlCode = new URLSearchParams(location.search).get('room');
 const closeView = () => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } };   // a real-time game's screen: its drawing, keys and music stop with it
-const screen = (...kids) => { closeView(); root.classList.remove('wide', 'rtmode', 'ingame', 'launch'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
+const screen = (...kids) => { closeView(); unlock(); root.classList.remove('wide', 'rtmode', 'ingame', 'launch'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home: the launcher ----------
 const CREDITS = 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.';
@@ -58,7 +58,8 @@ const launchApp = {
   install: installHint,
 };
 const launcher = createLauncher(launchApp);
-function home() { stopAll(); launcher.show(); }
+// back to the launcher: closing the pop-up is enough when it is still there underneath
+function home() { stopAll(); if (popup()) hide(); else launcher.show(); }
 
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
@@ -72,7 +73,7 @@ function installHint() {
 function stopAll() {
   S.session?.stop(); S.session = null;
   S.net?.close(); S.net = null;
-  Object.assign(S, { mode: null, code: null, players: [], gameId: null, live: null, store: {}, revealed: null, came: null });
+  Object.assign(S, { mode: null, code: null, players: [], gameId: null, live: null, store: {}, revealed: null, adding: false, picking: false });
 }
 
 // ---------- local ----------
@@ -84,10 +85,11 @@ function startLocal() {
 }
 
 // ---------- host ----------
+let backTo = null;   // the game whose pop-up asked for a room: back to it if that fails
 async function startHost(resume) {
-  stopAll();
+  stopAll(); const back = backTo; backTo = null;
   S.mode = 'host';
-  screen(h('div', { class: 'center pad' }, h('div', { class: 'spinner' }), h('p', null, 'Opening a room…')));
+  busy('Opening a room…');
   try {
     S.net = await hostRoom({
       onHello(cid, name, v) {
@@ -115,7 +117,7 @@ async function startHost(resume) {
       onStatus(s) { S.status = s; },
       code: resume?.code
     });
-  } catch (e) { modal('Could not host', e.message); home(); return; }
+  } catch (e) { modal('Could not host', e.message); if (back) { pendingGame = back; startLocal(); } else home(); return; }
   S.code = S.net.code;
   S.players = [{ name: me.name, cid: me.cid, online: true }];
   if (resume) { restore(resume); if (S.code !== resume.code) toast(`Room code changed to ${S.code}. Send it to your friends again.`); return; }
@@ -136,7 +138,7 @@ async function startJoin(code) {
   if (!/^[A-Za-z]{4}$/.test(code)) { toast('Room codes are 4 letters'); return; }
   stopAll();
   S.mode = 'client'; S.code = code.toUpperCase();
-  screen(h('div', { class: 'center pad' }, h('div', { class: 'spinner' }), h('p', null, `Joining ${S.code}…`)));
+  busy(`Joining ${S.code}…`);
   try {
     S.net = await joinRoom(S.code, {
       cid: me.cid, name: me.name, v: APP_VERSION,
@@ -154,72 +156,75 @@ async function startJoin(code) {
   } catch (e) { modal('Could not join', e.message); home(); }
 }
 
-// ---------- lobby ----------
-let pendingGame = null; // a game chosen in the launcher, picked as soon as the lobby opens
+// ---------- the setup pop-up ----------
+// Everything between the launcher and a game: the game's settings, who plays, and the room code. It sits over the launcher.
+let pendingGame = null; // a game chosen in the launcher, picked as soon as the pop-up opens
+const popup = () => root.querySelector('.gp-bg');
+function show(box) {
+  if (!root.classList.contains('launch')) launcher.show();
+  const old = popup(), at = old?.querySelector('.gp-body')?.scrollTop || 0, all = b => [...b.querySelectorAll('button, input, select, textarea, summary')], focus = old ? all(old).indexOf(document.activeElement) : -1, open = [...old?.querySelectorAll('details') || []].map(d => d.open);
+  const bg = h('div', { class: 'gp-bg' + (old ? '' : ' in'), onpointerdown: e => { if (e.target === bg && S.mode === 'local') leave(); } }, box);
+  old?.remove(); root.append(bg); root.querySelector('.ln').inert = true;
+  document.documentElement.classList.add('gp-open'); if (innerWidth > document.documentElement.clientWidth) document.documentElement.style.scrollbarGutter = 'stable';   // the launcher behind must not shift when its scroll bar goes
+  box.querySelectorAll('details').forEach((d, k) => { d.open = !!open[k]; });
+  const body = box.querySelector('.gp-body'); if (body) body.scrollTop = at;
+  (focus >= 0 ? all(box)[focus] : box.querySelector('.gp-go') || box.querySelector('button'))?.focus({ preventScroll: true });
+}
+function hide() { popup()?.remove(); const ln = root.querySelector('.ln'); if (ln) ln.inert = false; unlock(); }
+function unlock() { document.documentElement.classList.remove('gp-open'); document.documentElement.style.scrollbarGutter = ''; }
+// closing the pop-up leaves the launcher as it was; a room with people in it asks first
+function leave() {
+  if (S.mode === 'host' && S.players.some(p => !p.bot && p.cid !== me.cid)) modal('Close the room?', 'Everyone in the room will be disconnected.', [['Stay', null], ['Close room', home, 'danger']]);
+  else home();
+}
+const busy = text => { const kids = [h('div', { class: 'spinner' }), h('p', null, text)]; if (S.live || !root.classList.contains('launch')) screen(h('div', { class: 'center pad' }, kids)); else show(h('div', { class: 'gp wait' }, kids)); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && popup() && !popup().querySelector('.wait') && !e.defaultPrevented && !document.querySelector('.modal-bg')) { e.preventDefault(); if (S.adding) { S.adding = false; lobby(); } else if (S.picking && S.gameId) { S.picking = false; lobby(); } else leave(); } });
+addEventListener('hashchange', () => { if (S.mode && !S.live && !popup()) { if (S.mode === 'local') { stopAll(); unlock(); } else lobby(); } });   // the browser's back button
+
+// Checkers and Poker share one cover: it opens on the version played last
+const variantOf = id => { const f = FAMILY_OF[id], last = f && LS.get('fam.' + f.id, f.games[0][0]); return !f ? id : f.games.some(g => g[0] === last) ? last : id; };
+const addBot = () => S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() });
 function lobby() {
-  S.live = null; closeView(); root.classList.remove('launch');
-  if (pendingGame && S.mode !== 'client') { S.gameId = pendingGame; S.came = pendingGame; pendingGame = null; }
-  const host = S.mode !== 'client';
-  const game = GAMES[S.gameId];
-  const n = S.players.length;
-  const list = h('div', { class: 'seats' }, S.players.map((p, i) => h('div', { class: 'seat' },
-    h('i', { class: 'dot', style: { background: COLORS[i] } }), h('span', { class: 'nm' }, p.name),
-    p.cid === me.cid ? h('span', { class: 'tag cy' }, 'You') : p.bot ? h('span', { class: 'tag off' }, 'Bot') : i === 0 && S.mode !== 'local' ? h('span', { class: 'tag cy' }, 'Host') : null,
-    p.online === false ? h('span', { class: 'tag bad' }, 'Offline') : null,
-    p.bot && game?.meta.levels ? (host ? h('select', { class: 'lvl l' + (p.level || 2), 'aria-label': `${p.name} difficulty`, onchange: e => { p.level = +e.target.value; refresh(); } },
-      LEVELS.map((l, k) => h('option', { value: k + 1, selected: (p.level || 2) === k + 1 }, l))) : h('span', { class: 'tag lvl l' + (p.level || 2) }, LEVELS[(p.level || 2) - 1])) : null,
-    host && p.cid !== me.cid ? h('button', { class: 'x', onclick: () => { if (!p.bot && S.mode === 'host') S.net.kick(p.cid); S.players.splice(i, 1); refresh(); } }, '✕') : null)));
-  const addRow = h('div', { class: 'row' });
-  if (host && n < MAX_SEATS) {
-    addRow.append(btn('+ Bot', () => { S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small'));
-    if (S.mode === 'local') {
-      const inp = h('input', { class: 'inp small', placeholder: 'Add a player on this device', maxlength: 16 });
-      const add = () => { const v = inp.value.trim(); if (!v) return; S.players.push({ name: uniqueName(v), cid: 'local' + Math.random(), local: true }); refresh(); };
-      inp.addEventListener('keydown', e => e.key === 'Enter' && add());
-      addRow.append(inp, btn('+ Player', add, 'small'));
-    }
+  S.live = null;
+  if (pendingGame && S.mode !== 'client') { S.gameId = variantOf(pendingGame); pendingGame = null; }
+  const host = S.mode !== 'client', game = GAMES[S.gameId], n = S.players.length;
+  const close = h('button', { class: 'gp-x', 'aria-label': S.mode === 'local' ? 'Close' : 'Leave the room', title: S.mode === 'local' ? 'Close' : 'Leave the room', onclick: leave }, '✕');
+  if (host && (!game || S.picking)) return show(pickBox(close, n));
+  const m = game?.meta, opts = game && gameOpts(game);
+  const least = game ? Math.max(m.min, m.needs?.(opts, n) || 0) : 0, most = game ? Math.min(m.max, m.most?.(opts) || 99) : MAX_SEATS;   // some modes need more people than the game does, or fewer
+  const bots = m?.bots !== false, short = n < least;
+  const problem = !game ? '' : short ? `${least > m.min ? 'This mode needs' : 'Needs'} ${least} players` : n > most ? `${most < m.max ? 'This mode' : m.name} takes at most ${most} player${most > 1 ? 's' : ''}` : !bots && S.players.some(p => p.bot) ? 'This one needs real people. Remove the bots.' : '';
+  const seat = (p, i) => h('div', { class: 'gp-seat' }, h('i', { style: { background: COLORS[i] } }), h('b', null, p.name),
+    p.bot && m?.levels ? host ? h('select', { class: 'lvl l' + (p.level || 2), 'aria-label': `${p.name} difficulty`, onchange: e => { p.level = +e.target.value; refresh(); } }, LEVELS.map((l, k) => h('option', { value: k + 1, selected: (p.level || 2) === k + 1 }, l))) : h('em', { class: 'lvl l' + (p.level || 2) }, LEVELS[(p.level || 2) - 1])
+      : h('em', { class: p.online === false ? 'bad' : '' }, p.online === false ? 'Offline' : p.cid === me.cid ? 'You' : p.bot ? 'Bot' : i === 0 && S.mode !== 'local' ? 'Host' : S.mode === 'local' ? 'This device' : 'Ready'),
+    host && p.cid !== me.cid ? h('button', { class: 'x', 'aria-label': `Remove ${p.name}`, onclick: () => { if (!p.bot && S.mode === 'host') S.net.kick(p.cid); S.players.splice(S.players.indexOf(p), 1); refresh(); } }, '✕') : null);
+  let adds = null;
+  if (host && n < Math.min(MAX_SEATS, most)) {
+    const inp = S.adding ? h('input', { placeholder: 'Their name', maxlength: 16, 'aria-label': 'Name of the player on this device', onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); add(); } } }) : null;
+    const add = () => { const v = inp.value.trim(); S.adding = false; if (v) S.players.push({ name: uniqueName(v), cid: 'local' + Math.random(), local: true }); refresh(); };
+    adds = h('div', { class: 'gp-add' }, inp ? [inp, h('button', { onclick: add }, 'Add')] : [bots ? h('button', { onclick: () => { addBot(); refresh(); } }, '+ Bot') : null, S.mode === 'local' ? h('button', { onclick: () => { S.adding = true; lobby(); popup().querySelector('.gp-add input').focus(); } }, '+ Player here') : null]);
   }
-  const cat = S.cat || 'all', came = host && game && S.came;   // came from the launcher with a game chosen: the other games stay out of the way
-  const chips = h('div', { class: 'chips' }, [['all', 'All'], ...CATEGORIES].map(([k, l]) => h('button', { class: 'chip-f' + (cat === k ? ' on' : ''), onclick: () => { S.cat = k; lobby(); } }, l)));
-  const grid = h('div', { class: 'game-grid' }, CARDS.filter(g => cat === 'all' || g.meta.cat === cat).map(g0 => {
-    // a family card stands for all its variants: it shows (and picks) the variant chosen last
-    const f = FAMILY_OF[g0.meta.id], members = f ? f.games.map(([id]) => GAMES[id]) : [g0];
-    const g = f ? (members.find(m => m.meta.id === S.gameId) || GAMES[(S.famPick ||= {})[f.id]] || g0) : g0;
-    const min = Math.min(...members.map(m => m.meta.min)), max = Math.max(...members.map(m => m.meta.max));
-    const fits = members.some(m => n >= m.meta.min && n <= m.meta.max && !(m.meta.bots === false && S.players.some(p => p.bot)));
-    return h('div', { class: 'gcard' + (members.some(m => m.meta.id === S.gameId) ? ' on' : '') + (fits ? '' : ' nofit') + (host ? ' clickable' : ''), onclick: host ? () => { S.gameId = g.meta.id; S.scrollPick = true; refresh(); } : null },
-      iconEl(g.meta.id), h('div', { class: 'gname' }, f ? f.name : g.meta.name),
-      h('div', { class: 'gplayers' }, min === max ? `${min} players` : `${min}–${max} players`, f ? ` · ${members.length} variants` : g.meta.bots === false ? ' · humans' : ''));
-  }));
-  const fam = game && FAMILY_OF[game.meta.id];
-  const variantEl = fam ? h('div', { class: 'opt' }, h('span', null, 'Variant'), h('div', { class: 'seg' }, fam.games.map(([id, label]) =>
-    h('button', { class: game.meta.id === id ? 'on' : '', disabled: !host, onclick: host ? () => { S.gameId = id; (S.famPick ||= {})[fam.id] = id; refresh(); } : null }, label)))) : null;
-  let problem = null;
-  const least = game ? Math.max(game.meta.min, game.meta.needs?.(gameOpts(game), n) || 0) : 0;   // some modes need more people than the game does, or fewer
-  const most = game ? Math.min(game.meta.max, game.meta.most?.(gameOpts(game)) || 99) : 0;
-  if (game) {
-    if (n < least) problem = `${least > game.meta.min ? 'This mode needs' : 'Needs'} at least ${least} players` + (game.meta.bots === false ? '' : ': add a bot or a friend');
-    else if (n > most) problem = `${most < game.meta.max ? 'This mode' : game.meta.name} takes at most ${most} players`;
-    else if (game.meta.bots === false && S.players.some(p => p.bot)) problem = `${game.meta.name} needs real people. Remove the bots.`;
-  }
-  const y = root.querySelector('.lobby') ? window.scrollY : 0;
-  root.replaceChildren(h('div', { class: 'lobby' },
-    h('div', { class: 'topbar' }, h('button', { class: 'btn small', onclick: () => confirmLeave() }, 'Leave'),
-      h('div', { class: 'title' }, S.mode === 'local' ? 'This device' : 'Room ', S.code ? h('span', { class: 'code-big' }, S.code) : null),
-      S.code ? h('button', { class: 'btn small', onclick: shareCode }, 'Share') : h('span')),
-    S.mode === 'host' ? h('p', { class: 'muted center small' }, 'Friends open Game Night, enter this code and tap Join.') : null,
-    S.mode === 'client' ? h('p', { class: 'muted center small' }, 'Waiting for the host to pick a game…', h('span', { id: 'netstat', class: 'bad' })) : null,
-    h('h3', null, 'Players ', h('small', { class: 'muted' }, `${n} / ${MAX_SEATS}`)), list, addRow,
-    came ? null : [h('h3', null, host ? 'Pick a game' : 'Games'), chips, grid],
-    game ? h('div', { class: 'pick-info' }, h('h2', null, iconEl(game.meta.id), game.meta.name), h('p', null, game.meta.blurb),
-      host && game.runText && S.players.filter(p => !p.bot).length < 2 ? runPanel(game.meta.id, refresh) : null,
-      variantEl, optionsEl(game, host),
-      h('details', null, h('summary', null, 'How to play'), h('div', { html: game.meta.rules })),
-      host ? (problem ? h('p', { class: 'bad' }, problem, game.meta.bots !== false && n < least ? btn('Fill with bots', () => { while (S.players.length < least) S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small') : null)
-        : btn(`Start ${game.meta.name}`, startGame, 'primary big')) : null) : null,
-    came ? btn('Pick another game', () => { S.came = null; lobby(); }, 'ghost') : null));
-  window.scrollTo(0, y);
-  if (S.scrollPick) { S.scrollPick = false; root.querySelector('.pick-info')?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
+  const fam = game && FAMILY_OF[m.id], pickFam = id => { S.gameId = id; LS.set('fam.' + fam.id, id); refresh(); };
+  const settings = game && [host && game.runText && S.players.filter(p => !p.bot).length < 2 ? runPanel(m.id, refresh) : null,
+    fam ? h('div', { class: 'opt multi' }, h('span', null, 'Version'), h('div', { class: 'mmodes' }, fam.games.map(([id, label]) => h('button', { class: m.id === id ? 'on' : '', 'aria-pressed': String(m.id === id), disabled: !host, onclick: host ? () => pickFam(id) : null }, h('b', null, label), h('small', null, GAMES[id].meta.blurb))))) : null,
+    m.options?.length || fam ? null : h('p', { class: 'gp-blurb' }, m.blurb), optionsEl(game, host), h('details', null, h('summary', null, 'How to play'), h('div', { html: m.rules }))];
+  const go = !game ? null : host ? short && bots ? h('button', { class: 'gp-go', onclick: () => { while (S.players.length < least) addBot(); refresh(); startGame(); } }, least - n > 1 ? 'Add bots and play' : 'Add a bot and play') : h('button', { class: 'gp-go', disabled: !!problem, onclick: startGame }, 'Play') : null;
+  show(h('div', { class: 'gp', role: 'dialog', 'aria-modal': 'true', 'aria-label': game ? m.name : `Room ${S.code}` }, headEl(game && (fam ? fam.name : m.name), m?.id, close, host && S.mode === 'host' ? h('button', { class: 'gp-swap', onclick: () => { S.picking = true; lobby(); } }, 'Change game') : null),
+    h('div', { class: 'gp-body' }, h('div', { class: 'gp-set' }, settings || h('p', { class: 'gp-blurb' }, 'The host is picking a game.')),
+      h('div', { class: 'gp-who' }, S.code ? [h('h3', null, 'Room code'), h('div', { class: 'gp-code' }, h('b', { class: 'code-big' }, S.code), h('button', { onclick: shareCode }, 'Share'))] : null, h('h3', null, `Players, ${n} of ${most}`), S.players.map(seat), adds)),
+    h('div', { class: 'gp-foot' }, S.mode === 'local' ? h('button', { class: 'gp-net', onclick: () => { pendingGame = backTo = S.gameId; startHost(); } }, 'Play online with friends') : h('p', null, S.mode === 'host' ? 'Friends type the code into Join on their launcher.' : ['Waiting for the host to start. ', h('span', { id: 'netstat', class: 'bad' })]),
+      problem && !(host && short && bots) ? h('p', { class: 'why' }, problem) : null, go)));
+}
+function headEl(title, id, ...btns) {
+  return h('div', { class: 'gp-top' + (id ? '' : ' bare'), style: id && WIDE.has(id) ? { backgroundImage: `url("${wide(id)}")` } : null }, id && !WIDE.has(id) ? [h('img', { class: 'bg', src: cover(cardId(id)), alt: '' }), h('img', { class: 'art', src: cover(cardId(id)), alt: '' })] : null, h('h2', null, title || `Room ${S.code}`), h('div', { class: 'gp-btns' }, btns));
+}
+// a room without a game yet, or a host changing it
+function pickBox(close, n) {
+  const cat = S.cat || 'all', choose = id => { S.gameId = variantOf(id); S.picking = false; refresh(); };
+  return h('div', { class: 'gp', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Pick a game' }, headEl('Pick a game', null, close, S.gameId ? h('button', { class: 'gp-swap', onclick: () => { S.picking = false; lobby(); } }, 'Back') : null),
+    h('div', { class: 'gp-body one' }, S.code ? h('div', { class: 'gp-code' }, h('b', { class: 'code-big' }, S.code), h('span', null, n > 1 ? `${n} in the room` : 'Friends type this into Join'), h('button', { onclick: shareCode }, 'Share')) : null,
+      h('div', { class: 'gp-cats' }, [['all', 'All'], ...CATEGORIES].map(([k, l]) => h('button', { class: cat === k ? 'on' : '', 'aria-pressed': String(cat === k), onclick: () => { S.cat = k; lobby(); popup().querySelector('.gp-body').scrollTop = 0; } }, l))),
+      h('div', { class: 'gp-games' }, CARDS.filter(g => cat === 'all' || g.meta.cat === cat).map(g => h('button', { class: cardId(S.gameId || '') === g.meta.id ? 'on' : '', onclick: () => choose(g.meta.id) }, h('img', { src: cover(g.meta.id), alt: '', loading: 'lazy' }), h('b', null, nameOf(g.meta.id)), h('small', null, span(g.meta.id)))))));
 }
 // Per-game settings the host picks in the lobby (meta.options); passed to setup() as opts
 function gameOpts(game) {
@@ -239,10 +244,10 @@ function picsEl(o, vals, host) {
 function optionsEl(game, host) {
   if (!game.meta.options?.length) return null;
   const vals = gameOpts(game);
-  return h('div', null, game.meta.options.filter(o => !o.when || o.when(vals)).map(o => o.multi ? multiEl(o, vals, host) : o.pic ? picsEl(o, vals, host) : o.text ?
-    h('div', { class: 'opt text' }, h('span', null, o.label), h('textarea', { class: 'inp', rows: o.rows || 2, maxlength: o.max || 2000, placeholder: o.placeholder || '', disabled: !host, value: vals[o.key] || '', oninput: host ? e => { vals[o.key] = e.target.value; if (o.keep) LS.set(`opt.${game.meta.id}.${o.key}`, e.target.value); } : null, onchange: host ? () => { if (S.mode === 'host') S.net.broadcast(lobbyMsg()); } : null })) :
+  return h('div', { class: 'gp-opts' }, game.meta.options.filter(o => !o.when || o.when(vals)).map(o => o.multi ? multiEl(o, vals, host) : o.pic ? picsEl(o, vals, host) : o.text ?
+    h('div', { class: 'opt text multi' }, h('span', null, o.label), h('textarea', { class: 'inp', rows: o.rows || 2, maxlength: o.max || 2000, placeholder: o.placeholder || '', disabled: !host, value: vals[o.key] || '', oninput: host ? e => { vals[o.key] = e.target.value; if (o.keep) LS.set(`opt.${game.meta.id}.${o.key}`, e.target.value); } : null, onchange: host ? () => { if (S.mode === 'host') S.net.broadcast(lobbyMsg()); } : null })) :
     o.choices[0][2] ? h('div', { class: 'opt multi' }, h('span', null, o.label), h('div', { class: 'mmodes' }, o.choices.map(([label, v, info]) => h('button', { class: vals[o.key] === v ? 'on' : '', 'aria-pressed': String(vals[o.key] === v), disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, h('b', null, label), h('small', null, info))))) :
-    h('div', { class: 'opt' }, h('span', null, o.label),
+    h('div', { class: 'opt' + (o.choices.length > 3 || o.choices.reduce((a, c) => a + c[0].length, 0) > 15 ? ' multi' : '') }, h('span', null, o.label),
     h('div', { class: 'seg' }, o.choices.map(([label, v]) => h('button', { class: vals[o.key] === v ? 'on' : '', disabled: !host, onclick: host ? () => { vals[o.key] = v; refresh(); } : null }, label))))));
 }
 function shareCode() {
@@ -250,17 +255,13 @@ function shareCode() {
   if (navigator.share) navigator.share({ title: 'Game Night', text }).catch(() => { });
   else navigator.clipboard?.writeText(text).then(() => toast('Copied invite'), () => toast(`Code: ${S.code}`));
 }
-function confirmLeave() {
-  if (S.mode === 'host' && S.players.some(p => !p.bot && p.cid !== me.cid)) modal('Close the room?', 'Everyone in the room will be disconnected.', [['Stay', null], ['Close room', home, 'danger']]);
-  else home();
-}
 
 // ---------- game ----------
 async function startGame() {
   const game = GAMES[S.gameId];
   if (game.meta.realtime) return startRealtime(game);
   if (game.meta.preload) {
-    screen(h('div', { class: 'center pad' }, h('div', { class: 'spinner' }), h('p', null, `Loading ${game.meta.name}…`)));
+    busy(`Loading ${game.meta.name}…`);
     try { await game.meta.preload(); } catch (e) { modal('Couldn\'t load the game', e.message); lobby(); return; }
   }
   S.session?.stop();
@@ -457,7 +458,7 @@ function topBar(game) {
   return h('div', { class: 'topbar' },
     h('button', { class: 'btn small', onclick: () => {
       if (S.mode === 'client') { modal('Leave the game?', 'You can rejoin with the same code.', [['Stay', null], ['Leave', home, 'danger']]); return; }
-      modal('End this game?', 'Everyone goes back to the lobby.', [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
+      modal('End this game?', S.mode === 'local' ? 'You go back to the game\'s setup.' : 'Everyone goes back to the room.', [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
     } }, S.mode === 'client' ? 'Leave' : 'Lobby'),
     h('div', { class: 'title' }, iconEl(game.meta.id), game.meta.name),
     h('div', { class: 'row' }, h('button', { class: 'btn small ico', title: 'Sound', onclick: e => { setMuted(!isMuted()); e.currentTarget.replaceChildren(uiIcon(isMuted() ? 'mute' : 'sound')); if (!isMuted()) sfx('turn'); } }, uiIcon(isMuted() ? 'mute' : 'sound')),

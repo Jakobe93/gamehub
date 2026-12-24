@@ -13,13 +13,15 @@ import { recordOf } from './records.js';
 
 const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const json = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const TOTAL = GAME_LIST.length, CATS = CATEGORIES.map(([k, n]) => [k, n]), WIDE = new Set([...FEATURED.map(f => f.id), 'frontier']);
-const cardId = id => { const f = FAMILY_OF[id]; return f ? CARDS.find(g => FAMILY_OF[g.meta.id] === f).meta.id : id; };
+const TOTAL = GAME_LIST.length, CATS = CATEGORIES.map(([k, n]) => [k, n]);
+export const WIDE = new Set([...FEATURED.map(f => f.id), 'frontier']);
+export const cardId = id => { const f = FAMILY_OF[id]; return f ? CARDS.find(g => FAMILY_OF[g.meta.id] === f).meta.id : id; };
 const membersOf = id => { const f = FAMILY_OF[id]; return f ? f.games.map(([i]) => i) : [id]; };
-const nameOf = id => FAMILY_OF[id]?.name || GAMES[id].meta.name, blurbOf = id => FAMILY_OF[id]?.blurb || GAMES[id].meta.blurb;
+export const nameOf = id => FAMILY_OF[id]?.name || GAMES[id].meta.name;
+const blurbOf = id => FAMILY_OF[id]?.blurb || GAMES[id].meta.blurb;
 const catName = id => CATS.find(([k]) => k === GAMES[id].meta.cat)?.[1] || '';
-const span = id => { const m = membersOf(id).map(i => GAMES[i].meta), a = Math.min(...m.map(x => x.min)), b = Math.max(...m.map(x => x.max)); return a === b ? `${a} players` : `${a} to ${b} players`; };
-const cover = id => asset(`assets/covers/${id === 'chinesecheckers' ? 'checkers' : id}.webp`), wide = id => asset(`assets/covers/wide-${id}.webp`);
+export const span = id => { const m = membersOf(id).map(i => GAMES[i].meta), a = Math.min(...m.map(x => x.min)), b = Math.max(...m.map(x => x.max)); return a === b ? `${a} players` : `${a} to ${b} players`; };
+export const cover = id => asset(`assets/covers/${id === 'chinesecheckers' ? 'checkers' : id}.webp`), wide = id => asset(`assets/covers/wide-${id}.webp`);
 
 // ---------- what you have played, on this device ----------
 const PLAYED = 'gn.played', FAVS = 'gn.favs';
@@ -193,7 +195,7 @@ export function createLauncher(app) {
   addEventListener('keydown', e => {
     if (!active()) return;
     if (e.key === 'Escape') { const pic = document.querySelector('.ln-look-in'); if (pic || menu) { pic?.remove(); closeMenu(); return; } }
-    if (document.querySelector('.modal-bg')) return;
+    if (document.querySelector('.modal-bg, .gp-bg')) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); const f = body.parentElement.querySelector('.ln-find input'); if (f) f.focus(); else { go('library'); setTimeout(() => app.root.querySelector('.ln-find input')?.focus(), 60); } return; }
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     const r = route(), at = (r.p === 'game' && cardId(r.a)) || document.activeElement?.closest?.('.ln [data-id]')?.dataset.id || hover || (r.p === 'store' && !q && (r.a || 'featured') === 'featured' ? FEATURED[feat].id : null), k = e.key.toLowerCase();
@@ -213,5 +215,5 @@ export function askName(app, then) {
   if (app.me.name) return then();
   const i = h('input', { class: 'inp', placeholder: 'Your name', maxlength: 16, 'aria-label': 'Your name' }), ok = () => { const v = i.value.trim(); if (!v) { toast('Enter your name first'); askName(app, then); return; } app.setName(v); then(); };
   const close = modal('What should we call you?', i, [['Cancel', null], ['Go', ok, 'primary']]);
-  i.addEventListener('keydown', e => { if (e.key === 'Enter') { close(); ok(); } }); i.focus();
+  i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); close(); ok(); } }); i.focus();   // without preventDefault the same key press goes on to press Play
 }
