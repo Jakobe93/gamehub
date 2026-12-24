@@ -1,0 +1,125 @@
+// The voyage's screens between fights: the map, a sea, the port, your captain and ship, and what a fight paid.
+import { h, modal, btn } from '../ui.js';
+import { asset } from '../assets.js';
+import { HEROES, FOES, captain } from './stormglass-core.js';
+import { SEAS, STOPS, SLOTS, GEAR, SHIP, MATES, JOBS, TOP, MAXPT, HP_UP, crewHp, levelOf, buildOf, modsOf, openTo, nextStop, jobsNow, restock, buy, priceOf, reward, loadSave, store } from './stormglass-voyage.js';
+import { snd, Loops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
+
+const DIR = 'assets/stormglass/', num = n => n.toLocaleString(), pic = (n, cls = '', alt = '') => h('img', { src: asset(`${DIR}${n}.webp`), class: cls, alt, draggable: 'false' });
+const ICONS = ['cutlass', 'pistol', 'coat', 'spyglass', 'bell', 'bottle', 'chest', 'chart', 'axe', 'whip', 'cloak', 'plate', 'slicker', 'doubloon', 'feather', 'pearl', 'lantern', 'clock', 'flask', 'cannon', 'hull', 'sails', 'lamp', 'anchor'];
+export const gi = (n, cls = '') => { const k = ICONS.indexOf(n); return h('i', { class: 'sv-i ' + cls, style: { backgroundPosition: `${k % 8 / 7 * 100}% ${Math.floor(k / 8) / 2 * 100}%` } }); };
+const glass = i => h('i', { class: `sg-g g${i}` });
+const pips = (n, of) => h('span', { class: 'sv-pip', role: 'img', 'aria-label': `${n} of ${of}` }, Array.from({ length: of }, (_, k) => h('i', { class: k < n ? 'on' : '' })));
+const stars = n => h('span', { class: 'sv-stars', role: 'img', 'aria-label': `${n} of 3 stars` }, [1, 2, 3].map(k => h('i', { class: k <= n ? 'on' : '' }, '★')));
+
+export function renderVoyage(el, st, ctx) {
+  const ui = ctx.store.hub ||= { at: 'map', tab: 'market', sel: -1 }, s = loadSave(), v = s.v, me = captain(st) === ctx.seat;
+  ctx.store.sg = null;
+  const go = at => { ui.at = at; ctx.rerender(); }, save = sound => { store(s); if (sound) snd(sound, .5); ctx.rerender(); };
+  if (v.hero && restock(v)) store(s);
+  ui.loops ||= new Loops(() => ({ [ui.at === 'port' ? 'port' : 'sea']: ui.at === 'port' ? .3 : .16, music: musicOn() ? .1 : 0 }), () => !!document.querySelector('.sv'));
+  ui.loops.start();
+  // tell the room who you are bringing
+  if (v.hero) { const b = buildOf(v); if (JSON.stringify(b) !== JSON.stringify(st.voy.crew[ctx.seat])) setTimeout(() => ctx.send({ type: 'ready', build: b })); }
+  const X = { ui, s, v, st, ctx, me, go, save, lv: levelOf(v.xp), left: levelOf(v.xp).lv - v.pts.reduce((a, b) => a + b, 0) };
+  const root = h('div', { class: 'sv at-' + (v.hero ? ui.at : 'start') });
+  if (!v.hero) start(root, X); else ({ map, sea, port, ship })[ui.at](root, X);
+  el.append(root);
+  const m = root.querySelector('.sv-map'); if (m) { m.scrollLeft = ui.scroll ?? 0; if (ui.look !== ui.at + ui.sel) { ui.look = ui.at + ui.sel; const p = m.querySelector('.look'); if (p) m.scrollLeft = p.offsetLeft - m.clientWidth / 2; } m.onscroll = () => { ui.scroll = m.scrollLeft; }; }
+}
+const top = (X, title, back) => h('div', { class: 'sv-top' }, back ? btn(back[0], () => X.go(back[1]), 'small') : null, h('h2', null, title), h('span', { class: 'sv-sp' }), h('span', { class: 'sv-chip lv' }, `Level ${X.lv.lv}`), h('span', { class: 'sv-chip gold' }, gi('chest'), num(X.s.gold)),
+  noteBtn(h, !musicOn(), () => { setMusic(!musicOn()); X.ctx.rerender(); }));
+
+// ---------- the first time ----------
+function start(root, X) {
+  const { ui, v } = X, sel = ui.hero || 'lamplighter', H0 = HEROES[sel];
+  root.append(h('div', { class: 'sv-start' }, h('h2', null, 'The Stormglass Voyage'),
+    h('p', { class: 'sv-story' }, 'Every great storm in these waters used to be kept in a bottle. Then somebody smashed the shelf. Five bottles didn’t break, five captains grabbed one each, and the weather has been terrible ever since. Go and get them back.'),
+    h('div', { class: 'sg-crew' }, Object.entries(HEROES).map(([k, x]) => h('button', { class: k === sel ? 'on' : '', 'aria-pressed': String(k === sel), onclick: () => { ui.hero = k; X.ctx.rerender(); } }, pic('s_' + k), h('b', null, x.name), h('span', null, x.line)))),
+    kit(H0), h('p', { class: 'muted center' }, 'You can swap sailors in port whenever you like. Your level, gear and ship stay with you.'),
+    h('div', { class: 'row center dock' }, btn(`Set out as the ${H0.name}`, () => { v.hero = sel; X.save('sail'); }, 'primary big'))));
+}
+const kit = H0 => h('div', { class: 'sg-kit' }, h('div', { class: 'sg-gift' }, h('b', null, `${H0.hp} health`), H0.gift), H0.spells.map(s => h('div', { class: 'sg-sp' }, glass(s.icon), h('div', null, h('b', null, s.name), h('p', null, s.text)), h('span', { class: 'sg-cost' }, s.cost.map((n, i) => n ? h('span', null, glass(i), String(n)) : null)))));
+
+// ---------- the map ----------
+const route = (parts, box) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', box); e.setAttribute('preserveAspectRatio', 'none'); for (const [d, done] of parts) { const p = document.createElementNS(e.namespaceURI, 'path'); p.setAttribute('d', d); p.setAttribute('class', done ? 'done' : ''); e.append(p); } return e; };
+function crewRow(X) {
+  const { st, me, ctx } = X; if (st.p.length < 2) return null;
+  const names = Object.keys(HEROES);
+  return h('div', { class: 'sv-crew' }, st.p.map((p, i) => { const b = st.voy.crew[i], hand = p.bot || ctx.local && i !== ctx.seat, hero = b && !hand ? b.hero : st.voy.hands[i], ready = b || hand;
+    return h(hand && me ? 'button' : 'div', { class: 'sv-mate' + (ready ? '' : ' wait'), title: hand && me ? 'Swap their sailor' : '', onclick: hand && me ? () => ctx.send({ type: 'hand', seat: i, hero: names[(names.indexOf(hero) + 1) % 4] }) : null }, ready ? pic('s_' + hero) : null, h('div', null, h('b', null, p.name), h('small', null, !ready ? 'Getting ready' : hand ? HEROES[hero].name : `Level ${b.lv} ${HEROES[hero].name}`))); }));
+}
+function map(root, X) {
+  const { v, st, me } = X, won = v.bottles.length, here = SEAS[Math.min(won, 1)], on = Object.keys(v.stars).length;
+  const node = (z, i) => { const done = v.bottles.includes(z.id), open = i === 0, next = i === won; return h(open ? 'button' : 'div', { class: `sv-sea${done ? ' done' : ''}${open && !done ? ' now' : ''}${open ? '' : ' lock'}${i === 0 ? ' look' : ''}`, style: { left: z.x + '%', top: z.y + '%' }, onclick: open ? () => X.go('sea') : null },
+    h('span', { class: 'f', style: z.face && (open || next) ? { backgroundImage: `url(${JSON.stringify(asset(`${DIR}f_${z.face}.webp`))})` } : null }, z.face && (open || next) ? null : '?', done ? gi('bottle') : null), h('span', { class: 'n' }, h('b', null, z.name), h('small', null, done ? 'Bottle won' : open ? `${on} of 7 beaten` : next ? 'Opens in a later update' : 'Unknown waters'))); };
+  root.append(h('div', { class: 'sv-map' }, h('div', { class: 'sv-pic world' }, route([['M250 215C150 330 190 430 330 500', won > 0], ['M430 610C560 640 640 520 730 400M840 300C930 200 1010 160 1130 170M1250 250C1330 330 1380 410 1400 480']], '0 0 1600 900'), SEAS.map(node), pic('marker', 'sv-ship'))), top(X, 'The Stormglass Voyage'),
+    h('div', { class: 'sv-dock' }, h('div', { class: 'sv-bottles', role: 'img', 'aria-label': `${won} of 5 bottles` }, SEAS.map(z => gi('bottle', v.bottles.includes(z.id) ? '' : 'none'))),
+      h('div', { class: 'sv-info' }, h('h4', null, `Next bottle: ${here.captain}`), h('h3', null, here.name), h('p', null, here.text, won ? ' That sea opens in a later update. Until then there are stars, gear and Nobody’s Reef.' : '')), crewRow(X),
+      h('div', { class: 'sv-acts' }, btn('Port', () => X.go('port')), btn('Captain and ship', () => X.go('ship'), X.left > 0 ? 'ping' : ''), btn(me ? 'Set sail' : 'See the sea', () => X.go('sea'), 'primary big'))));
+}
+
+// ---------- a sea ----------
+function sea(root, X) {
+  const { v, ui, st, me, ctx } = X; if (!openTo(v, ui.sel) && !(ui.sel >= 0 && ui.peek)) ui.sel = nextStop(v);
+  const cur = STOPS[ui.sel], open = openTo(v, ui.sel), done = i => !!v.stars[STOPS[i].id], F = FOES[cur.foe], got = v.stars[cur.id] || 0, first = !got, n = st.p.length;
+  const pin = (z, i) => z.hidden && !v.chart ? null : h('button', { class: `sv-stop${done(i) ? ' done' : ''}${i === ui.sel ? ' now look' : ''}${openTo(v, i) ? '' : ' no'}${z.boss ? ' boss' : ''}`, style: { left: z.x + '%', top: z.y + '%' }, onclick: () => { ui.sel = i; ui.peek = true; snd('slide', .4); ctx.rerender(); } }, h('i', null, z.hidden ? '✕' : String(i + 1)), h('span', null, z.name, done(i) ? stars(v.stars[z.id]) : null));
+  const legs = ['M22 17C30 22 35 20 41 20', 'M56 20C64 24 70 22 76 21', 'M86 25C88 32 88 36 86 40', 'M77 47C68 52 60 52 51 48', 'M36 47C30 48 26 47 21 45', 'M14 51C13 60 16 68 21 73', 'M33 81C46 90 58 88 66 77'];
+  root.append(h('div', { class: 'sv-map' }, h('div', { class: 'sv-pic seas' }, route(legs.map((d, i) => [d, openTo(v, i)]), '0 0 100 100'), h('button', { class: 'sv-stop done port', style: { left: '16.5%', top: '13%' }, onclick: () => X.go('port') }, h('i', null, gi('anchor')), h('span', null, 'Gannet Quay')), STOPS.map(pin),
+    h('img', { src: asset(DIR + 'marker.webp'), class: 'sv-ship', alt: '', style: { left: cur.x + 9 + '%', top: Math.min(90, cur.y + 10) + '%' } }))), top(X, SEAS[0].name, ['Map', 'map']),
+    h('div', { class: 'sv-side' }, h('h4', null, cur.hidden ? 'Off the chart' : cur.boss ? 'The Baron himself' : `Stop ${ui.sel + 1}`), h('h3', null, cur.name), h('p', null, cur.text),
+      h('div', { class: 'sv-box foe' }, pic('f_' + cur.foe), h('div', null, h('b', null, cur.title || F.name), h('p', null, `${crewHp(cur.hp, n)} health${n > 1 ? `, against ${n} of you` : ''}`))),
+      cur.rule ? h('div', { class: 'sv-box' }, glass(cur.rule[2]), h('div', null, h('b', null, cur.rule[0]), h('p', null, cur.rule[1]))) : null,
+      h('div', { class: 'sv-win' }, h('h4', null, first ? 'You can win' : 'Win it again for'), h('div', { class: 'row' }, h('span', { class: 'sv-tag' }, gi('chest'), `${Math.round(cur.gold * (first ? 1 : .4))} gold`), h('span', { class: 'sv-tag' }, `${Math.round(cur.xp * (first ? 1 : .4))} experience`), cur.drop && !v.own.includes(cur.drop) ? h('span', { class: 'sv-tag' }, gi(cur.drop), GEAR[cur.drop].name) : null, cur.boss && !v.bottles.length ? h('span', { class: 'sv-tag' }, gi('bottle'), SEAS[0].bottle) : null),
+        h('p', { class: 'sv-goal' }, stars(got), got === 3 ? 'All three stars' : 'Three stars: win with most of your health left')), crewRow(X),
+      h('div', { class: 'sv-acts' }, !open ? h('p', { class: 'muted' }, 'Beat the stop before it first.') : me ? btn('Fight', () => { snd('sail', .6); ctx.send({ type: 'sail', stop: ui.sel }); }, 'primary big') : h('p', { class: 'muted' }, `${st.p[captain(st)].name} picks the fight.`))));
+}
+
+// ---------- the port ----------
+const price = (X, what, id, label) => { const c = priceOf(X.v, what, id); return c == null ? h('span', { class: 'sv-owned' }, label || 'Owned') : btn([gi('chest'), num(c)], () => { if (buy(X.s, what, id)) X.save(what === 'ship' ? 'shield' : 'coins'); }, 'sv-buy', X.s.gold < c); };
+const row = (icon, name, text, end, extra) => h('div', { class: 'sv-row' }, icon, h('div', null, h('b', null, name), h('p', null, text), extra), end);
+function port(root, X) {
+  const { ui, v, s } = X, T = { market: ['Market', 'Weapons, coats, charms'], wright: ['Shipwright', 'Cannons, hull, sails, lamp'], tavern: ['The Leaky Barrel', 'Hire a mate, hear rumours'] };
+  const wins = 3 - (v.wins - v.stockAt), body = {
+    market: () => [h('p', { class: 'muted' }, v.stock.length ? `New stock after ${Math.max(1, wins)} more win${wins > 1 ? 's' : ''}.` : 'You have bought the lot. The shelves are bare.'), v.stock.map(id => row(gi(id), GEAR[id].name, GEAR[id].text, price(X, 'gear', id), h('small', null, SLOTS[GEAR[id].slot]))), row(gi('chart'), 'Torn Chart', 'Shows a hidden stop in Lantern Shallows.', price(X, 'chart'))],
+    wright: () => [h('p', { class: 'muted' }, 'She’s called the Second Chance. Be nice about the patches.'), Object.entries(SHIP).map(([id, x]) => row(gi(id), x.name, x.text(v.ship[id]), price(X, 'ship', id, 'Finished'), pips(v.ship[id], 5)))],
+    tavern: () => [h('p', { class: 'muted' }, 'One mate sails with you at a time.'), Object.entries(MATES).map(([id, m]) => row(null, `${m.name}, ${m.job.toLowerCase()}`, m.text, v.mates.includes(id) ? v.mate === id ? h('span', { class: 'sv-owned' }, 'Aboard') : btn('Bring aboard', () => { v.mate = id; X.save('level'); }, 'small') : price(X, 'mate', id), h('small', null, m.line))),
+      h('h4', null, 'Heard at the bar'), jobsNow(v).map(j => h('div', { class: 'sv-row job' }, h('div', null, h('small', null, j.line), h('b', null, j.text)), h('span', { class: 'sv-tag' }, gi('chest'), String(j.gold)))), v.jobs.length === JOBS.length ? h('p', { class: 'muted' }, 'Nobody has any more jobs for you.') : null],
+  };
+  root.append(h('div', { class: 'sv-town' }), top(X, 'Gannet Quay', ['Map', 'map']),
+    h('div', { class: 'sv-tabs' }, Object.entries(T).map(([k, [n, t]]) => h('button', { class: `t-${k}` + (ui.tab === k ? ' on' : ''), 'aria-pressed': String(ui.tab === k), onclick: () => { ui.tab = k; X.ctx.rerender(); } }, h('b', null, n), h('small', null, t)))),
+    h('div', { class: 'sv-side shop' }, h('h3', null, T[ui.tab][0]), body[ui.tab]()));
+}
+
+// ---------- your captain and ship ----------
+function ship(root, X) {
+  const { v, lv, left } = X, b = buildOf(v), k = modsOf(b), H0 = HEROES[v.hero], names = ['Lamp', 'Tide', 'Kelp', 'Storm'];
+  const wear = slot => modal(SLOTS[slot], h('div', { class: 'sv-list' }, v.own.filter(id => GEAR[id].slot === slot).map(id => row(gi(id), GEAR[id].name, GEAR[id].text, v.worn[slot] === id ? btn('Take off', () => { delete v.worn[slot]; close(); }, 'small ghost') : btn('Wear', () => { v.worn[slot] = id; close(); }, 'small primary'))), v.own.some(id => GEAR[id].slot === slot) ? null : h('p', { class: 'muted' }, 'Nothing yet. Fights and the market both have some.')));
+  const close = () => { document.querySelector('.modal-bg')?.remove(); X.save('coins'); };
+  const swap = () => modal('Who is captain?', h('div', { class: 'sg-crew' }, Object.entries(HEROES).map(([id, x]) => h('button', { class: id === v.hero ? 'on' : '', onclick: () => { v.hero = id; close(); } }, pic('s_' + id), h('b', null, x.name), h('span', null, x.line)))));
+  root.append(h('div', { class: 'sv-deck' }), top(X, 'Captain and ship', ['Map', 'map']), h('div', { class: 'sv-me' }, pic(v.hero, 'sv-hero', H0.name)), pic('brig', 'sv-brig'),
+    h('div', { class: 'sv-panel gear' }, h('h3', null, 'Gear'), h('div', { class: 'sv-slots' }, Object.keys(SLOTS).map(s => { const id = v.worn[s], more = v.own.filter(g => GEAR[g].slot === s).length; return h('button', { onclick: () => wear(s), class: id ? '' : 'none', title: id ? GEAR[id].text : '' }, id ? gi(id) : h('i', { class: 'sv-i empty' }), h('small', null, SLOTS[s]), h('b', null, id ? GEAR[id].name : more ? 'Choose one' : 'Empty')); })), h('p', { class: 'muted' }, 'Tap a slot to change it.')),
+    h('div', { class: 'sv-panel me' }, h('div', { class: 'sv-head' }, h('h3', null, `Level ${lv.lv} ${H0.name}`), btn('Swap sailor', swap, 'small')),
+      h('div', { class: 'sv-xp' }, h('i', { style: { width: `${lv.need ? lv.xp / lv.need * 100 : 100}%` } }), h('span', null, lv.lv === TOP ? 'Top level for now' : `${lv.xp} of ${lv.need} to level ${lv.lv + 1}`)),
+      h('p', null, `${H0.hp + k.hp} health`, k.spell ? `, spells hit ${k.spell} harder` : ''),
+      h('div', { class: 'sv-head' }, h('p', { class: 'muted' }, 'Each point: start with 1 more. Every third: matches fill 1 more.'), left > 0 ? h('b', { class: 'gold' }, `${left} to spend`) : btn('Reset', () => { v.pts = [0, 0, 0, 0]; X.save('slide'); }, 'small ghost')),
+      names.map((n, c) => h('div', { class: 'sv-pt' }, glass(c), h('b', null, n), pips(v.pts[c], MAXPT), btn('+', () => { v.pts[c]++; X.save('orb'); }, 'small primary', left <= 0 || v.pts[c] >= MAXPT)))),
+    h('div', { class: 'sv-panel boat' }, h('div', { class: 'sv-head' }, h('h3', null, 'The Second Chance'), btn('Shipwright', () => { X.ui.tab = 'wright'; X.go('port'); }, 'small')), h('div', { class: 'sv-parts' }, Object.entries(SHIP).map(([id, x]) => h('div', { class: 'sv-box' }, gi(id), h('div', null, h('div', { class: 'sv-head' }, h('b', null, x.name), pips(v.ship[id], 5)), h('p', null, x.text(v.ship[id]))))),
+      h('div', { class: 'sv-box' }, h('div', null, h('b', null, v.mate ? `${MATES[v.mate].name}, ${MATES[v.mate].job.toLowerCase()}` : 'No mate aboard'), h('p', null, v.mate ? MATES[v.mate].text : 'Hire one at the Leaky Barrel.'))))));
+}
+
+// ---------- after a fight ----------
+export function result(st, ctx) {
+  const s = loadSave(), new_ = s.v.last?.id !== st.voy.id, r = reward(s, st, ctx.seat), stop = STOPS[r.stop], me = captain(st) === ctx.seat, hub = ctx.store.hub ||= { at: 'sea', tab: 'market', sel: -1 }, up = r.to.lv - r.from.lv;
+  if (new_) { store(s); snd(r.won ? 'win' : 'lose', .6); if (up) setTimeout(() => snd('level', .6), 1500); }
+  hub.at = 'sea'; hub.sel = r.won ? nextStop(s.v) : r.stop; hub.peek = false;
+  const f = st.f[ctx.seat], bar = h('i', { style: { width: `${up || !r.to.need ? 0 : r.from.xp / r.from.need * 100}%` } }); setTimeout(() => { bar.style.width = `${r.to.need ? r.to.xp / r.to.need * 100 : 100}%`; }, 500);
+  return h('div', { class: 'sg-end sv-end' }, h('h2', null, r.bottle ? 'The Rum Storm is yours' : r.won ? `${stop.name} is yours` : 'Washed ashore'),
+    r.bottle ? h('div', { class: 'sv-prize' }, gi('bottle'), h('p', null, '“Fine. Take it. It gives the rum a funny taste anyway. Marigold has the next one, and she won’t offer you a drink first.”')) : r.won ? stars(r.stars) : h('p', null, 'You keep what you picked up, and you learned something. Mostly about swimming.'),
+    h('div', { class: 'sv-pay' }, r.gold ? h('span', { class: 'sv-tag' }, gi('chest'), `${num(r.gold)} gold`) : null, h('span', { class: 'sv-tag' }, `${r.xp} experience`), h('span', { class: 'sv-tag' }, `${f.dealt} damage`)),
+    h('div', { class: 'sv-xp' }, bar, h('span', null, r.to.need ? `Level ${r.to.lv}: ${r.to.xp} of ${r.to.need}` : `Level ${r.to.lv}`)),
+    up ? h('p', { class: 'sv-up' }, h('b', null, `You reached level ${r.to.lv}.`), ` ${up * HP_UP} more health, and ${up} point${up > 1 ? 's' : ''} to spend on your captain.`) : null,
+    r.gear ? row(gi(r.gear), GEAR[r.gear].name, GEAR[r.gear].text, h('span', { class: 'sv-owned' }, 'New')) : null,
+    r.jobs.map(id => { const j = JOBS.find(x => x.id === id); return row(null, 'Job done', j.text, h('span', { class: 'sv-tag' }, gi('chest'), String(j.gold))); }),
+    me ? h('div', { class: 'sv-acts' }, btn(r.won ? 'Fight again' : 'Try again', () => { snd('sail', .6); ctx.send({ type: 'sail', stop: r.stop }); }), btn('Sail on', () => ctx.send({ type: 'back' }), 'primary big')) : h('p', { class: 'muted' }, `Waiting for ${st.p[captain(st)].name}`));
+}
