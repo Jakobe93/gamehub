@@ -1,9 +1,11 @@
 // The bests each game keeps on this device, for its page in the launcher: rows of [label, value]
 import { loadSave as dread, starsOf } from './games/dreadgate-view.js';
+import { loadSave as storm } from './games/stormglass-view.js';
 import { load as swarm, MEDALS } from './games/starswarm-save.js';
 const read = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
 const num = v => Number(v).toLocaleString(), top = a => Math.max(0, ...a);
 const OF = {
+  stormglass() { const s = storm(), b = Object.keys(s.beat).length, wild = Object.values(s.beat).filter(v => v === 'wild').length; return [b && ['Monsters beaten', `${b} of 4`], wild && ['On a wild sea', `${wild} of 4`], s.gold && ['Gold', num(s.gold)]]; },
   dreadgate() { const s = dread(), n = starsOf(s), end = top(Object.values(s.best || {}).flatMap(v => typeof v === 'object' ? Object.values(v) : [v]).filter(Number.isFinite)), rush = top(Object.values(s.rush || {}).map(b => b?.length || 0)); return [n && ['Stars', num(n)], end && ['Best endless wave', num(end)], rush && ['Boss rush', `${rush} of 10`]]; },
   curling() { const s = read('gn.curling'); return [s.best && ['Skills challenge', num(s.best)], s.cups && ['Tournaments won', num(s.cups)]]; },
   blockfall() { const b = read('gn.blockfall.best'); return [b.sprint && ['40 lines', `${b.sprint.toFixed(1)} s`], ...Object.entries(b).filter(([k, v]) => k !== 'sprint' && Number.isFinite(v)).map(([k, v]) => [`Best ${k}`, num(v)])]; },

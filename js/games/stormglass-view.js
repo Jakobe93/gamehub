@@ -1,0 +1,192 @@
+// The Stormglass screen. It stays up between updates and plays back what happened (st.ev) one step at a time.
+import { h, modal, btn } from '../ui.js';
+import { asset } from '../assets.js';
+import { sfx, playSound, buzz } from '../sfx.js';
+import { W, H, N, CAP, GLASS, HEROES, FOES, KIT, groups, moves, near, waterRows, tideIn } from './stormglass-core.js';
+
+const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 650, cast: 780, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200 };
+const pace = st => st.ev.length > 40 ? .62 : st.ev.length > 22 ? .8 : 1;   // long chains play faster
+export const playTime = st => still() ? 0 : st.ev.reduce((a, e) => a + TIME[e.k], 0) * pace(st);
+
+const DIR = 'assets/stormglass/', wait = ms => new Promise(r => setTimeout(r, ms));
+const snd = (n, vol = .5, rate = 1) => { if (!playSound(n, { vol, rate })) sfx('pop'); };
+const spr = (g, cls = '') => h('i', { class: `sg-g g${g} ${cls}` });
+const costEl = c => h('span', { class: 'sg-cost' }, c.map((n, i) => n ? h('span', null, spr(i), String(n)) : null));
+const SAVE = 'gn.stormglass';
+export const loadSave = () => { try { const s = JSON.parse(localStorage.getItem(SAVE)) || {}; return { gold: s.gold || 0, beat: s.beat || {} }; } catch { return { gold: 0, beat: {} }; } };
+const SEAS = ['calm', 'rough', 'wild'];
+function keep(st, seat) {
+  const s = loadSave(); s.gold += st.f[seat]?.gold || 0;
+  if (st.mode === 'hunt' && st.done.w.length) s.beat[st.foe] = SEAS[Math.max(SEAS.indexOf(st.sea), SEAS.indexOf(s.beat[st.foe]))];
+  try { localStorage.setItem(SAVE, JSON.stringify(s)); } catch { }
+}
+
+// ---------- choosing a sailor ----------
+function picker(el, st, ctx) {
+  ctx.store.sg = null;
+  const mine = st.picks[ctx.seat], sel = mine || ctx.store.hero || 'lamplighter', H0 = HEROES[sel];
+  el.append(h('div', { class: 'sg-pick' }, h('div', { class: 'status' }, mine ? `Waiting for ${st.p.filter((_, i) => !st.picks[i]).map(p => p.name).join(', ')}` : ctx.local && st.p.length > 1 ? `${st.p[ctx.seat].name}, choose your sailor` : 'Choose your sailor'),
+    h('div', { class: 'sg-crew' }, Object.entries(HEROES).map(([k, x]) => h('button', { class: k === sel ? 'on' : '', 'aria-pressed': String(k === sel), disabled: !!mine, onclick: () => { ctx.store.hero = k; ctx.rerender(); } },
+      h('img', { src: asset(`${DIR}s_${k}.webp`), alt: '' }), h('b', null, x.name), h('span', null, x.line)))),
+    h('div', { class: 'sg-kit' }, h('div', { class: 'sg-gift' }, h('b', null, `${H0.hp} health`), H0.gift), H0.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon), h('div', null, h('b', null, s.name), h('p', null, s.text)), costEl(s.cost)))),
+    mine ? null : h('div', { class: 'row center dock' }, btn(`Sail as the ${H0.name}`, () => ctx.send({ type: 'pick', hero: sel }), 'primary big'))));
+}
+
+// ---------- the fight ----------
+class Fight {
+  constructor() {
+    this.cells = Array(N).fill(null); this.queue = Promise.resolve(); this.busy = 0; this.sel = -1; this.aim = null; this.tell = null; this.combo = 0;
+    const side = s => ({ head: h('div', { class: `sg-head ${s}` }), fig: h('div', { class: `sg-fig ${s}` }), met: h('div', { class: `sg-met ${s}` }), sp: h('div', { class: `sg-spells ${s}` }) });
+    this.L = side('l'); this.R = side('r');
+    this.water = h('div', { class: 'sg-water' }); this.gems = h('div', { class: 'sg-gems' }); this.mark = h('div', { class: 'sg-row' }); this.say = h('div', { class: 'sg-say', 'aria-live': 'polite' });
+    this.board = h('div', { class: 'sg-board', onpointerdown: e => this.down(e), onpointermove: e => this.move(e), onpointerup: () => { this.drag = null; }, onpointercancel: () => { this.drag = null; } }, this.water, this.gems, this.mark, this.say);
+    this.bar = h('div', { class: 'sg-bar' }); this.tip = h('div', { class: 'sg-tell' });
+    this.root = h('div', { class: 'sg' }, this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.board), this.R.head, this.R.fig, this.R.met, this.R.sp, this.tip);
+  }
+  update(st, ctx) {
+    const first = this.evn == null; this.ctx = ctx;
+    if (!first && st.evn === this.evn) { this.st = st; if (!this.busy) this.settle(); return; }
+    const before = this.st; this.evn = st.evn; this.st = st;
+    if (first || still()) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
+    this.clearAsk(); this.busy++; this.draw();
+    this.queue = this.queue.then(() => this.play(st, before)).catch(e => console.error(e)).then(() => { this.busy--; if (!this.busy) { this.shown = snap(this.st); this.sync(this.st.b); this.settle(); } });
+  }
+  // whose panel is on the left: in a duel you (on a shared screen, player one); in a hunt the sailor whose turn it is
+  leftOf(st) { return st.mode === 'duel' ? (this.ctx.local ? 0 : Math.max(0, this.ctx.seat)) : st.turn; }
+  get right() { return this.st.mode === 'duel' ? 1 - this.who : this.st.p.length; }
+  get myTurn() { const { st, ctx } = this; return !this.busy && !st.done && st.turn === ctx.seat; }
+  settle() { this.who = this.leftOf(this.st); this.rows(waterRows(this.st)); this.draw(); if (this.st.done) this.finish(); this.hint(); }
+
+  // ---------- panels ----------
+  draw() {
+    const { st } = this; for (const [S, i, left] of [[this.L, this.who, true], [this.R, this.right, false]]) this.panel(S, i, left);
+    const mine = this.myTurn, t = tideIn(st), rows = waterRows(st), n = st.f[st.turn]?.name;
+    this.bar.replaceChildren(h('b', { class: 'status' + (mine ? ' me' : '') }, st.done ? 'The fight is over' : this.busy ? (this.act || '') : mine ? (this.ctx.local && st.p.filter(p => !p.bot).length > 1 ? `${n}'s turn` : 'Your turn') : `${n}'s turn`),
+      h('span', { class: rows ? 'in' : '' }, st.spring > 0 ? 'Spring tide: double underwater' : rows ? `High tide: ${t} turn${t > 1 ? 's' : ''} left` : `Tide in ${t} turn${t > 1 ? 's' : ''}`));
+    this.root.classList.toggle('mine', mine);
+  }
+  panel(S, i, left) {
+    const { st } = this, f = st.f[i], v = this.shown[i], kit = KIT(f), crew = st.mode === 'hunt' && left ? st.p.map((_, k) => k).filter(k => k !== i) : [];
+    S.head.replaceChildren(h('div', { class: 'nm' }, h('b', null, f.name), h('small', null, f.foe ? st.sea === 'wild' ? 'Wild sea' : st.sea === 'calm' ? 'Calm sea' : 'Rough sea' : kit.name)),
+      h('div', { class: 'hp' + (v.hp < f.max * .3 ? ' low' : '') }, h('i', { style: { width: `${v.hp / f.max * 100}%` } }), h('span', null, `${v.hp} / ${f.max}`)),
+      h('div', { class: 'tags' }, v.sh ? h('span', { class: 'sh' }, spr(6), String(v.sh)) : null, v.smoke ? h('span', null, 'Smoke') : null, v.bound ? h('span', { class: 'bad' }, 'Tangled') : null,
+        !left && st.mode === 'hunt' && st.p.length > 1 ? h('span', { class: 'bad' }, `After ${st.f[st.aim].name}`) : null,
+        crew.map(k => h('span', { class: 'mate' + (this.shown[k].hp <= 0 ? ' out' : '') }, `${st.f[k].name} ${this.shown[k].hp}`))));
+    if (S.kind !== f.kind + i) {
+      S.kind = f.kind + i; S.img = h('img', { src: asset(`${DIR}${f.kind}.webp`), alt: kit.name, draggable: 'false', class: 'k-' + f.kind });
+      S.fig.replaceChildren(h('div', { class: 'sg-body' + (left !== !f.foe ? ' flip' : '') }, S.img)); S.fig.onclick = () => this.about(i);
+    }
+    S.img.classList.toggle('dead', v.hp <= 0); S.fig.classList.toggle('turn', !this.busy && !st.done && st.turn === i || this.actor === i);
+    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: { width: `${m / CAP * 100}%` } })))));
+    const mine = this.myTurn && i === st.turn;
+    S.sp.replaceChildren(...kit.spells.map(s => { const ok = !s.cost.some((c, k) => v.m[k] < c), b = h('button', { class: 'sg-sp' + (ok ? ' ok' : '') + (this.tell === s.id && mine ? ' on' : ''), 'aria-label': `${s.name}: ${s.text}`, onclick: () => this.tapSpell(s, i, ok) }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, s.text)), costEl(s.cost)); return b; }));
+  }
+  about(i) { const f = this.st.f[i], k = KIT(f); modal(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, s.text)), costEl(s.cost))))); }
+
+  // ---------- your move ----------
+  clearAsk() { this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
+  tapSpell(s, i, ok) {
+    const mine = this.myTurn && i === this.st.turn; if (this.tell === s.id) { this.clearAsk(); this.draw(); return; }
+    this.clearAsk(); this.tell = s.id; this.draw();
+    const go = mine && ok, no = !go ? null : s.pick ? h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row on the board' : 'Tap a colour on the board') : btn('Cast', () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); }, 'primary');
+    this.tip.replaceChildren(h('div', null, h('b', null, s.name), h('p', null, s.text)), no || h('span', { class: 'muted' }, mine ? 'Not enough glass yet' : ''), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost')); this.tip.classList.add('on');
+    if (go && s.pick) { this.aim = s; this.board.classList.add(s.pick); this.tip.classList.add('aim'); }
+  }
+  at(e) { const r = this.board.getBoundingClientRect(), b = this.board.clientLeft, x = Math.floor((e.clientX - r.left - b) / this.board.clientWidth * W), y = Math.floor((e.clientY - r.top - b) / this.board.clientHeight * H); return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; }
+  pickSel(i) { this.cells[this.sel]?.classList.remove('sel'); this.sel = i; this.cells[i]?.classList.add('sel'); }
+  down(e) {
+    if (!this.myTurn) return; e.preventDefault(); const i = this.at(e); if (i < 0) return;
+    if (this.aim) { const s = this.aim, a = s.pick === 'row' ? { row: Math.floor(i / W) } : { i }; if (s.pick === 'gem' && [4, 7].includes(this.st.b[i])) return; this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id, ...a }); return; }
+    if (this.tell) { this.clearAsk(); this.draw(); }
+    if (this.sel >= 0 && near(this.sel, i)) { this.swap(this.sel, i); return; }
+    this.pickSel(this.sel === i ? -1 : i); this.drag = { i, x: e.clientX, y: e.clientY }; try { this.board.setPointerCapture(e.pointerId); } catch { }
+  }
+  move(e) {
+    if (this.aim?.pick === 'row') { const i = this.at(e); if (i >= 0) { this.mark.style.top = `${Math.floor(i / W) / H * 100}%`; this.mark.classList.add('on'); } return; }
+    const d = this.drag; if (!d || !this.myTurn) return; const dx = e.clientX - d.x, dy = e.clientY - d.y, s = this.board.clientWidth / W * .42; if (Math.max(Math.abs(dx), Math.abs(dy)) < s) return;
+    const x = d.i % W, y = Math.floor(d.i / W), nx = x + (Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0), ny = y + (Math.abs(dx) > Math.abs(dy) ? 0 : Math.sign(dy)); this.drag = null;
+    if (nx >= 0 && ny >= 0 && nx < W && ny < H) this.swap(d.i, ny * W + nx);
+  }
+  swap(i, j) {
+    const b = this.st.b.slice(); [b[i], b[j]] = [b[j], b[i]]; this.pickSel(-1); clearTimeout(this.hinted);
+    if (this.st.b[i] !== 7 && this.st.b[j] !== 7 && !groups(b).length) { for (const [p, q] of [[i, j], [j, i]]) { const dx = (q % W - p % W) * 38, dy = (Math.floor(q / W) - Math.floor(p / W)) * 38; this.cells[p]?.firstChild.animate([{ transform: 'none' }, { transform: `translate(${dx}%, ${dy}%)` }, { transform: 'none' }], { duration: 260, easing: 'ease-in-out' }); } sfx('tock'); this.hint(); return; }
+    this.ctx.send({ type: 'swap', i, j });
+  }
+  hint() { clearTimeout(this.hinted); if (this.myTurn) this.hinted = setTimeout(() => { if (!this.myTurn || !this.root.isConnected) return; const m = moves(this.st.b)[0]; if (m) m.forEach(i => this.cells[i]?.classList.add('nudge')); }, 9000); }
+
+  // ---------- the board ----------
+  gem(i, g) { const el = h('div', { class: 'sg-c' }, spr(g)); el.g = g; place(el, i); return el; }
+  sync(b) { this.cells.forEach((c, i) => { if (c && c.g === b[i]) { place(c, i); return; } c?.remove(); this.cells[i] = b[i] == null ? null : this.gem(i, b[i]); if (this.cells[i]) this.gems.append(this.cells[i]); }); for (const c of [...this.gems.children]) if (!this.cells.includes(c)) c.remove(); }
+  rows(n) { this.water.style.height = `${n / H * 100}%`; this.water.classList.toggle('on', n > 0); }
+  drop(b, ms) {
+    for (let x = 0; x < W; x++) {
+      const col = []; for (let y = H - 1; y >= 0; y--) { const c = this.cells[y * W + x]; if (c) col.push([c, y]); this.cells[y * W + x] = null; }
+      let up = 0; for (let y = H - 1, k = 0; y >= 0; y--, k++) { const i = y * W + x; let c, from; if (col[k]) [c, from] = col[k]; else { c = this.gem(i, b[i]); this.gems.append(c); from = -1 - up++; } this.cells[i] = c; place(c, i); const d = y - from; if (d) c.animate([{ transform: `translate(${x * 100}%, ${from * 100}%)` }, { transform: `translate(${x * 100}%, ${y * 100}%)` }], { duration: ms * Math.min(1.15, .55 + d * .1), easing: 'cubic-bezier(.4,0,.7,1)' }); }
+    }
+  }
+  fly(from, to, g, ms) { const R = this.root.getBoundingClientRect(), a = from.getBoundingClientRect(), b = to.getBoundingClientRect(); if (!b.width) return; const p = h('div', { class: 'sg-fly' }, spr(g)), s = a.width * .62; Object.assign(p.style, { width: s + 'px', height: s + 'px' }); this.root.append(p); const at = r => `translate(${r.left - R.left + (r.width - s) / 2}px, ${r.top - R.top + (r.height - s) / 2}px)`; p.animate([{ transform: at(a), opacity: 1 }, { transform: at(b) + ' scale(.45)', opacity: .85 }], { duration: ms, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'forwards' }).onfinish = () => p.remove(); }
+  sideOf(i) { return i === this.who ? this.L : i === this.right ? this.R : null; }
+  pop(i, text, cls = '') { const S = this.sideOf(i); if (!S) return; const n = h('div', { class: 'sg-pop ' + cls }, text); S.fig.append(n); setTimeout(() => n.remove(), 1100); }
+  pose(i, name) { const S = this.sideOf(i); if (!S) return; const dir = S === this.L ? 1 : -1, b = S.fig.firstChild;
+    const K = { lunge: [{ transform: 'none' }, { transform: `translateX(${-6 * dir}%) rotate(${-3 * dir}deg)`, offset: .3 }, { transform: `translateX(${26 * dir}%) rotate(${5 * dir}deg)`, offset: .55 }, { transform: 'none' }], hurt: [{ transform: 'none', filter: 'brightness(2.4) saturate(.4)' }, { transform: `translateX(${-9 * dir}%) rotate(${-4 * dir}deg)`, filter: 'brightness(1.5)', offset: .3 }, { transform: 'none', filter: 'none' }], cast: [{ transform: 'none', filter: 'none' }, { transform: 'translateY(-4%) scale(1.06)', filter: 'brightness(1.5) drop-shadow(0 0 18px #ffe9a8)', offset: .4 }, { transform: 'none', filter: 'none' }] };
+    b.animate(K[name], { duration: name === 'cast' ? 620 : 420, easing: 'ease-out' }); }
+  shout(text, cls = '') { this.say.replaceChildren(h('b', { class: cls }, text)); this.say.firstChild.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.06)', offset: .25 }, { opacity: 1, transform: 'none', offset: .75 }, { opacity: 0 }], { duration: 820, fill: 'forwards' }); }
+
+  // ---------- playback ----------
+  async play(st, before) {
+    const k = pace(st); this.combo = 0; if (st.mode === 'hunt' && before) this.who = before.turn; else this.who = this.leftOf(st); this.actor = before?.turn ?? null;
+    if (!before || before.phase === 'pick') { this.shown = snap(st); this.sync(st.b); this.draw(); await wait(200); }
+    for (const e of st.ev) {
+      if (!this.root.isConnected) return;
+      const ms = TIME[e.k] * k; this.show(e, ms); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7] })); this.draw(); await wait(ms);
+    }
+    this.actor = null; this.act = '';
+  }
+  show(e, ms) {
+    const { st } = this;
+    switch (e.k) {
+      case 'turnto': this.actor = e.who; this.combo = 0; if (st.mode === 'hunt' && !st.f[e.who].foe) this.who = e.who; this.act = `${st.f[e.who].name}'s turn`; break;
+      case 'swap': { const { i, j } = e, a = this.cells[i], b = this.cells[j]; this.cells[i] = b; this.cells[j] = a; for (const [c, to, from] of [[a, j, i], [b, i, j]]) if (c) { place(c, to); c.animate([{ transform: tr(from) }, { transform: tr(to) }], { duration: ms, easing: 'ease-in-out' }); } sfx('flip'); break; }
+      case 'clear': {
+        const S = this.sideOf(e.who) || this.L; this.combo++; let anchor = false;
+        for (const [i, g] of e.cells) { const c = this.cells[i]; if (!c) continue; this.cells[i] = null; if (g < 4) this.fly(c, S.met.children[g], g, ms * 1.35); else if (g === 4) { anchor = true; this.fly(c, (this.sideOf(this.other(e.who)) || this.R).fig, g, ms * 1.1); } else this.fly(c, S.head, g, ms * 1.35); c.classList.add('gone'); setTimeout(() => c.remove(), ms); }
+        if (e.cells.some(c => c[2])) this.water.animate([{ filter: 'brightness(1.9)' }, { filter: 'none' }], { duration: ms * 1.6 });
+        snd(`bub-pop${1 + e.cells.length % 3}`, .5, Math.min(1.7, .9 + this.combo * .1)); if (e.cells.some(c => c[1] === 5)) snd('dg-gold', .3); if (anchor) this.pose(e.who, 'lunge');
+        if (this.combo > 2) this.shout(`${this.combo} in a row`); else if (e.big >= 5 && e.big !== 7) this.shout('Storm orb!', 'orb'); break; }
+      case 'orb': { const c = this.gem(e.i, 7); this.cells[e.i]?.remove(); this.cells[e.i] = c; this.gems.append(c); c.animate([{ opacity: 0 }, { opacity: 1 }], ms); snd('dg-level', .35); break; }
+      case 'fall': this.drop(e.b, ms); break;
+      case 'hit': { this.pose(e.to, 'hurt'); if (e.n) this.pop(e.to, `-${e.n}`, e.n >= 12 ? 'big' : ''); if (e.block) this.pop(e.to, `Blocked ${e.block}`, 'block'); snd(e.n >= 12 ? 'dg-slam' : 'shuffle-hit2', e.n >= 12 ? .55 : .6); if (e.n >= 12) { this.root.animate([{ translate: '0 0' }, { translate: '5px -4px' }, { translate: '-5px 3px' }, { translate: '0 0' }], { duration: 220 }); if (e.to === this.ctx.seat) buzz(60); } break; }
+      case 'miss': this.pop(e.to, 'Missed', 'block'); break;
+      case 'heal': this.pop(e.who, `+${e.n}`, 'heal'); snd('dg-upgrade', .4); break;
+      case 'shield': this.pop(e.who, `+${e.n} shield`, 'block'); snd('dg-build', .4); break;
+      case 'steal': { const a = this.sideOf(e.to), b = this.sideOf(e.who); if (a && b) this.fly(a.met.children[e.c], b.met.children[e.c], e.c, ms); this.pop(e.who, `Took ${e.n} ${GLASS[e.c]}`, 'block'); snd('dg-gold', .4); break; }
+      case 'drain': this.pop(e.to, 'Meters drained', 'block'); break;
+      case 'bind': this.pop(e.to, 'Tangled', 'block'); snd('dg-plague', .4); break;
+      case 'free': this.pop(e.to, 'Slipped free', 'block'); break;
+      case 'smoke': this.pop(e.who, 'Smoke', 'block'); break;
+      case 'stuck': this.actor = e.who; if (st.mode === 'hunt' && !st.f[e.who].foe) this.who = e.who; this.act = `${st.f[e.who].name} loses a turn`; this.shout('Tangled: turn lost'); break;
+      case 'storm': this.pop(e.to, `Storm -${e.n}`); snd('dg-zap', .4); break;
+      case 'turn': for (const i of e.cells) { this.cells[i]?.remove(); const c = this.gem(i, e.b[i]); this.cells[i] = c; this.gems.append(c); c.firstChild.animate([{ transform: 'rotateY(90deg) scale(1.3)' }, { transform: 'none' }], { duration: ms }); } snd('dg-fire', .4); break;
+      case 'stir': this.shout('No moves left: the sea stirs the glass'); this.sync(e.b); this.gems.animate([{ opacity: 0 }, { opacity: 1 }], ms); break;
+      case 'tide': this.rows(e.rows); this.shout(e.rows > 3 ? 'Spring tide' : e.rows ? 'The tide comes in' : 'The tide goes out', 'tide'); sfx('splash'); break;
+      case 'cast': this.actor = e.who; this.pose(e.who, 'cast'); this.shout(e.name, 'cast'); snd({ flare: 'dg-zap', arc: 'dg-zap', swing: 'dg-fire', burn: 'dg-fire', undertow: 'dg-ice', spring: 'dg-ice', broadside: 'dg-siege', toll: 'dg-judge', harpoon: 'curl-hit', crush: 'dg-horn' }[e.id] || 'dg-raise', .45); break;
+      case 'again': this.shout('Another turn'); snd('dg-relic', .3); break;
+      case 'down': { const S = this.sideOf(e.to); S?.img.classList.add('dead'); snd(st.f[e.to].foe ? 'dg-die3' : 'dg-lose', .5); break; }
+    }
+  }
+  other(who) { return this.st.mode === 'duel' ? 1 - who : who === this.st.p.length ? this.who : this.st.p.length; }
+  finish() {
+    if (this.root.querySelector('.sg-end')) return; const { st, ctx } = this, w = st.done.w, won = [].concat(w).includes(ctx.seat), duel = st.mode === 'duel';
+    if (!this.kept) { this.kept = true; keep(st, ctx.local ? Math.max(0, st.p.findIndex(p => !p.bot)) : ctx.seat); }
+    this.board.append(h('div', { class: 'sg-end' }, h('h2', null, duel ? `${st.f[w].name} wins` : won ? `${st.f.at(-1).name} is beaten` : 'The sea takes the crew'),
+      st.f.filter(f => !f.foe).map(f => h('div', null, h('span', null, f.name), h('span', null, `${f.dealt} damage`), h('span', { class: 'gold' }, `${f.gold} gold`)))));
+  }
+}
+const tr = i => `translate(${i % W * 100}%, ${Math.floor(i / W) * 100}%)`, place = (el, i) => { el.style.transform = tr(i); };
+const snap = st => st.f.map(f => ({ hp: f.hp, sh: f.sh, m: f.m.slice(), bound: f.bound, smoke: f.smoke }));
+
+export function render(el, st, ctx) {
+  if (st.phase === 'pick') return picker(el, st, ctx);
+  const v = ctx.store.sg ||= new Fight(); el.append(v.root); v.update(st, ctx);
+}

@@ -1,12 +1,13 @@
 // What the store shows. Add a game's lines here when an update changes it; the newest goes first.
 export const FEATURED = [
+  { id: 'stormglass', kicker: 'New game', line: 'Match sea glass, power your spells, and strike when the tide is in.', short: 'New: battle at sea' },
   { id: 'dreadgate', kicker: 'New: versus', line: 'Hold your own gate and send monsters at your friends.', short: 'Versus is here' },
   { id: 'curling', kicker: 'Updated', line: 'Aim the broom, set the weight, and sweep it home.', short: 'Now with pause' },
   { id: 'goose', kicker: 'Party', line: 'Fill in the blank, badly. The goose decides.', short: 'Clean or dirty' },
-  { id: 'frontier', kicker: 'Board', line: 'Settle a wild island, trade goods, and mind the bear.', short: 'Settle the lakes' },
 ];
-export const UPDATED = { snakepit: 'Updated', curling: 'Updated', dreadgate: 'Updated', liars: 'New look', farkle: 'New look', trivia: 'New look', sketchy: 'New look', tictactoe: 'New look', connect4: 'New look' };
+export const UPDATED = { stormglass: 'New', snakepit: 'Updated', curling: 'Updated', dreadgate: 'Updated', liars: 'New look', farkle: 'New look', trivia: 'New look', sketchy: 'New look', tictactoe: 'New look', connect4: 'New look' };
 export const NEWS = {
+  stormglass: ['1.56.0', ['Four sailors with their own spells, against four sea monsters', 'The tide covers part of the board, and everything underwater counts double', 'Hunt on your own or with up to three friends, or duel one on one']],
   dreadgate: ['1.53.0', ['Versus for 2 to 6 players, or two teams', 'Story: ten maps in three acts', 'Boss rush against the clock', 'Monster book, blood moons, fog and a trader']],
   curling: ['1.50.0', ['Anyone can pause, and anyone can go on', 'A tournament and a skills challenge', 'Smarter bots, sweeping calls, worn ice and replays']],
   snakepit: ['1.54.0', ['Redrawn with real snakes, frogs, eggs and dirt', 'Moves smoothly', 'Bots no longer go round in circles']],

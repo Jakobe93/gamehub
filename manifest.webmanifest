@@ -1,7 +1,7 @@
 {
   "name": "Game Night",
   "short_name": "Game Night",
-  "description": "51 games for up to 6 players. Online rooms, one-device play and bots.",
+  "description": "52 games for up to 6 players. Online rooms, one-device play and bots.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

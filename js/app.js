@@ -11,7 +11,7 @@ import { createLauncher, askName, notePlay } from './launcher.js';
 
 // Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
 for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
-  ...['tray', 'tavern', 'desk', 'saloon', 'liarcards', 'pieces', 'trivia', 'stage', 'garden'].map(n => ['--img-' + n, `assets/looks/${n}.webp`]),
+  ...['tray', 'tavern', 'desk', 'saloon', 'liarcards', 'pieces', 'trivia', 'stage', 'garden'].map(n => ['--img-' + n, `assets/looks/${n}.webp`]), ['--img-sgglass', 'assets/stormglass/glass.webp'], ['--img-sgdeck', 'assets/stormglass/deck.webp'],
   ['--img-mj-back', 'assets/mahjong/back.jpg'], ['--img-maple', 'assets/boards/maple.jpg'], ['--img-walnut', 'assets/boards/walnut.jpg'],
   ['--img-marble-w', 'assets/boards/marble-white.jpg'], ['--img-marble-g', 'assets/boards/marble-green.jpg'],
   ['--img-ocean', 'assets/fleet/ocean.jpg'], ...[5, 25, 100, 500].map(c => [`--img-c${c}`, `assets/chips/c${c}.png`])])
@@ -26,8 +26,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.55.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 46; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.56.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 47; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -195,10 +195,11 @@ function lobby() {
   const variantEl = fam ? h('div', { class: 'opt' }, h('span', null, 'Variant'), h('div', { class: 'seg' }, fam.games.map(([id, label]) =>
     h('button', { class: game.meta.id === id ? 'on' : '', disabled: !host, onclick: host ? () => { S.gameId = id; (S.famPick ||= {})[fam.id] = id; refresh(); } : null }, label)))) : null;
   let problem = null;
-  const least = game ? Math.max(game.meta.min, game.meta.needs?.(gameOpts(game), n) || 0) : 0;   // some modes need more people than the game does
+  const least = game ? Math.max(game.meta.min, game.meta.needs?.(gameOpts(game), n) || 0) : 0;   // some modes need more people than the game does, or fewer
+  const most = game ? Math.min(game.meta.max, game.meta.most?.(gameOpts(game)) || 99) : 0;
   if (game) {
     if (n < least) problem = `${least > game.meta.min ? 'This mode needs' : 'Needs'} at least ${least} players` + (game.meta.bots === false ? '' : ': add a bot or a friend');
-    else if (n > game.meta.max) problem = `${game.meta.name} takes at most ${game.meta.max} players`;
+    else if (n > most) problem = `${most < game.meta.max ? 'This mode' : game.meta.name} takes at most ${most} players`;
     else if (game.meta.bots === false && S.players.some(p => p.bot)) problem = `${game.meta.name} needs real people. Remove the bots.`;
   }
   const y = root.querySelector('.lobby') ? window.scrollY : 0;

@@ -13,7 +13,7 @@ import { recordOf } from './records.js';
 
 const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const json = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const TOTAL = GAME_LIST.length, CATS = CATEGORIES.map(([k, n]) => [k, n]), WIDE = new Set(FEATURED.map(f => f.id));
+const TOTAL = GAME_LIST.length, CATS = CATEGORIES.map(([k, n]) => [k, n]), WIDE = new Set([...FEATURED.map(f => f.id), 'frontier']);
 const cardId = id => { const f = FAMILY_OF[id]; return f ? CARDS.find(g => FAMILY_OF[g.meta.id] === f).meta.id : id; };
 const membersOf = id => { const f = FAMILY_OF[id]; return f ? f.games.map(([i]) => i) : [id]; };
 const nameOf = id => FAMILY_OF[id]?.name || GAMES[id].meta.name, blurbOf = id => FAMILY_OF[id]?.blurb || GAMES[id].meta.blurb;
