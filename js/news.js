@@ -7,7 +7,7 @@ export const FEATURED = [
 ];
 export const UPDATED = { stormglass: 'New', snakepit: 'Updated', curling: 'Updated', dreadgate: 'Updated', liars: 'New look', farkle: 'New look', trivia: 'New look', sketchy: 'New look', tictactoe: 'New look', connect4: 'New look' };
 export const NEWS = {
-  stormglass: ['1.56.0', ['Four sailors with their own spells, against four sea monsters', 'The tide covers part of the board, and everything underwater counts double', 'Hunt on your own or with up to three friends, or duel one on one']],
+  stormglass: ['1.57.0', ['The tide is real water now: a wave breaks across the board, and the glass bobs under it', 'Its own sounds and a sea shanty, which you can turn off beside the tide', 'Four sailors with their own spells, against four sea monsters', 'The tide covers part of the board, and everything underwater counts double', 'Hunt on your own or with up to three friends, or duel one on one']],
   dreadgate: ['1.53.0', ['Versus for 2 to 6 players, or two teams', 'Story: ten maps in three acts', 'Boss rush against the clock', 'Monster book, blood moons, fog and a trader']],
   curling: ['1.50.0', ['Anyone can pause, and anyone can go on', 'A tournament and a skills challenge', 'Smarter bots, sweeping calls, worn ice and replays']],
   snakepit: ['1.54.0', ['Redrawn with real snakes, frogs, eggs and dirt', 'Moves smoothly', 'Bots no longer go round in circles']],

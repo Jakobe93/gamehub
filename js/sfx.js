@@ -9,7 +9,7 @@ function ac() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
   if (!ctx) ctx = new AC();
-  if (ctx.state === 'suspended') ctx.resume().catch(() => { });
+  if (ctx.state !== 'running') ctx.resume().catch(() => { });
   return ctx;
 }
 function noise(c, dur) {
@@ -101,7 +101,11 @@ export function sfx(name, arg) {
 }
 export function buzz(pattern = 40) { if (!muted && navigator.vibrate) try { navigator.vibrate(pattern); } catch { } }
 // warm up audio on the first tap so the recorded sounds are ready when play starts
-if (typeof window !== 'undefined') window.addEventListener('pointerdown', () => { const c = ac(); if (c) loadSamples(c); }, { once: true });
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => { const c = ac(); if (c) loadSamples(c); }, { once: true });
+  // iPhones only let sound start from the end of a tap, and stop it again after a call or a locked screen
+  for (const e of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, () => { if (ctx?.state !== 'running') ac(); }, { capture: true, passive: true });
+}
 
 // A game's own recorded sounds (pool's, for now), loaded on first use. playSound returns false until the file has
 // loaded, so the caller can play a made-up stand-in for that first moment; muted counts as played.
