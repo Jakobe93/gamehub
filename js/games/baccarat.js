@@ -113,10 +113,10 @@ export default {
         el.append(betPicker({ value: S.amt, max: st.chips[me], onChange: v => { S.amt = v; ctx.rerender(); } }));
         const sa = sideAmt(S.amt), extra = (S.pp ? sa : 0) + (S.bp ? sa : 0);
         el.append(h('div', { class: 'row center' }, btn(`Player pair ${fmt(sa)} · 11:1`, () => { S.pp = !S.pp; ctx.rerender(); }, 'small' + (S.pp ? ' on' : '')), btn(`Banker pair ${fmt(sa)} · 11:1`, () => { S.bp = !S.bp; ctx.rerender(); }, 'small' + (S.bp ? ' on' : ''))));
-        el.append(h('div', { class: 'row center' }, btn(`Bet ${fmt(S.amt + extra)}`, () => ctx.send({ type: 'bet', side: S.side, amount: S.amt, pp: S.pp ? sa : 0, bp: S.bp ? sa : 0 }), 'primary big', S.amt < MIN_BET || S.amt + extra > st.chips[me]), btn('Sit out', () => ctx.send({ type: 'sit' }), 'ghost')));
+        el.append(h('div', { class: 'row center dock' }, btn(`Bet ${fmt(S.amt + extra)}`, () => ctx.send({ type: 'bet', side: S.side, amount: S.amt, pp: S.pp ? sa : 0, bp: S.bp ? sa : 0 }), 'primary big', S.amt < MIN_BET || S.amt + extra > st.chips[me]), btn('Sit out', () => ctx.send({ type: 'sit' }), 'ghost')));
       }
     }
-    if (st.phase === 'result') el.append(h('div', { class: 'row center' }, btn('Next round', () => ctx.send({ type: 'next' }), 'primary'), st.chips[me] < MIN_BET ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
+    if (st.phase === 'result') el.append(h('div', { class: 'row center dock' }, btn('Next round', () => ctx.send({ type: 'next' }), 'primary big'), st.chips[me] < MIN_BET ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
     el.append(logEl(st.log));
   }
 };

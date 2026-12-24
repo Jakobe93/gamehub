@@ -153,14 +153,16 @@ function renderCraps(el, st, ctx) {
       area('dont', 'Don\'t pass', 'bar 12', 'wide dont'),
       area('pass', 'Pass line', null, 'wide pass'),
       area('odds', 'Odds', st.point ? `true odds ${ODDS[st.point].join(':')} · up to 3×` : 'after the point', 'wide odds'))));
+  const dock = h('div', { class: 'dock' });
   if (betting) {
-    R.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
+    dock.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
     const tot = Object.values(mine).reduce((s, v) => s + v, 0);
     R.append(h('div', { class: 'muted center small' }, 'Tap an area to bet. Tap your chip to take a bet down.'));
-    R.append(h('div', { class: 'row center' }, btn(tot ? `Ready · ${fmt(tot)} riding` : 'Ready (no bets)', () => ctx.send({ type: 'ready' }), 'primary'),
+    dock.append(h('div', { class: 'row center' }, btn(tot ? `Ready · ${fmt(tot)} riding` : 'Ready (no bets)', () => ctx.send({ type: 'ready' }), 'primary big'),
       st.chips[me] < MIN && !tot ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
   }
-  if (st.phase === 'roll' && st.shooter === me) L.append(h('div', { class: 'row center' }, btn('Roll the dice', () => ctx.send({ type: 'roll' }), 'primary big')));
+  if (st.phase === 'roll' && st.shooter === me) dock.append(h('div', { class: 'row center' }, btn('Roll the dice', () => ctx.send({ type: 'roll' }), 'primary big')));
+  if (dock.childNodes.length) R.append(dock);
   // a plain-words guide for first-timers
   let seen = false; try { seen = localStorage.getItem('gn.crapsGuide') === '1'; } catch { }
   L.append(h('details', { class: 'cr-guide', open: seen ? null : true, ontoggle: e => { try { if (!e.currentTarget.open) localStorage.setItem('gn.crapsGuide', '1'); } catch { } } },

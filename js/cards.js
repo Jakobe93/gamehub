@@ -49,8 +49,7 @@ export function trickTable({ players, viewer, trick = [], turn = [], tag = () =>
 
 // The viewer's hand; ok(c) says whether a card can be tapped right now
 export function handRow(cards, { ok = () => false, onTap = null, sel = [] } = {}) {
-  const row = h('div', { class: 'hand' });
-  const n = cards.length;
+  const n = cards.length, row = h('div', { class: 'hand' + (n > 8 ? ' two' : '') });   // on a phone a long hand sits in two rows, every card in full view
   row.style.setProperty('--overlap', n > 10 ? 'calc(var(--cardw) * -0.55)' : n > 7 ? 'calc(var(--cardw) * -0.42)' : 'calc(var(--cardw) * -0.2)');
   const any = cards.some((c, i) => ok(c, i)); // only grey out cards when it's actually your move
   cards.forEach((c, i) => {

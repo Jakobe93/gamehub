@@ -83,7 +83,7 @@ export default {
     const mine = !st.done && ctx.seat === st.turn;
     el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => h('span', null, h('b', { class: 'disc-mini d' + i }), ' ' + v)));
     el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Board full: draw') : mine ? 'Your move' : `${st.p[st.turn].name}'s move`));
-    const g = h('div', { class: 'c4' });
+    const g = h('div', { class: 'c4' });   // the discs sit behind the frame, which is drawn over each hole
     for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
       const i = r * W + c, v = st.b[i];
       g.append(h('div', { class: 'slot' + (mine && drop(st.b, c) >= 0 ? ' clickable' : ''), onclick: mine ? () => ctx.send({ c }) : null },

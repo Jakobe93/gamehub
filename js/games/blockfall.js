@@ -155,7 +155,7 @@ function mountBlockfall(el, ctx) {
     g.fillStyle = '#05070dcc'; g.fillRect(x - 2, y - 2, s * COLS + 4, s * VIS + 4);
     for (let i = 0; i < 200; i++) { const v = pic?.charCodeAt(i) - 48; if (v > 0 && v < 9) { g.fillStyle = ['', '#22d3ee', '#facc15', '#a855f7', '#22c55e', '#ef4444', '#3b82f6', '#f97316', '#64748b'][v]; g.fillRect(x + (i % 10) * s, y + Math.floor(i / 10) * s, s - 0.5, s - 0.5); } }
     if (!alive) { g.fillStyle = '#000a'; g.fillRect(x, y, s * COLS, s * VIS); }
-    g.fillStyle = col; g.font = `700 ${Math.max(10, s * 1.6)}px Rajdhani`; g.textAlign = 'center'; g.fillText(name.slice(0, 10), x + s * 5, y + s * VIS + s * 2.2);
+    g.fillStyle = col; g.font = `700 ${Math.max(14, s * 1.6)}px Rajdhani`; g.textAlign = 'center'; g.fillText(name.replace(/^Bot /, ''), x + s * 5, y + s * VIS + Math.max(14, s * 2.2), L.wide ? s * (COLS + 1) : L.cw / Math.max(1, ctx.players.length - 1) - 8);
   };
   let raf, last = performance.now();
   const draw = () => {
@@ -213,7 +213,7 @@ function mountBlockfall(el, ctx) {
     if (others.length) {
       const rows = room?.rows || [];
       if (L.wide) { const s = Math.min(L.side / (COLS + 2) / 2.2, (L.ch - 40) / (VIS + 4) / Math.ceil(others.length / 2)); others.forEach((i, n) => { const col = n % 2, row = Math.floor(n / 2); mini(pics[i], L.cw - L.side + 10 + col * (COLS + 2) * s, 20 + row * (VIS + 4) * s, s, ctx.players[i].name, COLORS[i % COLORS.length], rows[i]?.[3] !== 0); }); }
-      else { const s = Math.min((L.top - 22) / VIS, (L.cw - 20) / others.length / (COLS + 2)); others.forEach((i, n) => mini(pics[i], 10 + n * (COLS + 2) * s, 6, s, ctx.players[i].name, COLORS[i % COLORS.length], rows[i]?.[3] !== 0)); }
+      else { const s = Math.min((L.top - 22) / VIS, (L.cw - 20) / others.length / (COLS + 2)); others.forEach((i, n) => mini(pics[i], L.cw / others.length * (n + 0.5) - COLS * s / 2, 6, s, ctx.players[i].name, COLORS[i % COLORS.length], rows[i]?.[3] !== 0)); }
     }
     // particles and callouts
     for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dt; if (f.t > f.life) { fx.splice(i, 1); continue; } f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 600 * dt; g.globalAlpha = 1 - f.t / f.life; g.fillStyle = f.col; g.fillRect(f.x, f.y, f.s, f.s); g.globalAlpha = 1; }

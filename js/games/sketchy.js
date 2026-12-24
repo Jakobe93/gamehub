@@ -149,7 +149,7 @@ export default {
     if (drawing && st.phase === 'draw' && ctx.local) head.prepend(btn(ctx.store.peek ? `Word: ${st.word}` : 'Peek at word', () => { ctx.store.peek = !ctx.store.peek; ctx.rerender(); }, 'small'));
     el.append(head);
     el.append(h('div', { class: 'muted center small' }, `Round ${Math.min(st.rounds, Math.floor(st.turnNo / st.p.length) + 1)}/${st.rounds}${st.cat && (st.phase !== 'choose') ? ` · ${st.cat}` : ''}`));
-    if (st.phase === 'choose' && drawing) { el.append(h('div', { class: 'row center' }, (st.choices || []).map(w => btn(w, () => ctx.send({ type: 'choose', word: w }), 'big')))); return; }
+    if (st.phase === 'choose' && drawing) { el.append(h('div', { class: 'row center' }, (st.choices || []).map(w => btn(w, () => ctx.send({ type: 'choose', word: w }), 'big sk-note')))); return; }
     // canvas: one element per turn so a re-render never interrupts a stroke
     const W = 800, H = 600, S = ctx.store;
     S.canDraw = drawing && st.phase === 'draw';
@@ -180,7 +180,7 @@ export default {
     S.ink = st.ink.slice(); S.paint(S.ink);
     ctx.onInk(d => { if (d.clear) S.ink = []; else if (d.undo) { const id = S.ink.at(-1)?.id; if (id == null) S.ink.pop(); else while (S.ink.length && S.ink.at(-1).id === id) S.ink.pop(); } else S.ink.push(d); S.paint(S.ink); });
     S.cv.classList.toggle('live', S.canDraw);
-    el.append(S.cv);
+    el.append(h('div', { class: 'sk-book' }, S.cv));
     if (S.canDraw) {
       const pal = ['#111111', '#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#8b5a2b', '#9ca3af', '#ffffff'];
       el.append(h('div', { class: 'sk-tools' }, pal.map(c => h('button', { class: 'sw' + (tool.c === c ? ' on' : ''), style: { background: c }, onclick: () => { tool.c = c; ctx.rerender(); } })),

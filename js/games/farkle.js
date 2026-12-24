@@ -117,15 +117,17 @@ export default {
       (mine ? 'Your turn' : `${st.p[st.turn].name}'s turn`) + ` · turn points: ${st.tp.toLocaleString()}` + (st.final != null ? ' · FINAL ROUND' : '') + (st.three && st.fk?.[st.turn] ? ` · farkles in a row: ${st.fk[st.turn]}` : '')));
     if (ctx.store.rollId !== st.rollId) { ctx.store.rollId = st.rollId; ctx.store.pick = []; }
     const pick = ctx.store.pick ||= [];
+    const tray = h('div', { class: 'fk-tray' });
+    el.append(tray);
     if (st.farkle && st.phase === 'start') {
-      el.append(h('div', { class: 'dice-row farkle' }, st.farkle.roll.map(v => dieEl(v))));
-      el.append(h('div', { class: 'center bad' }, `FARKLE! ${st.p[st.farkle.seat].name} gets nothing.` + (st.farkle.pen ? ' Third in a row: −1,000.' : '')));
+      tray.append(h('div', { class: 'dice-row farkle' }, st.farkle.roll.map(v => dieEl(v))));
+      tray.append(h('div', { class: 'center bad' }, `FARKLE! ${st.p[st.farkle.seat].name} gets nothing.` + (st.farkle.pen ? ' Third in a row: −1,000.' : '')));
     } else if (st.phase === 'pick') {
-      el.append(h('div', { class: 'dice-row' }, st.roll.map((v, i) => dieEl(v, {
+      tray.append(h('div', { class: 'dice-row' }, st.roll.map((v, i) => dieEl(v, {
         held: pick.includes(i), roll: true,
         onclick: mine ? () => { const k = pick.indexOf(i); k >= 0 ? pick.splice(k, 1) : pick.push(i); ctx.rerender(); } : null }))));
-    }
-    if (st.kept.length) el.append(h('div', { class: 'kept' }, h('span', { class: 'muted' }, 'Set aside: '), st.kept.map(v => dieEl(v, { held: true }))));
+    } else tray.append(h('div', { class: 'dice-row idle' }, [1, 2, 3, 4, 5, 6].map(v => dieEl(v))));
+    if (st.kept.length) tray.append(h('div', { class: 'kept' }, h('span', { class: 'muted' }, 'Set aside: '), st.kept.map(v => dieEl(v, { held: true }))));
     if (mine) {
       const row = h('div', { class: 'row center' });
       if (st.phase === 'start') row.append(h('button', { class: 'btn primary big', onclick: () => ctx.send({ type: 'roll' }) }, 'Roll 6 dice'));
@@ -142,5 +144,7 @@ export default {
       }
       el.append(row);
     }
+    el.append(h('div', { class: 'fk-card' }, [['1', 100], ['5', 50], ['1 1 1', 300], ['2 2 2', 200], ['3 3 3', 300], ['4 4 4', 400], ['5 5 5', 500], ['6 6 6', 600], ['4 of a kind', 1000], ['5 of a kind', 2000], ['6 of a kind', 3000], ['1 to 6', 1500], ['3 pairs', 1500], ['2 triples', 2500]]
+      .map(([a, b]) => h('div', null, h('span', null, a), h('b', null, b.toLocaleString())))));
   }
 };

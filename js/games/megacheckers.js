@@ -179,7 +179,7 @@ export default {
     const ms = mine ? legal(st) : [];
     const sel = ctx.store.sel != null && ms.some(m => m.from === ctx.store.sel) ? ctx.store.sel : (st.chain ?? null);
     const count = o => st.b.filter(x => x?.o === o).length;
-    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${NAMES[i]} ${st.out[i] ? 'out' : count(i)} · ${v}W`));
+    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${NAMES[i]} ${st.out[i] ? 'out' : count(i)}${v ? ` · ${v} won` : ''}`));
     el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw')
       : mine ? (st.chain != null ? 'Keep jumping!' : st.force && ms.some(m => m.cap != null) ? 'You must capture' : `Your move (${NAMES[st.turn]})`) : `${st.p[st.turn].name}'s move (${NAMES[st.turn]})`));
     const ids = trackPieces(ctx.store, st.b.map(p => p ? p.o + (p.k ? 'K' : '') : null), undefined, N);

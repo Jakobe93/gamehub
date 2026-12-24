@@ -96,15 +96,15 @@ export default {
       const upd = () => { const f = Math.max(0, (st.endsAt + skew - Date.now()) / total); bar.firstChild.style.width = (f * 100) + '%'; };
       upd(); ctx.store.iv = setInterval(upd, 100);
     }
-    el.append(h('div', { class: 'muted center small' }, `Question ${st.q.n}/${st.rounds} · ${st.q.cat}`), bar);
-    el.append(h('div', { class: 'tq' }, st.q.q));
+    el.append(h('div', { class: 'tcard' }, h('div', { class: 'tpic', style: { backgroundPosition: `${CATS.indexOf(st.q.cat) / (CATS.length - 1) * 100}% 38%` } }),
+      h('div', { class: 'tbody' }, h('div', { class: 'tcat' }, h('b', null, st.q.cat), h('span', null, `Question ${st.q.n} of ${st.rounds}`)), h('div', { class: 'tq' }, st.q.q), bar)));
     const mine = st.answers[me];
     el.append(h('div', { class: 'topts' }, st.q.opts.map((o, i) => {
       let cls = 'topt';
       if (st.phase === 'reveal') cls += i === st.correct ? ' right' : mine?.choice === i ? ' wrong' : ' dimmed';
       else if (mine?.choice === i) cls += ' picked';
       const who = st.phase === 'reveal' ? st.p.map((p, s) => st.answers[s]?.choice === i ? h('b', { style: { color: COLORS[s] } }, '●') : null) : null;
-      return h('button', { 'data-k': `t-${st.q.n}-${i}`, 'data-v': cls, class: cls, disabled: st.phase !== 'ask' || !!mine, onclick: () => ctx.send({ choice: i }) }, o, who ? h('span', { class: 'who' }, who) : null);
+      return h('button', { 'data-k': `t-${st.q.n}-${i}`, 'data-v': cls, class: cls, disabled: st.phase !== 'ask' || !!mine, onclick: () => ctx.send({ choice: i }) }, h('i', null, 'ABCD'[i]), h('span', null, o), who ? h('span', { class: 'who' }, who) : null);
     })));
     if (st.phase === 'ask') el.append(h('div', { class: 'center muted' }, mine ? 'Locked in. Waiting for the others…' : 'Pick an answer!'));
     if (st.phase === 'reveal') {

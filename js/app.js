@@ -10,6 +10,7 @@ import { asset } from './assets.js';
 
 // Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
 for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
+  ...['tray', 'tavern', 'desk', 'saloon', 'liarcards', 'pieces', 'trivia', 'stage', 'garden'].map(n => ['--img-' + n, `assets/looks/${n}.webp`]),
   ['--img-mj-back', 'assets/mahjong/back.jpg'], ['--img-maple', 'assets/boards/maple.jpg'], ['--img-walnut', 'assets/boards/walnut.jpg'],
   ['--img-marble-w', 'assets/boards/marble-white.jpg'], ['--img-marble-g', 'assets/boards/marble-green.jpg'],
   ['--img-ocean', 'assets/fleet/ocean.jpg'], ['--img-hero', 'assets/home/hero.jpg'], ...[5, 25, 100, 500].map(c => [`--img-c${c}`, `assets/chips/c${c}.png`])])
@@ -24,8 +25,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.53.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 45; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.54.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 46; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {

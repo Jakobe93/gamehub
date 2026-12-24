@@ -258,7 +258,7 @@ function mountBubbles(el, ctx) {
     g.fillStyle = '#05070dcc'; g.fillRect(x - 3, y - 3, s * FW + 6, s * (DEATH * RH + 2) + 6);
     if (pic && pic.length > 1) { const shift = +pic[0]; for (let i = 1; i < pic.length; i++) { const v = parseInt(pic[i], 16); if (!v) continue; const r = Math.floor((i - 1) / COLS), c = (i - 1) % COLS; const bx = 1 + 2 * c + ((r + shift) % 2 ? 1 : 0), by = 1 + r * RH; g.fillStyle = HEX[v] || '#888'; g.beginPath(); g.arc(x + bx * s, y + by * s, s * 0.92, 0, 7); g.fill(); } }
     if (state) { g.fillStyle = state === 'out' ? '#000a' : '#14532daa'; g.fillRect(x, y, s * FW, s * (DEATH * RH + 2)); g.fillStyle = '#fff'; g.font = `700 ${Math.max(11, s * 3)}px Rajdhani`; g.textAlign = 'center'; g.fillText(state === 'out' ? 'OUT' : 'CLEARED!', x + s * FW / 2, y + s * DEATH); }
-    g.fillStyle = col; g.font = `700 ${Math.max(11, s * 2.6)}px Rajdhani`; g.textAlign = 'center'; g.fillText(name.slice(0, 12), x + s * FW / 2, y + s * (DEATH * RH + 2) + Math.max(13, s * 3.2));
+    g.fillStyle = col; g.font = `700 ${Math.max(14, s * 2.6)}px Rajdhani`; g.textAlign = 'center'; g.strokeStyle = '#000a'; g.lineWidth = 3; const wide = L.wide ? s * FW : L.cw / Math.max(1, ctx.players.length - 1) - 8; for (const f of ['strokeText', 'fillText']) g[f](name.replace(/^Bot /, ''), x + s * FW / 2, y + s * (DEATH * RH + 2) + Math.max(16, s * 3.2), wide);
   };
   let raf, last = performance.now();
   const draw = () => {
@@ -349,7 +349,7 @@ function mountBubbles(el, ctx) {
       const rows = room?.rows || [], state = i => rows[i]?.[3] ? 'clear' : rows[i] && !rows[i][1] ? 'out' : '';
       g.setTransform(k, 0, 0, k, 0, 0);
       if (L.wide) { const cols = others.length > 3 ? 2 : 1, s = Math.min((L.side - 20) / cols / (FW + 2), (L.ch - 30) / Math.ceil(others.length / cols) / (DEATH * RH + 9)); others.forEach((i, n) => mini(pics[i], L.cw - L.side + 8 + (n % cols) * (FW + 2) * s, 12 + Math.floor(n / cols) * (DEATH * RH + 9) * s, s, ctx.players[i].name, COLORS[i % COLORS.length], state(i))); }
-      else { const s = Math.min((L.top - 22) / (DEATH * RH + 2), (L.cw - 16) / others.length / (FW + 2)); const tw = others.length * (FW + 2) * s; others.forEach((i, n) => mini(pics[i], (L.cw - tw) / 2 + n * (FW + 2) * s + s, 6, s, ctx.players[i].name, COLORS[i % COLORS.length], state(i))); }
+      else { const s = Math.min((L.top - 22) / (DEATH * RH + 2), (L.cw - 16) / others.length / (FW + 2)); others.forEach((i, n) => mini(pics[i], L.cw / others.length * (n + 0.5) - FW * s / 2, 6, s, ctx.players[i].name, COLORS[i % COLORS.length], state(i))); }
       g.setTransform(k, 0, 0, k, 0, 0);
     }
     if (finished && !room?.done && ctx.players.length > 1) { const [cx, cy] = P(FW / 2, 17); g.textAlign = 'center'; g.font = `700 ${u * 1.8}px Rajdhani`; g.lineWidth = 6; g.strokeStyle = '#000a'; const t = board.cleared ? 'CLEARED!' : 'OUT · WATCHING'; g.strokeText(t, cx, cy); g.fillStyle = board.cleared ? '#fde68a' : '#fca5a5'; g.fillText(t, cx, cy); }

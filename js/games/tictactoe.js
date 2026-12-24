@@ -135,7 +135,7 @@ export default {
   render(el, st, ctx) {
     const mine = !st.done && ctx.seat === st.turn;
     const marks = ['✕', '◯'];
-    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => `${marks[i]}  ${v}`));
+    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, i) => h('span', null, h('b', { class: 'mk-mini m' + i }), ` ${v}`)));
     el.append(h('div', { class: 'status' }, st.done ? (st.done.w != null ? `${st.p[st.done.w].name} wins!` : 'Draw!') : mine ? 'Your move' : `${st.p[st.turn].name}'s move`));
     if (st.ult) { renderU(el, st, ctx, mine, marks); return; }
     const grid = h('div', { class: 'ttt' });

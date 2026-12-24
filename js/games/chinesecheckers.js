@@ -131,7 +131,7 @@ export default {
   render(el, st, ctx) {
     const me = ctx.seat, S = ctx.store, mine = !st.done && st.turn === me;
     const homeCount = s => st.b.filter((o, i) => o === s && inGoal(st, s, i)).length;
-    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, s) => `${homeCount(s)}/10 home · ${v} won`));
+    el.append(scoreStrip(st.p, st.wins, st.done ? [] : [st.turn], (v, s) => `${homeCount(s)}/10 home${v ? ` · ${v} won` : ''}`));
     el.append(h('div', { class: 'status' }, st.done ? `${st.done.w.map(s => s === me ? 'You' : st.p[s].name).join(' & ')} win${st.done.w.length === 1 && st.done.w[0] !== me ? 's' : ''}!` : mine ? (S.sel != null ? 'Tap a lit hole to move there' : 'Your move: tap a marble') : `${st.p[st.turn].name}'s move`));
     if (S.sel != null && st.b[S.sel] !== me) S.sel = null;
     const targets = mine && S.sel != null ? reach(st.b, S.sel) : new Map();

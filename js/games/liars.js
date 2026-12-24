@@ -123,23 +123,23 @@ export default {
     const me = ctx.seat, hand = Array.isArray(st.hands[me]) ? st.hands[me] : [];
     el.append(h('div', { class: 'liar-seats' }, st.p.map((p, i) => h('div', { class: 'lseat' + (st.turn === i && !st.reveal && !st.done ? ' on' : '') + (st.alive[i] ? '' : ' dead'), style: { borderColor: COLORS[i] } },
       h('div', { class: 'sname' }, (i === me ? 'You' : p.name) + (p.bot ? ` · ${PERS[st.pers?.[i]]?.name || 'bot'}` : '')),
-      h('div', { class: 'cyl', 'data-k': `cyl-${i}`, 'data-v': st.shots[i] }, Array.from({ length: 6 }, (_, k) => h('i', { class: k < st.shots[i] ? 'spent' : '' }))),
+      h('div', { class: 'cyl', 'data-k': `cyl-${i}`, 'data-v': st.shots[i] }, Array.from({ length: 6 }, (_, k) => h('i', { class: k < st.shots[i] ? 'spent' : '', style: { transform: `rotate(${k * 60 + 30}deg) translateY(-198%)` } }))),
       h('div', { class: 'small' }, st.alive[i] ? `${typeof st.hands[i] === 'number' ? st.hands[i] : st.hands[i].length} cards` : 'Out')))));
     el.append(h('div', { class: 'table liar-table', 'data-anchor': 'deck' },
-      h('div', { class: 'center' }, h('div', { class: 'muted small' }, 'TABLE CARD'), h('div', { class: 'face big' }, st.table), h('div', null, FACES[st.table] + 's')),
+      h('div', { class: 'center' }, h('div', { class: 'muted small' }, 'TABLE CARD'), h('div', { class: 'face big f' + st.table }), h('div', null, FACES[st.table] + 's')),
       st.reveal ? h('div', { class: 'center reveal' },
         h('div', null, `${st.p[st.reveal.caller].name} called LIAR on ${st.p[st.reveal.liar].name}`),
-        h('div', { class: 'row center' }, st.reveal.cards.map((c, k) => h('div', { class: 'face' + (ok(c, st.table) ? ' good' : ' badc'), 'data-k': `rv-${st.round}-${k}`, 'data-flip': '' }, c))),
+        h('div', { class: 'row center' }, st.reveal.cards.map((c, k) => h('div', { class: 'face f' + c + (ok(c, st.table) ? ' good' : ' badc'), 'data-k': `rv-${st.round}-${k}`, 'data-flip': '', title: FACES[c] }))),
         h('div', { class: st.reveal.lie ? 'bad' : 'good' }, st.reveal.lie ? 'BLUFF!' : 'TRUTH!'),
         h('div', { class: 'shot ' + (st.reveal.shot.dead ? 'bang' : 'click') }, st.reveal.shot.dead ? `BANG! ${st.p[st.reveal.shot.seat].name} is out` : `*click*: ${st.p[st.reveal.shot.seat].name} lives (${st.reveal.shot.n}/6)`))
-        : h('div', { class: 'center' }, h('div', { class: 'pile-stack', 'data-sink': 'pile', 'data-k': 'pile', 'data-v': st.pile }, st.pile ? `${st.pile} card${st.pile === 1 ? '' : 's'} in the pile` : 'Empty pile'),
+        : h('div', { class: 'center' }, h('div', { class: 'pile-stack', 'data-sink': 'pile', 'data-k': 'pile', 'data-v': st.pile }, h('div', { class: 'heap' }, Array.from({ length: Math.min(st.pile, 9) }, (_, k) => h('div', { class: 'face back', style: { rotate: `${k * 47 % 70 - 35}deg`, translate: `${k * 31 % 24 - 12}px ${k * 17 % 10 - 5}px` } }))), st.pile ? `${st.pile} card${st.pile === 1 ? '' : 's'} in the pile` : 'Empty pile'),
           st.last ? h('div', null, `${st.last.seat === me ? 'You' : st.p[st.last.seat].name} claimed ${st.last.n} × ${FACES[st.table]}`) : null)));
     let status = st.done ? `${st.p[st.done.w[0]].name} wins!` : st.reveal ? '' : !st.alive[me] ? 'You\'re out. Watching…' : st.turn === me ? (hand.length ? 'Your turn' : 'No cards left: you must call') : `${st.p[st.turn].name} is thinking…`;
     el.append(h('div', { class: 'status' }, status));
     const sel = ctx.store.sel ||= [];
     if (ctx.store.round !== st.round) { ctx.store.round = st.round; sel.length = 0; }
     const myTurn = !st.done && !st.reveal && st.turn === me;
-    el.append(h('div', { class: 'row center' }, hand.map((c, i) => h('div', { 'data-k': `lf-${st.round}-${c}${hand.slice(0, i).filter(x => x === c).length}`, 'data-to': 'pile', 'data-from': 'deck', class: 'face' + (sel.includes(i) ? ' sel' : '') + (myTurn ? ' clickable' : ''), onclick: myTurn ? () => { const k = sel.indexOf(i); if (k >= 0) sel.splice(k, 1); else if (sel.length < 3) sel.push(i); ctx.rerender(); } : null }, c))));
+    el.append(h('div', { class: 'row center liar-hand' }, hand.map((c, i) => h('div', { 'data-k': `lf-${st.round}-${c}${hand.slice(0, i).filter(x => x === c).length}`, 'data-to': 'pile', 'data-from': 'deck', title: FACES[c], class: 'face f' + c + (sel.includes(i) ? ' sel' : '') + (myTurn ? ' clickable' : ''), onclick: myTurn ? () => { const k = sel.indexOf(i); if (k >= 0) sel.splice(k, 1); else if (sel.length < 3) sel.push(i); ctx.rerender(); } : null }))));
     if (myTurn) el.append(h('div', { class: 'row center' },
       hand.length ? btn(`Play ${sel.length || ''} as ${FACES[st.table]}${sel.length > 1 ? 's' : ''}`, () => { ctx.send({ type: 'play', idx: sel.slice() }); sel.length = 0; }, 'primary', !sel.length) : null,
       st.last && st.last.seat !== me ? btn('LIAR!', () => ctx.send({ type: 'liar' }), 'danger big') : null));

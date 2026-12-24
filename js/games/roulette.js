@@ -178,11 +178,11 @@ function renderRoulette(el, st, ctx) {
     ['c1', 'c2', 'c3'].forEach((k, j) => grid.append(cell(k, '2:1', 'out', { gridColumn: j + 3, gridRow: 14 })));
   }
   // chips and buttons
-  const controls = h('div', { class: 'rl-ctl' });
+  const controls = h('div', { class: 'rl-ctl dock' });
   if (st.phase === 'bet' && !st.ready[me]) {
     const total = mine.reduce((s, b) => s + b.amt, 0);
     controls.append(h('div', { class: 'row center rl-chips' }, CHIPS.map(c => h('button', { class: 'pchip c' + c + (S.chip === c ? ' on' : ''), onclick: () => { S.chip = c; ctx.rerender(); } }, fmt(c)))));
-    controls.append(h('div', { class: 'row center' },
+    controls.append(h('div', { class: 'row center rl-undo' },
       btn('Undo', () => ctx.send({ type: 'undo' }), 'small', !mine.length), btn('Clear', () => ctx.send({ type: 'clear' }), 'small', !mine.length),
       st.lastBets[me]?.length ? btn('Repeat', () => ctx.send({ type: 'repeat' }), 'small') : null),
       h('div', { class: 'row center' }, btn(total ? `Spin · ${fmt(total)} on the table` : 'Spin (sit out)', () => ctx.send({ type: 'spin' }), 'primary big')));
@@ -191,6 +191,6 @@ function renderRoulette(el, st, ctx) {
   if (st.phase === 'result') controls.append(h('div', { class: 'row center' }, btn('Next spin', () => ctx.send({ type: 'next' }), 'primary big'), st.chips[me] < MIN ? btn(`Rebuy ${fmt(st.start)}`, () => ctx.send({ type: 'rebuy' }), 'warn') : null));
   el.append(h('div', { class: 'rl-layout' + (wide ? ' wide' : '') },
     h('div', { class: 'rl-left' }, h('div', { class: 'rl-wheelwrap' }, wheel, resEl), hist),
-    h('div', { class: 'rl-right' }, statusEl, grid, controls)));
+    h('div', { class: 'rl-right' }, statusEl, grid, controls.childNodes.length ? controls : null)));
   el.append(logEl(st.log));
 }
