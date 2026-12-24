@@ -7,7 +7,7 @@ import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 import { sfx, buzz, isMuted, setMuted } from './sfx.js';
 import { RTSession } from './rt.js';
 import { asset } from './assets.js';
-import { createLauncher, askName, notePlay, cover, wide, WIDE, cardId, nameOf, span } from './launcher.js';
+import { createLauncher, askName, notePlay, cover, banner, cardId, nameOf, span } from './launcher.js';
 
 // Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
 for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
@@ -26,7 +26,7 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.59.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.60.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 48; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -216,7 +216,7 @@ function lobby() {
       problem && !(host && short && bots) ? h('p', { class: 'why' }, problem) : null, go)));
 }
 function headEl(title, id, ...btns) {
-  return h('div', { class: 'gp-top' + (id ? '' : ' bare'), style: id && WIDE.has(id) ? { backgroundImage: `url("${wide(id)}")` } : null }, id && !WIDE.has(id) ? [h('img', { class: 'bg', src: cover(cardId(id)), alt: '' }), h('img', { class: 'art', src: cover(cardId(id)), alt: '' })] : null, h('h2', null, title || `Room ${S.code}`), h('div', { class: 'gp-btns' }, btns));
+  return h('div', { class: 'gp-top' + (id ? '' : ' bare'), style: id ? banner(id) : null }, h('h2', null, title || `Room ${S.code}`), h('div', { class: 'gp-btns' }, btns));
 }
 // a room without a game yet, or a host changing it
 function pickBox(close, n) {

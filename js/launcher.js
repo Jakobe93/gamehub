@@ -14,14 +14,16 @@ import { recordOf } from './records.js';
 const ls = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const json = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const TOTAL = GAME_LIST.length, CATS = CATEGORIES.map(([k, n]) => [k, n]);
-export const WIDE = new Set([...FEATURED.map(f => f.id), 'frontier']);
 export const cardId = id => { const f = FAMILY_OF[id]; return f ? CARDS.find(g => FAMILY_OF[g.meta.id] === f).meta.id : id; };
 const membersOf = id => { const f = FAMILY_OF[id]; return f ? f.games.map(([i]) => i) : [id]; };
 export const nameOf = id => FAMILY_OF[id]?.name || GAMES[id].meta.name;
 const blurbOf = id => FAMILY_OF[id]?.blurb || GAMES[id].meta.blurb;
 const catName = id => CATS.find(([k]) => k === GAMES[id].meta.cat)?.[1] || '';
 export const span = id => { const m = membersOf(id).map(i => GAMES[i].meta), a = Math.min(...m.map(x => x.min)), b = Math.max(...m.map(x => x.max)); return a === b ? `${a} players` : `${a} to ${b} players`; };
+// how far down each wide picture its subject sits, so a thin strip of it shows the right part
+const FOCUS = { holdem: 46, sketchy: 55, dustup: 15, dashrun: 14, bubbles: 22, ninepots: 48, shuffle: 60, pool: 42, airhockey: 42, checkers: 26, megacheckers: 45, chinesecheckers: 38, mahjong: 50, susstation: 10, conquest: 36, snakepit: 8, fleet: 24, dominoes: 50, landlord: 36, wordsmith: 62, blackjack: 60, fivedice: 42, clash: 10, cribbage: 72, euchre: 62, hearts: 40, spades: 24, durak: 18, liars: 58, craps: 18, spywords: 18, trivia: 44, farkle: 68, tictactoe: 42, drawpoker: 46, connect4: 55, backgammon: 45, blockfall: 24 };
 export const cover = id => asset(`assets/covers/${id === 'chinesecheckers' ? 'checkers' : id}.webp`), wide = id => asset(`assets/covers/wide-${id}.webp`);
+export const banner = (id, over = '') => ({ backgroundImage: `${over}url("${wide(id)}")`, backgroundPosition: `right ${FOCUS[id] ?? 31}%` });
 
 // ---------- what you have played, on this device ----------
 const PLAYED = 'gn.played', FAVS = 'gn.favs';
@@ -95,7 +97,7 @@ export function createLauncher(app) {
       const f = FEATURED[feat], pic = h('div', { class: 'ln-pic', 'data-id': f.id, style: { backgroundImage: `linear-gradient(90deg,rgba(5,6,10,.92),rgba(5,6,10,.35) 48%,transparent 70%),url("${wide(f.id)}")` } },
         h('div', { class: 'in' }, h('div', { class: 'ln-k' }, f.kicker), h('h2', null, nameOf(f.id)), h('p', null, f.line), h('div', { class: 'row' }, act('Play', () => play(f.id), 'go'), act('See the game', () => openGame(f.id)))));
       const pick = h('div', { class: 'ln-th' }, FEATURED.map((x, i) => h('button', { class: i === feat ? 'on' : '', 'aria-label': nameOf(x.id), onclick: () => { feat = i; fill(); } }, h('img', { src: cover(x.id), alt: '' }), h('span', null, nameOf(x.id), h('small', null, x.short)))));
-      return [...out, ...saved(), h('div', { class: 'ln-hero' }, pic, pick), shelf('New and updated', newest().filter(id => !WIDE.has(id) || id !== FEATURED[0].id).slice(0, 8), 'store/new'), shelf('Casino night', ['blackjack', cardId('holdem'), 'roulette', 'craps', 'slots', 'baccarat', 'liars', 'farkle'], 'store/casino')];
+      return [...out, ...saved(), h('div', { class: 'ln-hero' }, pic, pick), shelf('New and updated', newest().filter(id => id !== FEATURED[0].id).slice(0, 8), 'store/new'), shelf('Casino night', ['blackjack', cardId('holdem'), 'roulette', 'craps', 'slots', 'baccarat', 'liars', 'farkle'], 'store/casino')];
     },
     library({ a = 'all' }) {
       const last = new Map(recent()), ids = listOf(a).sort((x, y) => (last.get(y) || 0) - (last.get(x) || 0));
@@ -106,8 +108,7 @@ export function createLauncher(app) {
       const id = cardId(raw), g = GAMES[id], m = g.meta, news = NEWS[id], e = playedOf(id), solo = membersOf(id).some(i => GAMES[i].meta.min === 1), fam = FAMILY_OF[id], opts = (m.options || []).filter(o => o.choices?.length), modes = opts.some(o => o.choices[0][2]) || fam;
       const rec = [...recordOf(id), ...(e.n ? [['Times played', String(e.n)], ...(e.w || !solo ? [['Wins', String(e.w)]] : []), ['Last played', ago(e.t).replace('Played ', '')]] : [])];
       const record = rec.length ? rec.map(r => kv(...r)) : kv('Nothing yet. Play a game and it shows up here.');
-      const banner = h('div', { class: 'ln-pic page' + (WIDE.has(id) ? '' : ' cov'), 'data-id': id, style: { backgroundImage: WIDE.has(id) ? `linear-gradient(0deg,rgba(7,8,12,.95),transparent 60%),linear-gradient(90deg,rgba(5,6,10,.85),transparent 60%),url("${wide(id)}")` : null } },
-        WIDE.has(id) ? null : [h('img', { class: 'bg', src: cover(id), alt: '' }), h('img', { class: 'art', src: cover(id), alt: '' })],
+      const top = h('div', { class: 'ln-pic page', 'data-id': id, style: banner(fam ? fam.games[0][0] : id, 'linear-gradient(0deg,rgba(7,8,12,.95),transparent 60%),linear-gradient(90deg,rgba(5,6,10,.85),transparent 60%),') },
         h('div', { class: 'in' }, h('div', { class: 'ln-k' }, catName(id)), h('h1', null, nameOf(id)), h('p', null, blurbOf(id)),
           h('div', { class: 'row' }, act('Play', () => play(id), 'go'), act([h('span', { class: 'lg' }, 'Host a room for friends'), h('span', { class: 'sm' }, 'Host a room')], () => app.host(id)), h('button', { class: 'ln-bt star' + (isFav(id) ? ' on' : ''), 'aria-pressed': String(isFav(id)), 'aria-label': 'Favourite', title: 'Favourite', onclick: () => toggleFav(id) }, svg(ICON.unlocks)))));
       const facts = panel('Details', '', kv('Players', span(id).replace(' players', '')), kv('Bots', m.bots === false ? 'No, people only' : m.levels ? 'Yes, five levels' : 'Yes'), kv('Online', 'With a room code'), fam ? kv('Versions', fam.games.map(x => x[1]).join(', ')) : null);
@@ -119,7 +120,7 @@ export function createLauncher(app) {
           ...opts.map(o => panel(o.label, o.multi ? 'Pick any' : '', o.choices[0][2] ? o.choices.map(([n, , info]) => h('div', { class: 'ln-kv col' }, h('b', null, n), info)) : h('div', { class: 'ln-ch' }, o.choices.map(([n]) => h('span', null, n)))))]),
         stats: () => [panel('Your stats', 'On this device', record)],
       };
-      return [banner, ...saved(id), tabs([['overview', 'Overview'], ['rules', 'How to play'], ...(page.modes ? [['modes', modes ? 'Modes' : 'Options']] : []), ['stats', 'Your stats']], page[b] ? b : 'overview', k => `game/${id}/${k}`), ...(page[b] || page.overview)()];
+      return [top, ...saved(id), tabs([['overview', 'Overview'], ['rules', 'How to play'], ...(page.modes ? [['modes', modes ? 'Modes' : 'Options']] : []), ['stats', 'Your stats']], page[b] ? b : 'overview', k => `game/${id}/${k}`), ...(page[b] || page.overview)()];
     },
     friends: () => [h('div', { class: 'ln-two even' },
       panel('Host a room', '', h('p', null, 'Open a room, send the four-letter code to your friends, then pick any game together. Bots can fill the empty seats.'), act('Host an online room', () => app.host(), 'go')),
