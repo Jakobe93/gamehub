@@ -6,13 +6,15 @@ import { Water } from './stormglass-water.js';
 import { W, H, N, CAP, GLASS, HEROES, KIT, can, textOf, groups, moves, near, waterRows, tideIn } from './stormglass-core.js';
 import { snd, preload, Loops, fightLoops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 import { STOPS, loadSave, store } from './stormglass-voyage.js';
+import { prepare, has, cutIn, waitOf, endCut } from './stormglass-cut.js';
 import { renderVoyage, result, gi } from './stormglass-port.js';
 export { loadSave };
 
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 1350, cast: 780, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200, gun: 420, saved: 600, uncork: 900 };
+const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 1350, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200, gun: 420, saved: 600 };
+const ms = e => e.k === 'cast' ? waitOf(e.id) : e.k === 'uncork' ? waitOf('uncork') : TIME[e.k];   // an attack shot runs on under what follows it
 const pace = st => st.ev.length > 40 ? .62 : st.ev.length > 22 ? .8 : 1;   // long chains play faster
-export const playTime = st => still() ? 0 : st.ev.reduce((a, e) => a + TIME[e.k], 0) * pace(st);
+export const playTime = st => still() ? 0 : st.ev.reduce((a, e) => a + ms(e), 0) * pace(st);
 
 const DIR = 'assets/stormglass/', wait = ms => new Promise(r => setTimeout(r, ms));
 const CAST = { swing: 'anchor', burn: 'fire', oilskin: 'shield', flare: 'bolt', harpoon: 'anchor', broadside: 'cannon', haul: 'tangle', blubber: 'heal', spring: 'water', undertow: 'water', mend: 'heal', bind: 'tangle', pick: 'coins', blades: 'slide', smoke: 'fire', melt: 'fire', crush: 'cannon', crust: 'shield', toll: 'bell', drag: 'tangle', lure: 'bell', bite: 'anchor', arc: 'bolt', surge: 'water', shed: 'tangle', jab: 'anchor', whistle: 'level', steam: 'fire', spill: 'water', blunder: 'cannon', round: 'heal', parrot: 'parrot', pistol: 'cannon', flask: 'heal' };
@@ -46,10 +48,10 @@ class Fight {
     this.board = h('div', { class: 'sg-board', onpointerdown: e => this.down(e), onpointermove: e => this.move(e), onpointerup: () => { this.drag = null; }, onpointercancel: () => { this.drag = null; } }, this.water.el, this.gems, this.water.front, this.mark, this.say);
     this.bar = h('div', { class: 'sg-bar' }); this.quiet = !musicOn(); this.loops = new Loops(() => fightLoops(this.st, this.quiet ? 0 : this.st.done || this.st.end ? .07 : .17), () => this.root.isConnected);
     this.next = h('div', { class: 'sg-next', 'aria-hidden': 'true' }); this.tip = h('div', { class: 'sg-tell' });
-    this.root = h('div', { class: 'sg' }, this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.next, this.board), this.R.head, this.R.fig, this.R.met, this.R.sp, this.tip);
+    this.root = h('div', { class: 'sg' }, ['l', 'r'].flatMap(s => [h('div', { class: `sg-low ${s}` }), h('div', { class: `sg-pan ${s}` })]), this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.next, this.board), this.R.head, this.R.fig, this.R.met, this.R.sp, this.tip);
   }
   update(st, ctx) {
-    const first = this.evn == null; this.ctx = ctx; this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
+    const first = this.evn == null; this.ctx = ctx; if (first && !still()) for (const f of st.f) prepare(f.kind, [...KIT(f).spells.map(s => s.id), ...(f.kind === 'baron' ? ['uncork'] : [])]); this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
     if (!first && st.evn === this.evn) { this.st = st; if (!this.busy) this.settle(); return; }
     const before = this.st; this.evn = st.evn; this.st = st;
     if (first && !st.intro || still()) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
@@ -86,7 +88,7 @@ class Fight {
       S.fig.replaceChildren(h('div', { class: 'sg-body' + (left !== !f.foe ? ' flip' : '') }, S.img)); S.fig.onclick = () => this.about(i);
     }
     S.img.classList.toggle('dead', v.hp <= 0); S.fig.classList.toggle('turn', !this.busy && !st.done && st.turn === i || this.actor === i);
-    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: { width: `${m / CAP * 100}%` } })))));
+    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: `--v:${m / CAP * 100}%` })))));
     const mine = this.myTurn && i === st.turn;
     S.sp.replaceChildren(...kit.spells.map(s => { const ok = can(f, s, v.m), b = h('button', { class: 'sg-sp' + (ok ? ' ok' : '') + (this.tell === s.id && mine ? ' on' : ''), 'aria-label': `${s.name}: ${textOf(f, s)}`, onclick: () => this.tapSpell(s, i, ok) }, s.once ? gi(s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, f.used?.includes(s.id) ? 'Used' : 'Free') : costEl(s.cost)); return b; }));
   }
@@ -149,7 +151,7 @@ class Fight {
     if (!before || before.phase === 'pick') { this.shown = snap(st); this.sync(st.b); this.draw(); await wait(200); }
     for (const e of st.ev) {
       if (!this.root.isConnected) return;
-      const ms = TIME[e.k] * k; this.show(e, ms); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7] })); this.draw(); await wait(ms);
+      const t = ms(e) * k; this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7] })); this.draw(); await wait(t);
     }
     this.actor = null; this.act = '';
   }
@@ -169,7 +171,7 @@ class Fight {
       case 'hit': { this.pose(e.to, 'hurt'); if (e.n) this.pop(e.to, `-${e.n}`, e.n >= 12 ? 'big' : ''); if (e.block) this.pop(e.to, `Blocked ${e.block}`, 'block'); snd(!e.n ? 'shield' : e.n >= 12 ? 'cannon' : 'anchor', e.n >= 12 ? .65 : .55); if (e.n >= 12) { this.root.animate([{ translate: '0 0' }, { translate: '5px -4px' }, { translate: '-5px 3px' }, { translate: '0 0' }], { duration: 220 }); if (e.to === this.ctx.seat) buzz(60); } break; }
       case 'gun': this.shout('Fire!', 'cast'); snd('cannon', .6); this.root.animate([{ translate: '0 0' }, { translate: '-6px 3px' }, { translate: '4px -2px' }, { translate: '0 0' }], { duration: 260 }); break;
       case 'saved': this.pop(e.to, 'Hanging on!', 'heal'); snd('level', .4); break;
-      case 'uncork': this.pose(e.who, 'cast'); this.shout('He pulls the cork!', 'orb'); snd('bolt', .6); this.root.animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }, { filter: 'brightness(1.8)' }, { filter: 'none' }], { duration: 700 }); break;
+      case 'uncork': if (this.cut(e.who, 'uncork', 'The Rum Storm')) break; this.pose(e.who, 'cast'); this.shout('He pulls the cork!', 'orb'); snd('bolt', .6); this.root.animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }, { filter: 'brightness(1.8)' }, { filter: 'none' }], { duration: 700 }); break;
       case 'miss': this.pop(e.to, 'Missed', 'block'); snd('slide', .4, .8); break;
       case 'heal': this.pop(e.who, `+${e.n}`, 'heal'); snd('heal', .5); break;
       case 'shield': this.pop(e.who, `+${e.n} shield`, 'block'); snd('shield', .5); break;
@@ -183,14 +185,19 @@ class Fight {
       case 'turn': for (const i of e.cells) { this.cells[i]?.remove(); const c = this.gem(i, e.b[i]); this.cells[i] = c; this.gems.append(c); c.firstChild.animate([{ transform: 'rotateY(90deg) scale(1.3)' }, { transform: 'none' }], { duration: ms }); } snd('orb', .4, 1.2); break;
       case 'stir': this.shout('No moves left: the sea stirs the glass'); this.sync(e.b); this.gems.animate([{ opacity: 0 }, { opacity: 1 }], ms); snd('fall', .5, .8); break;
       case 'tide': snd(e.rows > this.water.rows ? 'tidein' : 'tideout', .6); this.rows(e.rows, true); this.shout(e.rows > 3 ? 'Spring tide' : e.rows ? 'The tide comes in' : 'The tide goes out', 'tide'); break;
-      case 'cast': this.actor = e.who; this.pose(e.who, 'cast'); this.shout(e.name, 'cast'); snd(CAST[e.id] || 'orb', .5); if (st.f[e.who].foe) snd('v-' + st.f[e.who].kind, .6); break;
+      case 'cast': this.actor = e.who; if (st.f[e.who].foe) snd('v-' + st.f[e.who].kind, .6); this.pose(e.who, 'cast'); if (this.cut(e.who, e.id, e.name)) break; this.shout(e.name, 'cast'); snd(CAST[e.id] || 'orb', .5); break;
       case 'again': this.shout('Another turn'); snd('orb', .35, 1.3); break;
       case 'down': { const S = this.sideOf(e.to); S?.img.classList.add('dead'); snd(st.f[e.to].foe ? 'sink' : 'bell', .6); break; }
     }
   }
+  // the big attack shot over the board; false when its pictures are not there yet
+  cut(who, id, name) {
+    const kind = this.st.f[who].kind, S = this.sideOf(who), T = this.sideOf(this.other(who)); if (!S || !T || !has(kind, id)) return false;
+    cutIn({ who: kind, id, name, left: S === this.L, target: T.fig, board: this.board, root: this.root, speed: 1 / pace(this.st), snd }); return true;
+  }
   other(who) { return this.st.mode === 'duel' ? 1 - who : who === this.st.p.length ? this.who : this.st.p.length; }
   finish() {
-    if (this.root.querySelector('.sg-end')) return; if (this.st.voy) { this.root.append(result(this.st, this.ctx)); return; }
+    if (this.root.querySelector('.sg-end')) return; endCut(); if (this.st.voy) { this.root.append(result(this.st, this.ctx)); return; }
     const { st, ctx } = this, w = st.done.w, won = [].concat(w).includes(ctx.seat), duel = st.mode === 'duel';
     if (!this.kept) { this.kept = true; keep(st, ctx.local ? Math.max(0, st.p.findIndex(p => !p.bot)) : ctx.seat); }
     this.board.append(h('div', { class: 'sg-end' }, h('h2', null, duel ? `${st.f[w].name} wins` : won ? `${st.f.at(-1).name} is beaten` : 'The sea takes the crew'),

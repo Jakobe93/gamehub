@@ -8,11 +8,12 @@ const read = p => fs.readFileSync(root + p);
 const safe = s => s.replace(/<\/script/gi, '<\\/script'); // keep inline code from closing its tag
 
 const js = (await build({ entryPoints: [root + 'js/app.js'], bundle: true, format: 'iife', write: false, minify: true, target: 'es2020' })).outputFiles[0].text;
-const css = read('css/style.css').toString().replace(/url\('\.\.\/fonts\/(rajdhani-\d+\.woff2)'\)/g, (_, f) => `url(data:font/woff2;base64,${read('fonts/' + f).toString('base64')})`);
+const css = read('css/style.css').toString().replace(/url\('\.\.\/fonts\/([\w-]+\.woff2)'\)/g, (_, f) => `url(data:font/woff2;base64,${read('fonts/' + f).toString('base64')})`);
 const assets = {};
 for (const dir of ['assets/pieces', 'assets/cards']) for (const f of fs.readdirSync(root + dir).filter(f => f.endsWith('.svg'))) assets[dir + '/' + f] = 'data:image/svg+xml;base64,' + read(dir + '/' + f).toString('base64');
 for (const dir of ['assets/conquest', 'assets/frontier', 'assets/goose', 'assets/dreadgate', 'assets/curling', 'assets/susstation', 'assets/backs', 'assets/cribbage', 'assets/table', 'assets/mahjong', 'assets/boards', 'assets/fleet', 'assets/snakepit', 'assets/chips', 'assets/carved', 'assets/starswarm', 'assets/airhockey', 'assets/blockfall', 'assets/pool', 'assets/shuffle', 'assets/ninepots', 'assets/bubbles', 'assets/runner', 'assets/looks', 'assets/covers', 'assets/stormglass']) for (const f of fs.existsSync(root + dir) ? fs.readdirSync(root + dir).filter(f => /\.(jpg|png|webp)$/.test(f)) : []) assets[dir + '/' + f] = `data:image/${f.endsWith('.png') ? 'png' : f.endsWith('.webp') ? 'webp' : 'jpeg'};base64,` + read(dir + '/' + f).toString('base64');
 for (const dir of ['assets/runner3d', 'assets/curling']) for (const f of fs.readdirSync(root + dir).filter(f => f.endsWith('.glb'))) assets[dir + '/' + f] = 'data:model/gltf-binary;base64,' + read(dir + '/' + f).toString('base64');
+for (const f of fs.readdirSync(root + 'assets/stormglass').filter(f => f.endsWith('.json'))) assets['assets/stormglass/' + f] = 'data:application/json;base64,' + read('assets/stormglass/' + f).toString('base64');
 for (const f of fs.readdirSync(root + 'assets/sfx').filter(f => f.endsWith('.mp3'))) assets['assets/sfx/' + f] = 'data:audio/mpeg;base64,' + read('assets/sfx/' + f).toString('base64');
 const icon = 'data:image/png;base64,' + read('icons/icon-192.png').toString('base64');
 const version = JSON.parse(fs.readFileSync(root + 'tools/version.json', 'utf8')).version;
