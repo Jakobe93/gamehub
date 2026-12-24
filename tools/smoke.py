@@ -10,9 +10,8 @@ async def main():
         errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.on('console', lambda m: m.type in ('error','warning') and errs.append(m.text))
-        await pg.goto('http://localhost:8765/')
-        await pg.fill('input[placeholder="Your name"]', 'Jakobe')
-        await pg.click('text=Play on this device')
+        await pg.goto('http://localhost:8765/'); await pg.evaluate("localStorage.setItem('gn.name', '\"Jakobe\"')"); await pg.goto('http://localhost:8765/#/game/chess'); await pg.reload()
+        await pg.click('.ln-pic .go'); await pg.click('text=Pick another game')
         for n in extra:
             await pg.fill('input[placeholder="Add a player on this device"]', n); await pg.click('text=+ Player')
         for _ in range(nbots): await pg.click('text=+ Bot')

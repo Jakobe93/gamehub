@@ -219,11 +219,11 @@ function bot(st, seat) {
 
 // ---------- the screen ----------
 // rect: the cushion noses in the picture (pixels); edge: the outside of the rails, which is where the picture is cut
-const TABLES = [
+export const TABLES = [
   { id: 'classic', name: 'Classic', img: 'assets/pool/table1.jpg', rect: [80, 80, 1200, 615], edge: [15, 17, 1267, 678], rim: ['#c9a45c', '#c9a45c'] },
   { id: 'tour', name: 'Tournament', img: 'assets/pool/table2.jpg', rect: [69, 72, 1211, 637], edge: [5, 5, 1276, 713], rim: ['#d1d5db', '#d1d5db'] },
   { id: 'neon', name: 'Neon Lounge', img: 'assets/pool/table3.jpg', rect: [72, 70, 1207, 622], edge: [3, 2, 1278, 713], rim: ['#f0abfc', '#67e8f9'], glow: true }];
-const CUES = [['Standard', 'cue0'], ['Maple', 'cue1'], ['Carbon', 'cue2'], ['Flame', 'cue3'], ['Neon', 'cue4']];
+export const CUES = [['Standard', 'cue0'], ['Maple', 'cue1'], ['Carbon', 'cue2'], ['Flame', 'cue3'], ['Neon', 'cue4']];
 const pref = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
 const IMG = {};

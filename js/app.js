@@ -1,4 +1,4 @@
-import { h, btn, toast, modal, COLORS, BACKS, cardBack, setCardBack } from './ui.js';
+import { h, btn, toast, modal, COLORS } from './ui.js';
 import { Session } from './engine.js';
 import { hostRoom, joinRoom } from './net.js';
 import { GAMES, GAME_LIST, CATEGORIES, FAMILY_OF, CARDS } from './games/index.js';
@@ -7,13 +7,14 @@ import { snapshot, play, tweenNumbers, confetti } from './anim.js';
 import { sfx, buzz, isMuted, setMuted } from './sfx.js';
 import { RTSession } from './rt.js';
 import { asset } from './assets.js';
+import { createLauncher, askName, notePlay } from './launcher.js';
 
 // Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
 for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
   ...['tray', 'tavern', 'desk', 'saloon', 'liarcards', 'pieces', 'trivia', 'stage', 'garden'].map(n => ['--img-' + n, `assets/looks/${n}.webp`]),
   ['--img-mj-back', 'assets/mahjong/back.jpg'], ['--img-maple', 'assets/boards/maple.jpg'], ['--img-walnut', 'assets/boards/walnut.jpg'],
   ['--img-marble-w', 'assets/boards/marble-white.jpg'], ['--img-marble-g', 'assets/boards/marble-green.jpg'],
-  ['--img-ocean', 'assets/fleet/ocean.jpg'], ['--img-hero', 'assets/home/hero.jpg'], ...[5, 25, 100, 500].map(c => [`--img-c${c}`, `assets/chips/c${c}.png`])])
+  ['--img-ocean', 'assets/fleet/ocean.jpg'], ...[5, 25, 100, 500].map(c => [`--img-c${c}`, `assets/chips/c${c}.png`])])
   document.documentElement.style.setProperty(v, `url("${new URL(asset(p), location.href).href}")`);
 
 // ---------- identity ----------
@@ -25,7 +26,7 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.54.0'; // must match tools/version.json (sim.mjs checks)
+export const BUILD = '1.55.0'; // must match tools/version.json (sim.mjs checks)
 export const APP_VERSION = 46; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
@@ -41,46 +42,23 @@ const S = {
   revealed: null,    // local hidden-info games: seat currently shown
   status: '',
 };
-const root = document.getElementById('app');
+const root = document.getElementById('app'), urlCode = new URLSearchParams(location.search).get('room');
 const closeView = () => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S.rtKey = null; } };   // a real-time game's screen: its drawing, keys and music stop with it
-const screen = (...kids) => { closeView(); root.classList.remove('wide', 'rtmode', 'ingame'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
+const screen = (...kids) => { closeView(); root.classList.remove('wide', 'rtmode', 'ingame', 'launch'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
-// ---------- home ----------
-// Card back picker: tap one and every card game uses it from then on (saved on this device)
-function backPicker() {
-  const row = h('div', { class: 'back-pick' });
-  const draw = () => row.replaceChildren(...Object.entries(BACKS).map(([id, b]) =>
-    h('button', { class: 'back-opt' + (cardBack() === id ? ' on' : ''), title: b.name, onclick: () => { setCardBack(id); draw(); } },
-      h('img', { src: asset(b.src), alt: '', draggable: 'false' }), h('span', null, b.name))));
-  draw();
-  return h('div', { class: 'panel' }, h('h3', null, 'Card backs'), row);
-}
-
-function home() {
-  stopAll();
-  const name = h('input', { class: 'inp', placeholder: 'Your name', maxlength: 16, value: me.name });
-  const code = h('input', { class: 'inp code', placeholder: 'CODE', maxlength: 4, autocapitalize: 'characters', value: urlCode || '' });
-  const needName = () => { me.name = name.value.trim(); if (!me.name) { toast('Enter your name first'); name.focus(); return false; } LS.set('name', me.name); return true; };
-  screen(h('div', { class: 'home' },
-    h('div', { class: 'hero' }, h('h1', { class: 'ntitle' }, 'Game Night'), h('p', null, `${GAME_LIST.length} games · up to ${MAX_SEATS} players · bots included`)),
-    h('div', { class: 'panel' }, h('h3', null, 'Your name'), name,
-      btn('Host an online room', () => needName() && startHost(), 'primary big'),
-      h('h3', null, 'Join a room'),
-      h('div', { class: 'join-row' }, code, btn('Join', () => needName() && startJoin(code.value.trim()), 'big')),
-      h('div', { class: 'or' }, 'OR'),
-      btn('Play on this device', () => needName() && startLocal(), 'big')),
-    resumePanel(), GAME_LIST.filter(g => g.runText).map(g => runPanel(g.meta.id, home)),
-    h('div', { class: 'game-icons' }, CARDS.map(g => { const f = FAMILY_OF[g.meta.id], name = f ? f.name : g.meta.name; return h('button', { class: 'gi-btn', title: name, 'aria-label': `Play ${name}`, onclick: () => {
-      if (!needName()) return;
-      // tap a game: pick how to play it, then land in the lobby with it already chosen
-      modal(name, h('p', null, f ? f.blurb : g.meta.blurb), [['Play on this device', () => { pendingGame = g.meta.id; startLocal(); }, 'primary'], ['Host online room', () => { pendingGame = g.meta.id; startHost(); }], ['Cancel', null]]);
-    } }, iconEl(g.meta.id)); })),
-    backPicker(),
-    installHint(),
-    h('div', { class: 'build muted small center' }, `Version ${BUILD}`),
-    h('details', { class: 'credits' }, h('summary', null, 'Credits'), h('p', null, 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.'))));
-  code.addEventListener('keydown', e => { if (e.key === 'Enter' && needName()) startJoin(code.value.trim()); });
-}
+// ---------- home: the launcher ----------
+const CREDITS = 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.';
+const start = (id, f) => askName(launchApp, () => { pendingGame = id || null; f(); });
+const launchApp = {
+  root, me, build: BUILD, credits: CREDITS, screen,
+  get urlCode() { return urlCode; },
+  setName(n) { if (n) { me.name = n; LS.set('name', n); } },
+  play: id => start(id, startLocal), host: id => start(id, startHost), join: code => start(null, () => startJoin(code)),
+  saved: id => [!id || savedGame()?.gameId === id ? resumePanel() : null, ...GAME_LIST.filter(g => g.runText && (!id || g.meta.id === id)).map(g => runPanel(g.meta.id, home))],
+  install: installHint,
+};
+const launcher = createLauncher(launchApp);
+function home() { stopAll(); launcher.show(); }
 
 let deferredInstall = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredInstall = e; });
@@ -94,7 +72,7 @@ function installHint() {
 function stopAll() {
   S.session?.stop(); S.session = null;
   S.net?.close(); S.net = null;
-  Object.assign(S, { mode: null, code: null, players: [], gameId: null, live: null, store: {}, revealed: null });
+  Object.assign(S, { mode: null, code: null, players: [], gameId: null, live: null, store: {}, revealed: null, came: null });
 }
 
 // ---------- local ----------
@@ -164,8 +142,8 @@ async function startJoin(code) {
       cid: me.cid, name: me.name, v: APP_VERSION,
       onMessage(msg) {
         if (msg.t === 'lobby') { S.players = msg.players; S.gameId = msg.gameId; S.opts = msg.opts || {}; if (S.live) { S.live = null; S.store = {}; } lobby(); }
-        else if (msg.t === 'rt') { if (!S.live || !S.live.realtime || S.live.gameId !== msg.g || S.live.round !== msg.r) { S.live = { gameId: msg.g, realtime: true, seat: msg.seat, round: msg.r, players: msg.pl }; drawGame(); } S.rtView?.update(msg.s); }
-        else if (msg.t === 'game') { if (!S.live || S.live.gameId !== msg.gameId) S.store = {}; S.live = msg; drawGame(); }
+        else if (msg.t === 'rt') { if (!S.live || !S.live.realtime || S.live.gameId !== msg.g || S.live.round !== msg.r) { notePlay(msg.g); S.live = { gameId: msg.g, realtime: true, seat: msg.seat, round: msg.r, players: msg.pl }; drawGame(); } S.rtView?.update(msg.s); }
+        else if (msg.t === 'game') { if (!S.live || S.live.gameId !== msg.gameId) { S.store = {}; notePlay(msg.gameId); } if (msg.view.done && S.live && !S.live.view?.done) countWin(msg.view.done, msg.seat, msg.gameId); S.live = msg; drawGame(); }
         else if (msg.t === 'err') toast(msg.msg);
         else if (msg.t === 'ink') inkListeners.forEach(f => f(msg.d));
         else if (msg.t === 'react') showReact(msg.seat, msg.e);
@@ -177,10 +155,10 @@ async function startJoin(code) {
 }
 
 // ---------- lobby ----------
-let pendingGame = null; // a game tapped on the home screen, picked as soon as the lobby opens
+let pendingGame = null; // a game chosen in the launcher, picked as soon as the lobby opens
 function lobby() {
-  S.live = null; closeView();
-  if (pendingGame && S.mode !== 'client') { S.gameId = pendingGame; S.scrollPick = true; pendingGame = null; }
+  S.live = null; closeView(); root.classList.remove('launch');
+  if (pendingGame && S.mode !== 'client') { S.gameId = pendingGame; S.came = pendingGame; pendingGame = null; }
   const host = S.mode !== 'client';
   const game = GAMES[S.gameId];
   const n = S.players.length;
@@ -201,7 +179,7 @@ function lobby() {
       addRow.append(inp, btn('+ Player', add, 'small'));
     }
   }
-  const cat = S.cat || 'all';
+  const cat = S.cat || 'all', came = host && game && S.came;   // came from the launcher with a game chosen: the other games stay out of the way
   const chips = h('div', { class: 'chips' }, [['all', 'All'], ...CATEGORIES].map(([k, l]) => h('button', { class: 'chip-f' + (cat === k ? ' on' : ''), onclick: () => { S.cat = k; lobby(); } }, l)));
   const grid = h('div', { class: 'game-grid' }, CARDS.filter(g => cat === 'all' || g.meta.cat === cat).map(g0 => {
     // a family card stands for all its variants: it shows (and picks) the variant chosen last
@@ -231,13 +209,14 @@ function lobby() {
     S.mode === 'host' ? h('p', { class: 'muted center small' }, 'Friends open Game Night, enter this code and tap Join.') : null,
     S.mode === 'client' ? h('p', { class: 'muted center small' }, 'Waiting for the host to pick a game…', h('span', { id: 'netstat', class: 'bad' })) : null,
     h('h3', null, 'Players ', h('small', { class: 'muted' }, `${n} / ${MAX_SEATS}`)), list, addRow,
-    h('h3', null, host ? 'Pick a game' : 'Games'), chips, grid,
+    came ? null : [h('h3', null, host ? 'Pick a game' : 'Games'), chips, grid],
     game ? h('div', { class: 'pick-info' }, h('h2', null, iconEl(game.meta.id), game.meta.name), h('p', null, game.meta.blurb),
       host && game.runText && S.players.filter(p => !p.bot).length < 2 ? runPanel(game.meta.id, refresh) : null,
       variantEl, optionsEl(game, host),
       h('details', null, h('summary', null, 'How to play'), h('div', { html: game.meta.rules })),
       host ? (problem ? h('p', { class: 'bad' }, problem, game.meta.bots !== false && n < least ? btn('Fill with bots', () => { while (S.players.length < least) S.players.push({ name: 'Bot ' + BOT_NAMES.find(b => !S.players.some(p => p.name === 'Bot ' + b)), bot: true, cid: 'bot' + Math.random() }); refresh(); }, 'small') : null)
-        : btn(`Start ${game.meta.name}`, startGame, 'primary big')) : null) : null));
+        : btn(`Start ${game.meta.name}`, startGame, 'primary big')) : null) : null,
+    came ? btn('Pick another game', () => { S.came = null; lobby(); }, 'ghost') : null));
   window.scrollTo(0, y);
   if (S.scrollPick) { S.scrollPick = false; root.querySelector('.pick-info')?.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
 }
@@ -288,6 +267,7 @@ async function startGame() {
   const key = S.gameId + '|' + S.players.map(p => p.name).join(',');
   if (S.series?.key !== key) S.series = { key, wins: {} };
   S.wasDone = !!S.resumeState?.done;
+  if (!S.resumeState) notePlay(S.gameId);
   S.session = new Session(game, S.players.map(seatInfo), { botDelay: game.meta.botDelay, state: S.resumeState, options: { ...gameOpts(game), local: S.mode === 'local' } });
   S.resumeState = null;
   if (['cards', 'casino'].includes(game.meta.cat) && !['roulette', 'craps'].includes(game.meta.id)) sfx('shuffle');
@@ -302,12 +282,13 @@ function startRealtime(game) {
   S.store = {};
   const key = S.gameId + '|' + S.players.map(p => p.name).join(',');
   if (S.series?.key !== key) S.series = { key, wins: {} };
-  const mySeat = S.mode === 'local' ? S.players.findIndex(p => !p.bot) : S.players.findIndex(p => p.cid === me.cid);
+  const mySeat = S.mode === 'local' ? S.players.findIndex(p => !p.bot) : S.players.findIndex(p => p.cid === me.cid), resumed = !!S.resumeState;
   // one device = one pair of hands: other people on a shared screen get steered by the computer (couch games let everyone touch the same screen)
   const rs = new RTSession(game, S.players.map((p, i) => ({ name: p.name, bot: !!p.bot || (S.mode === 'local' && i !== mySeat && !game.meta.couch), level: p.level })), { options: { ...gameOpts(game), local: S.mode === 'local', resume: S.resumeState || undefined } });
   S.resumeState = null;
+  if (!resumed) notePlay(S.gameId);
   rs.rt = true; rs.round = (S.rtRound = (S.rtRound || 0) + 1);
-  rs.onDone = d => { for (const w of [].concat(d.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; } };
+  rs.onDone = d => { countWin(d, mySeat, S.gameId); for (const w of [].concat(d.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; } };
   S.session = rs;
   const pl = S.players.map(p => ({ name: p.name, bot: !!p.bot }));
   if (S.mode === 'host') S.players.forEach((p, seat) => { if (!p.bot && p.cid !== me.cid) rs.sink(seat, snap => S.net.send(p.cid, { t: 'rt', g: S.gameId, seat, r: rs.round, pl, s: snap })); });
@@ -317,10 +298,14 @@ function startRealtime(game) {
   rs.start();
 }
 
+// wins on this device's record; being the only one there doesn't count
+const countWin = (done, seat, id) => { if ((S.live?.players || S.players).length > 1 && [].concat(done.w ?? []).includes(seat)) notePlay(id, true); };
+
 // host/local: publish views to everyone
 function pushViews() {
   const ss = S.session, gid = S.gameId, pl = S.players.map(p => ({ name: p.name, bot: !!p.bot, online: p.online !== false }));
   const done = ss.state.done;
+  if (done && !S.wasDone) countWin(done, S.players.findIndex(p => p.cid === me.cid), gid);
   if (done && !S.wasDone) for (const w of [].concat(done.w ?? [])) { const n = S.players[w]?.name; if (n) S.series.wins[n] = (S.series.wins[n] || 0) + 1; }
   S.wasDone = !!done;
   const series = S.series.wins;
@@ -503,6 +488,5 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded && !S.live) { reloaded = true; location.reload(); } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
 }
-const urlCode = new URLSearchParams(location.search).get('room');
 home();
-if (urlCode && me.name) startJoin(urlCode);
+if (urlCode) launchApp.join(urlCode);

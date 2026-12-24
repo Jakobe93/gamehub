@@ -2,7 +2,7 @@
 
 ## ▶ [Play now: jakobe93.github.io/gamehub](https://jakobe93.github.io/gamehub/)
 
-Open the link on any phone, tablet or computer. No install, no account. To play together, one person taps *Host an online room* and sends the 4-letter code (or the invite link); everyone else opens the site, types the code and taps *Join*.
+Open the link on any phone, tablet or computer. No install, no account. It opens like a launcher: a store with what's new, a library with search and favourites, and a page for every game. To play together, one person opens *Friends* and taps *Host an online room* (or *Host a room* on a game's page) and sends the 4-letter code or the invite link; everyone else opens the site, types the code and taps *Join*.
 
 **Install it like an app:** on iPhone, Share → *Add to Home Screen*; on Android, menu → *Install app*; on a computer, the install icon in the address bar.
 
@@ -28,7 +28,7 @@ Every bot in the lobby has its own level: **Easy, Normal, Hard, Expert or Godlik
 
 ## Updates
 
-The site checks for a newer version each time it opens and reloads itself if there is one. The version number is at the bottom of the home screen. Everyone in an online room needs the same version, so if a friend can't join, have everyone refresh.
+The site checks for a newer version each time it opens and reloads itself if there is one. The version number is on the Profile page. Everyone in an online room needs the same version, so if a friend can't join, have everyone refresh.
 
 ## Offline download
 
@@ -70,7 +70,8 @@ After the 50th game: a launcher-style hub, real accounts with chips that carry o
 
 - `js/engine.js`: game session, bots, turn handling
 - `js/net.js`: online rooms
-- `js/app.js`: menus, lobby and screen handoff
+- `js/launcher.js`: the home screen (store, library, game pages, friends, unlocks, profile); `js/news.js` is what the store shows, so add a game's lines there with every update; `js/records.js` reads each game's saved bests
+- `js/app.js`: rooms, lobby and screen handoff
 - `js/games/*.js`: one file per game (rules, bot, screen)
 - `words.txt`: Wordsmith dictionary (~270k words)
 
@@ -91,5 +92,5 @@ After the 50th game: a launcher-style hub, real accounts with chips that carry o
 - Blame the Goose's cards were written for it; its goose and sounds were made with [ElevenLabs](https://elevenlabs.io).
 - Frontier's land, goods, card pictures and sounds were made with [ElevenLabs](https://elevenlabs.io); its pieces are drawn in code.
 - The Conquest map and the Sus Station art were made with [ElevenLabs](https://elevenlabs.io) image generation, painted over each game's own layout (`tools/art/`).
-- The card backs, casino chips and table felt, the chess and checkers woods and marble, the Mahjong table and tile backs, the Fleet ships and ocean, the Snake Pit arena, snakes and prey, the Farkle, Sketchy, Trivia, Tic Tac Toe, Connect Four and Liar's Table scenes and pieces (`assets/looks`), the cribbage maple, the carved chess set, all of Star Swarm's ships, aliens, bosses, power-ups and space backdrops, the five Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and both worlds, mallets, pucks and arcade, the home banner and the app icon were also made with ElevenLabs image generation.
+- The card backs, casino chips and table felt, the chess and checkers woods and marble, the Mahjong table and tile backs, the Fleet ships and ocean, the Snake Pit arena, snakes and prey, the Farkle, Sketchy, Trivia, Tic Tac Toe, Connect Four and Liar's Table scenes and pieces (`assets/looks`), the cribbage maple, the carved chess set, all of Star Swarm's ships, aliens, bosses, power-ups and space backdrops, the five Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and both worlds, mallets, pucks and arcade, the launcher's covers and banners (`assets/covers`) and the app icon were also made with ElevenLabs image generation.
 - Lake Superior shoreline (Cribbage board): [Natural Earth](https://www.naturalearthdata.com) 1:10m lakes, public domain. Its depth bands are artistic, not survey data.

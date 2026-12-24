@@ -120,7 +120,7 @@ function bot(st, seat) {
 
 // ---------- the screen ----------
 // rect: where the lane is in each (straightened) picture; the lane is drawn 30 x 100 whatever the picture's shape
-const TABLES = [
+export const TABLES = [
   { id: 'maple', name: 'Maple Pub', img: 'assets/shuffle/table1.jpg', rect: [114, 64, 604, 1280], line: '#7a4a1e', num: 'rgba(122,74,30,.55)' },
   { id: 'walnut', name: 'Walnut', img: 'assets/shuffle/table2.jpg', rect: [222, 62, 496, 1212], line: '#ecd3a0', num: 'rgba(236,211,160,.5)' },
   { id: 'neon', name: 'Neon', img: 'assets/shuffle/table3.jpg', rect: [130, 104, 566, 1230], line: '#ff4fd8', num: 'rgba(255,79,216,.55)' }];

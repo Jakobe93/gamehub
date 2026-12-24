@@ -1,0 +1,34 @@
+// What the store shows. Add a game's lines here when an update changes it; the newest goes first.
+export const FEATURED = [
+  { id: 'dreadgate', kicker: 'New: versus', line: 'Hold your own gate and send monsters at your friends.', short: 'Versus is here' },
+  { id: 'curling', kicker: 'Updated', line: 'Aim the broom, set the weight, and sweep it home.', short: 'Now with pause' },
+  { id: 'goose', kicker: 'Party', line: 'Fill in the blank, badly. The goose decides.', short: 'Clean or dirty' },
+  { id: 'frontier', kicker: 'Board', line: 'Settle a wild island, trade goods, and mind the bear.', short: 'Settle the lakes' },
+];
+export const UPDATED = { snakepit: 'Updated', curling: 'Updated', dreadgate: 'Updated', liars: 'New look', farkle: 'New look', trivia: 'New look', sketchy: 'New look', tictactoe: 'New look', connect4: 'New look' };
+export const NEWS = {
+  dreadgate: ['1.53.0', ['Versus for 2 to 6 players, or two teams', 'Story: ten maps in three acts', 'Boss rush against the clock', 'Monster book, blood moons, fog and a trader']],
+  curling: ['1.50.0', ['Anyone can pause, and anyone can go on', 'A tournament and a skills challenge', 'Smarter bots, sweeping calls, worn ice and replays']],
+  snakepit: ['1.54.0', ['Redrawn with real snakes, frogs, eggs and dirt', 'Moves smoothly', 'Bots no longer go round in circles']],
+  liars: ['1.54.0', ['A saloon table, engraved cards and a revolver for every player']],
+  goose: ['1.39.0', ['A clean deck, a dirty deck, and your own cards', 'One judge, or everyone votes']],
+  frontier: ['1.38.0', ['Settle a wild island, trade and mind the bear']],
+  minigolf: ['1.36.0', ['18 holes on floating islands in three worlds', 'Everybody putts at once']],
+  trivia: ['1.54.0', ['A quiz stage and a picture for every category', '5,085 questions, and none come back until most have been asked']],
+  farkle: ['1.54.0', ['Dice in a tavern tray', 'What every roll is worth is shown under the dice']],
+  sketchy: ['1.54.0', ['Draw in a real sketchbook', '3,349 words in 14 categories']],
+  connect4: ['1.54.0', ['Real discs in a proper frame']],
+  tictactoe: ['1.54.0', ['Carved wooden pieces on a wooden board']],
+  dustup: ['1.35.0', ['A maze chase in 3D, as a robot vacuum']],
+  bubbles: ['1.32.0', ['Clear the board first, or bury your friends in rows']],
+  ninepots: ['1.41.2', ['Play your own cards in the run, or let it run by itself']],
+  craps: ['1.54.0', ['Your chips and the main button stay on screen on a phone']],
+  roulette: ['1.54.0', ['Your chips and the main button stay on screen on a phone']],
+  baccarat: ['1.54.0', ['Your chips and the main button stay on screen on a phone']],
+  mahjong: ['1.54.0', ['Bigger tiles on a phone']],
+  hearts: ['1.54.0', ['Two rows of cards on a phone, every card in full view']],
+  spades: ['1.54.0', ['Two rows of cards on a phone, every card in full view']],
+  landlord: ['1.54.0', ['Bigger writing on the board on a phone']],
+};
+// games with one picture in assets/shots instead of two
+export const ONE_SHOT = new Set('airhockey baccarat blackjack bubbles chess chinesecheckers connect4 conquest craps cribbage durak fleet frontier landlord ludo mahjong shuffle sketchy slots spywords stackup starswarm susstation tictactoe wordsmith'.split(' '));
