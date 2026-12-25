@@ -19,20 +19,23 @@ const STEP = [0, 1, 3, 1], lunges = k => k === 'duellist' || k === 'bloomwarden'
 const tall = k => CUT[k]?.[0] || 1;
 const UNIT = ['u_bones1', 'u_dread', 'u_revenant', 'u_bones', 'u_bones3', 'u_thrall', 'u_reaper', 'u_mage', 'u_nbrute', 'u_guard'], USIZE = [56, 84, 68, 60, 68, 62, 72, 66, 82, 66];
 const RAR = ['', '#7ea6ff', '#f3d45c', '#e08a3c'], RNAME = ['', 'Magic', 'Rare', 'Unique'];
+// the light over a chest, made in Blender: 24 frames of white light, coloured once for each rarity
+const beams = {}, litAt = {}, beamOf = r => { const im = img('beam'); if (beams[r] || !im) return beams[r]; const c = beams[r] = document.createElement('canvas'), g = c.getContext('2d'); c.width = im.naturalWidth; c.height = im.naturalHeight; g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = RAR[r]; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.drawImage(im, 0, 0); return c; };
 const TINT = { bolt: '#d6d3cc', pyre: '#ff8a3d', frost: '#8fdcff', crypt: '#c9e6b8', storm: '#b79bff', plague: '#a5e04b', eye: '#ff5a6e' };
-const CTINT = { shatter: '#8fdcff', wildfire: '#ff8a3d', blackice: '#a9b8ff', firearrows: '#ff9a4a', graverot: '#a5e04b', stormeye: '#d08bff', hellguard: '#ff6a3c', blight: '#b8e04b' };
+const CTINT = { shatter: '#8fdcff', wildfire: '#ff8a3d', blackice: '#a9b8ff', firearrows: '#ff9a4a', graverot: '#a5e04b', stormeye: '#d08bff', hellguard: '#ff6a3c', blight: '#b8e04b', scald: '#ffb08a', marksman: '#f3d45c', coldguard: '#a8e4ff', warband: '#e0c8ff', galvanised: '#c9a6ff', chillfog: '#a8e8c8', beacon: '#ffc46a' };
 export const SOUNDS = ['bolt', 'siege', 'fire', 'meteor', 'zap', 'judge', 'ice', 'plague', 'build', 'upgrade', 'die1', 'die2', 'die3', 'horn', 'boss', 'leak', 'gold', 'relic', 'level', 'slam', 'raise', 'win', 'lose'];
 
 const KEY = 'gn.dreadgate';
 export function loadSave() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { } return { v: 1, stars: {}, best: {}, hero: 'warden' }; }
 const bits = n => (n & 1) + (n >> 1 & 1) + (n >> 2 & 1);   // a chapter's three goals are kept as one number
-export const starsOf = s => Object.values(s.stars).reduce((a, m) => a + Object.values(m).reduce((x, n) => x + n, 0), 0) + (s.story || []).reduce((a, n) => a + bits(n), 0);
+const COMBO_STARS = 3;   // for finding every tower combo
+export const starsOf = s => Object.values(s.stars).reduce((a, m) => a + Object.values(m).reduce((x, n) => x + n, 0), 0) + (s.story || []).reduce((a, n) => a + bits(n), 0) + (s.comboAll ? COMBO_STARS : 0);
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };
 
 const spots = {}, near = (l, p) => l.some(q => Math.hypot(q[0] - p[0], q[1] - p[1]) < 40);
 const gatesOf = map => spots['g' + map] ||= ROADS[map].reduce((l, r) => { const p = roadAt(r, r.len - 45); if (!near(l, p)) l.push(p); return l; }, []);
 // where the next wave comes in: a point just inside the map on each road it uses, and which way it walks
-const entries = (map, w, rush) => spots[map + ':' + w + (rush ? 'r' : '')] ||= lanesFor(map, w, rush).reduce((l, i) => { const r = ROADS[map][i]; let d = 0; while (d < r.len) { const q = roadAt(r, d); if (q[0] > 34 && q[0] < W - 34 && q[1] > 40 && q[1] < H - 40) break; d += 8; } const p = roadAt(r, d); if (!near(l, p)) l.push(p); return l; }, []);
+const entries = (map, w, rush, seed) => spots[[map, w, rush ? 'r' : seed]] ||= lanesFor(map, w, rush, seed).reduce((l, i) => { const r = ROADS[map][i]; let d = 0; while (d < r.len) { const q = roadAt(r, d); if (q[0] > 34 && q[0] < W - 34 && q[1] > 40 && q[1] < H - 40) break; d += 8; } const p = roadAt(r, d); if (!near(l, p)) l.push(p); return l; }, []);
 const glows = new Map();
 function glow(col, r = 32) {
   const k = col + r; if (glows.has(k)) return glows.get(k);
@@ -84,7 +87,7 @@ export function mountDreadgate(el, ctx) {
   // the field keeps its 3:4 shape; portrait puts the controls under it, landscape on both sides
   function layout() {
     const r = wrap.getBoundingClientRect(), wide = r.width > r.height * 1.05; wrap.classList.toggle('wide', wide);
-    const availW = wide ? r.width - 540 : r.width, availH = wide ? r.height - 50 : r.height - 46 - Math.max(172, Math.min(230, r.height * 0.27));
+    const availW = wide ? r.width - 572 : r.width, availH = wide ? r.height - 50 : r.height - 46 - Math.max(172, Math.min(230, r.height * 0.27));
     const fw = Math.max(200, Math.min(availW, availH * W / H)); field.style.width = fw + 'px'; field.style.height = fw * H / W + 'px';
     DPR = Math.min(2, devicePixelRatio || 1); const pw = Math.min(1300, Math.round(fw * DPR)); cv.width = pw; cv.height = Math.round(pw * H / W); S = pw / W; dark.width = Math.ceil(W / 5); dark.height = Math.ceil(H / 5); baseKey = '';
   }
@@ -146,7 +149,8 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'laid') { spark(e[1], e[2], 24, '#c8b89a', 150, 0.6); ring(e[1], e[2], 66, '#8fe08a', 0.5); shake = Math.max(shake, 3); snd('build', 0.8); if (e[3] === seat && lay) setSel({ plot: plots(cur.map).length - 1 }); }
       else if (k === 'link') {
         const id = COMBO_IDS[e[1]], mine = towers.some(t => t[5] === seat && COMBO_IDS[t[15] - 1] === id), first = mine && !save.combos?.includes(id); fx.push({ k: 'line', a: [e[2], e[3]], b: [e[4], e[5]], t: 0, life: 0.6, col: CTINT[id], w: 16 }); for (const [x, y] of [[e[2], e[3]], [e[4], e[5]]]) { ring(x, y, 80, CTINT[id], 0.6, 8); spark(x, y - 20, 14, CTINT[id], 150, 0.7, 40); }
-        if (first) { (save.combos ||= []).push(id); store(save); buzz(40); } if (mine) { say(first ? `Combo found: ${COMBOS[id].n}` : COMBOS[id].n, 'ok'); snd('relic'); }
+        let all15 = false; if (first) { (save.combos ||= []).push(id); all15 = !save.comboAll && COMBO_IDS.every(x => save.combos.includes(x)); if (all15) save.comboAll = 1; store(save); buzz(40); }
+        if (mine) { say(all15 ? `You found every combo: ${COMBO_STARS} stars for the skill tree` : first ? `Combo found: ${COMBOS[id].n}` : COMBOS[id].n, 'ok'); snd(all15 ? 'win' : 'relic'); }
       }
       else if (k === 'sell') { spark(e[1], e[2], 12, '#f3d45c', 120, 0.5); snd('gold'); }
       else if (k === 'wave') { if (clock >= twistSaid) say(e[2] ? cur.ru ? MOBS[RUSH[e[1] - 1]].name : MAPS[cur.map].boss && e[1] === WAVES ? MOBS[MAPS[cur.map].boss].name : 'A boss comes' : `Wave ${e[1]}`, e[2] ? 'boss' : ''); snd(e[2] ? 'boss' : 'horn'); }
@@ -232,9 +236,13 @@ export function mountDreadgate(el, ctx) {
       else { for (let j = 0; j < 8; j++) { const an = j * 0.79 + t * 0.3 + x, rr = r * (0.3 + (j % 3) * 0.24), s = r * (0.9 + 0.2 * Math.sin(t * 2 + j)); g.globalAlpha = a * 0.3; g.drawImage(glow('#7fbf2a'), x + Math.cos(an) * rr - s / 2, y + Math.sin(an) * rr * 0.6 - s / 2, s, s); } lights.push([x, y, r * 1.2, 0.5]); }
       g.globalAlpha = 1;
     }
-    for (let i = 0; i < cur.L.length; i += 4) { const [, x, y, r] = cur.L.slice(i, i + 4), im = img('chest'), b = Math.sin(t * 3) * 3; lights.push([x, y, 110, 1]); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.7; g.fillStyle = RAR[r]; const gr = g.createLinearGradient(0, y - 170, 0, y); gr.addColorStop(0, RAR[r] + '00'); gr.addColorStop(1, RAR[r]); g.fillStyle = gr; g.fillRect(x - 7, y - 170, 14, 170); g.drawImage(glow(RAR[r]), x - 45, y - 45, 90, 80); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; if (im) g.drawImage(im, x - 26, y - 40 + b, 52, 52 * im.naturalHeight / im.naturalWidth); }
+    for (let i = 0; i < cur.L.length; i += 4) {   // a chest stands in a shaft of light in the colour of what is inside
+      const [id, x, y, r] = cur.L.slice(i, i + 4), im = img('chest'), sheet = beamOf(r), k = Math.floor(t * 14) % 24, up = 1 - (1 - Math.min(1, (t - (litAt[id] ??= t)) / 0.5)) ** 3; lights.push([x, y, 150, 1], [x, y - 120, 90, 0.8]);
+      if (sheet) { g.globalCompositeOperation = 'lighter'; g.drawImage(sheet, k % 8 * 144, (k >> 3) * 576, 144, 576, x - 50, y + 32 - 400 * up, 100, 400 * up); g.globalCompositeOperation = 'source-over'; }
+      if (im) g.drawImage(im, x - 26, y - 34 + Math.sin(t * 3) * 3, 52, 52 * im.naturalHeight / im.naturalWidth);
+    }
     // between waves, arrows show which roads the next one uses
-    if (cur.ph === 'build' && ROADS[map].length > 1 && (cur.en || cur.w < (cur.ru ? RUSH.length : WAVES))) for (const [x, y, dx, dy] of entries(map, cur.w + 1, cur.ru)) for (let j = 0; j < 3; j++) {
+    if (cur.ph === 'build' && ROADS[map].length > 1 && (cur.en || cur.w < (cur.ru ? RUSH.length : WAVES))) for (const [x, y, dx, dy] of entries(map, cur.w + 1, cur.ru, cur.sd)) for (let j = 0; j < 3; j++) {
       const v = (t * 0.9 + j / 3) % 1, px = x + dx * (v * 70 - 10), py = y + dy * (v * 70 - 10), a = Math.sin(v * Math.PI); g.globalAlpha = a; g.strokeStyle = '#ff6a4a'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(px - dx * 13 - dy * 17, py - dy * 13 + dx * 17); g.lineTo(px, py); g.lineTo(px - dx * 13 + dy * 17, py - dy * 13 - dx * 17); g.stroke(); g.globalAlpha = 1;
     }
     // selection: range rings under the units
@@ -403,9 +411,12 @@ export function mountDreadgate(el, ctx) {
   const toMap = e => { const [x, y] = rel(e); return [Z.x + x * W / Z.k, Z.y + y * H / Z.k]; };
   const setSel = s => { sel = s; lay = null; pickK = null; pickF = ''; rally = 0; seen.panel = ''; drawPanel(); };
   const live = () => cur && cur.ph !== 'over' && cur.ph !== 'heroes';
+  const nearChest = (x, y) => { for (let i = 0; i < cur.L.length; i += 4) if (Math.hypot(cur.L[i + 1] - x, cur.L[i + 2] - 16 - y) < 40) return [cur.L[i + 1], cur.L[i + 2]]; };
   function tapAt(x, y) {
     if (!live()) return;
     if (aim) { send({ cast: 1, x: Math.round(x), y: Math.round(y) }); aim = false; seen.side = ''; drawSide(); return; }
+    const chest = lay ? null : nearChest(x, y);   // a tap on a chest always means: go and get it
+    if (chest && !rally) { if (cur.H[seat][5]) say('Your hero has to get up first'); else { send({ move: 1, x: chest[0], y: chest[1] }); ring(...chest, 40, '#f3d45c', 0.5, 4); } return; }
     if (rally) { send({ rally, x: Math.round(x), y: Math.round(y) }); rally = 0; seen.panel = ''; drawPanel(); return; }
     if (lay) {
       const s = goodSpots().find(q => Math.hypot(q[0] - x, q[1] - y) < 45) || [Math.round(x), Math.round(y)];
@@ -450,7 +461,8 @@ export function mountDreadgate(el, ctx) {
   const useTwo = () => { if (cur?.pa) { say('Resume first'); return; } const q = cur?.H?.[seat]; if (!cur?.me || !q || q[5]) return; const T = HEROES[HERO_IDS[q[0]]].two; if (q[6] < TWO_AT) { say(`${T.name}: ${T.info}. Unlocks when your hero reaches level ${TWO_AT}`); return; } if (cur.me.s2 > 0) return; send({ two: 1 }); };
   const buildIt = k => { if (sel?.plot == null) return; send({ build: sel.plot, k }); const p = sel.plot; setTimeout(() => { if (sel?.plot === p) { const a = towers.find(q => q[1] === p); if (a) setSel({ t: a[0] }); } }, 260); };
   const kd = e => {
-    if (e.target.matches?.('input,textarea') || !cur) return; const c = e.code;
+    if (e.target.matches?.('input,textarea') || !cur || e.defaultPrevented || document.querySelector('.modal-bg')) return; const c = e.code;
+    if (over.classList.contains('on') && !cur.me?.of) { if (c === 'Escape') { if (card && card !== 'drop') showCard(''); else if (trader) { trader = false; drawOver(); } } return; }   // a page is open over the map
     if (c === 'Space' || c === 'KeyQ') { useSkill(); e.preventDefault(); } else if (c === 'KeyE') useTwo(); else if (c === 'Escape') { aim = false; seen.side = ''; setSel(null); drawSide(); } else if (c === 'KeyN') send({ next: 1 }); else if (c === 'KeyP') pause(!cur.pa);
     else if (/^Digit[1-7]$/.test(c)) { const n = +c[5] - 1; if (cur.me?.of && cur.ph === 'build') { if (n < 3) send({ pick: n }); } else if (sel?.plot != null) buildIt(TOWER_IDS[n]); }
     else if (c === 'KeyU' && sel?.t) send({ up: sel.t, form: 'a' });
@@ -472,7 +484,7 @@ export function mountDreadgate(el, ctx) {
     if (!want && music) { music.stop(); music = null; }
     music?.set(cur.pa ? 0.07 : cur.ph === 'wave' ? 0.2 : 0.15, 1);
   }
-  const tuner = setInterval(tune, 700);
+  const tuner = setInterval(() => { tune(); if (solo && live() && !cur.pa && document.querySelector('.modal-bg')) pause(true); }, 700);   // help or a question over the game pauses it
   // on your own, leaving the game (a call, another app, a locked phone) pauses it
   const away = () => { if (document.hidden && solo && cur && !cur.pa) pause(true); };
   document.addEventListener('visibilitychange', away);
@@ -484,7 +496,7 @@ export function mountDreadgate(el, ctx) {
       h('span', { class: 'dg-st wave' }, c.ru ? 'Boss ' : h('span', null, 'Wave '), h('b', null, c.en ? String(c.w) : `${c.w}/${c.ru ? RUSH.length : WAVES}`)),
       h('button', { class: 'dg-b sm pz' + (c.pa ? ' on' : ''), title: c.pa ? 'Resume (P)' : 'Pause (P)', 'aria-label': c.pa ? 'Resume' : 'Pause', onclick: () => pause(!c.pa) }, h('i', { class: c.pa ? 'play' : 'bars' })),
       h('button', { class: 'dg-b sm', title: 'Game speed', onclick: () => send({ speed: c.sp % 3 + 1 }) }, `${c.sp}×`),
-      h('button', { class: 'dg-b go', disabled: !c.cl || wait || c.pa ? '' : null, title: 'Send the next wave now (N)', onclick: () => send({ next: 1 }) }, c.vs?.voted ? 'Ready' : c.w === 0 ? 'Start' : wait ? 'Relics' : c.ph === 'build' ? `Next ${c.pt}s` : ['Next', h('span', null, ' wave')]));
+      h('button', { class: 'dg-b go', disabled: !c.cl || wait || c.pa ? '' : null, title: 'Send the next wave now (N)', onclick: () => send({ next: 1 }) }, c.vs?.voted ? 'Ready' : c.w === 0 ? solo || c.vs ? 'Start' : `Start ${c.pt}s` : wait ? 'Relics' : c.ph === 'build' && !(solo && c.tr) ? `Next ${c.pt}s` : ['Next', h('span', null, ' wave')]));
   }
   // versus: everyone else's gate, and who the next pack goes to
   const rivals = c => c.vs.F.map((f, i) => i).filter(i => i !== vsMe), canHit = (c, i) => i >= 0 && !c.vs.F[i][3] && c.vs.F[i][5] !== c.vs.F[vsMe][5];
@@ -528,8 +540,8 @@ export function mountDreadgate(el, ctx) {
   const comboRow = (id, other, text) => h('button', { class: 'dg-combo', onclick: () => showCard('combos') }, icon(TSPR(other, 2), 'tw'), h('span', null, h('b', null, COMBOS[id].n), h('small', null, text)));
   function factList(k, s, buff = {}) {
     const m = 1 + (buff[TOWERS[k].type] || 0), out = [], line = (a, b) => [a, b];
-    if (s.dmg && k !== 'frost') out.push(line('Damage', s.cone ? `${Math.round(s.dmg * m / s.rate)}/s` : String(Math.round(s.dmg * m)) + (s.multi ? ` ×${s.multi}` : ''))); if (s.dps) out.push(line('Poison', `${Math.round(s.dps * m)}/s`));
-    if (s.slow) out.push(line('Slow', Math.round(s.slow * 100) + '%')); if (s.rate && !s.aura && !s.cone && k !== 'crypt') out.push(line('Every', (s.rate / (1 + (buff.rate || 0))).toFixed(1) + 's')); if (s.units) out.push(line('Soldiers', `${s.units} × ${Math.round(s.uhp * (1 + (buff.unit || 0)))} hp`)); if (s.jumps > 1) out.push(line('Jumps', String(s.jumps + (buff.jumps || 0)))); if (s.buff) out.push(line('Boost', `+${Math.round(s.buff * 100)}%`)); out.push(line('Range', String(Math.round(s.range * (1 + (buff.range || 0))))));
+    if (s.dmg) out.push(line('Damage', s.cone ? `${Math.round(s.dmg * m / s.rate)}/s` : String(Math.round(s.dmg * m)) + (s.multi ? ` ×${s.multi}` : ''))); if (s.dps) out.push(line('Poison', `${Math.round(s.dps * m)}/s`));
+    if (s.slow) out.push(line('Slow', Math.round(s.slow * 100) + '%')); if (s.rate && !s.aura && !s.cone && k !== 'crypt') out.push(line('Every', (s.rate / (1 + (buff.rate || 0))).toFixed(2) + 's')); if (k === 'frost' || k === 'crypt') out.push(line(k === 'frost' ? 'Chills every' : 'Strikes every', s.rate.toFixed(2) + 's')); if (s.pool) out.push(line('Cloud', String(Math.round(s.pool)))); if (s.haste) out.push(line('Haste', `+${(s.haste * 100).toFixed(1).replace('.0', '')}%`)); if (s.units) out.push(line('Soldiers', `${s.units} × ${Math.round(s.uhp * (1 + (buff.unit || 0)))} hp`)); if (s.jumps > 1) out.push(line('Jumps', String(s.jumps + (buff.jumps || 0)))); if (s.buff) out.push(line('Boost', `+${Math.round(s.buff * 100)}%`)); out.push(line('Range', String(Math.round(s.range * (1 + (buff.range || 0))))));
     return out;
   }
   const price = c => Math.round(c * (1 - (cur.me.ch || 0)));
@@ -538,7 +550,7 @@ export function mountDreadgate(el, ctx) {
     const box = sendBox(c);
     if (!c.en && w > (c.ru ? RUSH.length : WAVES)) return [h('div', { class: 'dg-ph' }, h('b', null, c.ru ? 'The last boss' : 'The last wave'), plot), goalLine(c)];
     if (c.ru) { const m = RUSH[w - 1]; return [h('div', { class: 'dg-ph' }, h('b', null, `Next: ${MOBS[m].name}`), plot), h('div', { class: 'dg-next' }, h('button', { class: 'boss', onclick: () => openPage(m) }, mobIcon(m), h('small', null, MOBS[m].info))), tip && c.w < 1 ? h('p', null, 'Tap a stone plot to build.') : null]; }
-    const groups = {}; for (const q of waveFor(c.map, w)) groups[q.k] = (groups[q.k] || 0) + q.n;
+    const groups = {}; for (const q of waveFor(c.map, w, 0, c.sd)) groups[q.k] = (groups[q.k] || 0) + q.n;
     return [...box, h('div', { class: 'dg-ph' }, h('b', null, `Next: wave ${w}`, c.en && w !== nextBoss(w) ? h('small', null, ` Boss on ${nextBoss(w)}`) : null), plot), c.ph === 'build' && c.tw ? h('p', { class: 'dg-twist ' + c.tw }, TWISTS[c.tw].join(': ')) : null, c.tr && c.ph === 'build' ? h('button', { class: 'dg-b on', onclick: () => { trader = true; drawOver(); } }, 'See what the trader has') : null, h('div', { class: 'dg-next' }, Object.entries(groups).map(([m, n]) => h('button', { class: MOBS[m].boss ? 'boss' : '', onclick: () => say(MOBS[m].name + (MOBS[m].info ? ': ' + MOBS[m].info : MOBS[m].arm ? ': wears armour' : ''), '') }, mobIcon(m), h('small', null, MOBS[m].boss ? MOBS[m].name : `${n} ${MOBS[m].name}`)))), tip && c.w < 2 ? h('p', null, 'Tap a stone plot to build.') : null, goalLine(c)];
   }
   const goalLine = c => c.ch >= 0 ? h('div', { class: 'dg-goals' }, h('span', null, 'Goals:'), CHAPTERS[c.ch].goals.map(([k, v]) => h('span', null, GOALS[k](v)[0]))) : null;
@@ -577,7 +589,7 @@ export function mountDreadgate(el, ctx) {
       if (t[14].length) act.push(h('p', { class: 'dg-perks' }, t[14].map(p => h('button', { onclick: () => say(`${PERKS[p].n}: ${PERKS[p].i}`) }, PERKS[p].n))));
     }
     put(panel, h('div', { class: 'dg-ph' }, h('b', null, form ? T[form].name : T.name, h('small', null, form ? total ? ` Rank ${total}` : '' : ` Level ${t[3]}`)), mine ? null : h('span', { style: { color: COLORS[t[5] % COLORS.length] } }, `${ctx.players[t[5]].name}'s`), close),
-      h('div', { class: 'dg-facts' }, facts(kind, s, mine ? c.me.mod : {}), kind !== 'eye' && kind !== 'crypt' ? line('Dealt', num(t[9])) : null), mate ? comboRow(combo, TOWER_IDS[mate[2]], COMBOS[combo].i) : null, act.length ? h('div', { class: 'dg-ups' }, act) : mine ? h('p', null, form ? T[form].info : '') : null,
+      h('div', { class: 'dg-facts' }, facts(kind, s, mine ? c.me.mod : {}), kind !== 'eye' && kind !== 'crypt' ? line('Dealt', num(t[9])) : null), mate ? comboRow(combo, TOWER_IDS[mate[2]], s.strong && COMBOS[combo].j || COMBOS[combo].i) : null, act.length ? h('div', { class: 'dg-ups' }, act) : mine ? h('p', null, form ? T[form].info : '') : null,
       mine ? h('div', { class: 'dg-row' }, kind === 'crypt' ? h('button', { class: 'dg-b' + (rally ? ' on' : ''), onclick: () => { rally = rally ? 0 : t[0]; seen.panel = ''; drawPanel(); if (rally) say('Tap the road to move them'); } }, 'Move soldiers') : !['eye', 'frost'].includes(kind) && form !== 'b' || kind === 'bolt' || kind === 'pyre' || kind === 'plague' ? h('button', { class: 'dg-b', title: 'Who it shoots first', onclick: () => send({ aimt: t[0], v: (t[6] + 1) % 4 }) }, 'Aim: ' + ['First', 'Strongest', 'Closest', 'Last'][t[6]]) : null, h('button', { class: 'dg-b bad', onclick: () => { send({ sell: t[0] }); setSel(null); } }, `Sell ${Math.floor(t[8] * (c.w === 0 ? 1 : 0.7))}`)) : null);
   }
 
@@ -600,7 +612,7 @@ export function mountDreadgate(el, ctx) {
         mine[1] ? h('p', null, `Waiting for the others… ${c.pt}`) : h('div', { class: 'dg-start' }, c.vs ? h('p', null, 'No skill tree and no gear, so it is fair for everyone.') : gearRow(HERO_IDS[mine[0]]), h('div', { class: 'row center' }, c.vs ? null : treeBtn(), btn('Combos', () => showCard('combos'), 'big'), btn('Monster book', () => showCard('book'), 'big'), btn(`Defend the gate`, () => { preloadSounds([...SOUNDS, 'music'].map(s => 'dg-' + s)); send({ hero: HERO_IDS[mine[0]], tree: save.tree, gear: wornBy(save, HERO_IDS[mine[0]]), book: mastered(), ready: 1 }); }, 'primary big'))))); return;
     }
     if (key[0] === 'r') {
-      put(over, h('div', { class: 'dg-card relics' }, h('h2', null, 'Choose a relic'), h('div', { class: 'dg-picks' }, c.me.of.map((r, i) => { const x = RELICS[r]; return h('button', { class: 'r' + x[2], onclick: () => { snd('relic'); send({ pick: i }); } }, h('small', null, RNAME[x[2]]), h('b', null, x[0]), h('span', null, x[1])); })), h('p', null, `${c.pt}s`))); return;
+      put(over, h('div', { class: 'dg-card relics' }, h('h2', null, 'Choose a relic'), h('div', { class: 'dg-picks' }, c.me.of.map((r, i) => { const x = RELICS[r]; return h('button', { class: 'r' + x[2], onclick: () => { snd('relic'); send({ pick: i }); } }, h('small', null, RNAME[x[2]]), h('b', null, x[0]), h('span', null, x[1])); })), solo ? null : h('p', null, `${c.pt}s`))); return;
     }
     const d = c.done; if (d.versus) d.win = d.w.includes(vsMe);
     if (!doneSeen) {
@@ -658,7 +670,7 @@ export function mountDreadgate(el, ctx) {
   }
   function drawCombos() {
     const got = save.combos || [];
-    put(over, h('div', { class: 'dg-card combos' }, h('h2', null, 'Tower combos'), h('p', null, `Build two towers side by side and they link up. Each tower joins one combo. ${got.length} of ${COMBO_IDS.length} found.`), h('div', { class: 'dg-full' }, [...COMBO_IDS].sort((a, b) => got.includes(b) - got.includes(a)).map(c => h('div', { class: 'dg-line pair' + (got.includes(c) ? '' : ' lock') }, h('span', { class: 'two' }, icon(TSPR(COMBOS[c].p[0], 2), 'tw'), icon(TSPR(COMBOS[c].p[1], 2), 'tw')), h('span', null, h('b', null, got.includes(c) ? COMBOS[c].n : 'Not found yet'), h('small', null, got.includes(c) ? COMBOS[c].i : 'Which two could it be?'))))), h('div', { class: 'row center' }, btn('Done', () => showCard(''), 'primary big'))));
+    put(over, h('div', { class: 'dg-card combos' }, h('h2', null, 'Tower combos'), h('p', null, `Build two towers side by side and they link up. Each tower joins one combo. ${got.length} of ${COMBO_IDS.length} found. ${save.comboAll ? `You found them all and earned ${COMBO_STARS} stars.` : `Find them all for ${COMBO_STARS} stars.`}`), h('div', { class: 'dg-full' }, [...COMBO_IDS].sort((a, b) => got.includes(b) - got.includes(a)).map(c => h('div', { class: 'dg-line pair' + (got.includes(c) ? '' : ' lock') }, h('span', { class: 'two' }, icon(TSPR(COMBOS[c].p[0], 2), 'tw'), icon(TSPR(COMBOS[c].p[1], 2), 'tw')), h('span', null, h('b', null, got.includes(c) ? COMBOS[c].n : 'Not found yet'), h('small', null, got.includes(c) ? COMBOS[c].i : 'Which two could it be?'))))), h('div', { class: 'row center' }, btn('Done', () => showCard(''), 'primary big'))));
   }
   // ---------- boss rush ----------
   const bestRush = c => save.rush?.[MAPS[c.map].id + '.' + c.df] || [];

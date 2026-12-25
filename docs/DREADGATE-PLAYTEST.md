@@ -1,7 +1,7 @@
 # Dreadgate: what a playtest turned up
 
 From a playtest on 2026-12-24: an AI agent played for the first time while Jakobe watched. Version on the live site.
-Nothing here is built yet.
+What Jakobe decided is at the end.
 
 ## What Jakobe asked for
 
@@ -85,3 +85,16 @@ bosses, and sound.
 - A tap on a chest always sends the hero to it, before panels and plots are considered.
 - A short "walk your hero here" hint on the first chest.
 - 30 real seconds for a chest, whatever the game speed.
+
+## Decided by Jakobe, 2026-12-24 (evening)
+
+- The loot beam: "I don't know about a bigger loot beam. I just mean like a better loot beam, like a RuneScape loot beam."
+- Chests wait 30 real seconds. No relic countdown when you play alone. All six bugs: fix them.
+- The "where a player may leave" list: "you could fix the things on why players might quit ... Let me see how it looks."
+- New: "there should be other variations of towers ... more towers, different abilities".
+- New: the character screens should be "less like our NXTMD UI and more unique to the game".
+
+Built on the branch `dreadgate-playtest`, not live: chests, relic countdown, the bugs, waves that differ from run to run (not on the daily),
+a cheaper trader early on, 15 tower combos with 3 stars for finding them all, and four plain relics swapped for ones that change how you play.
+Shown as mockups, not approved yet: the beam, the hero screen, the fight screen's new look, the loss screen, and four new towers
+(Chain Gibbet, Bone Mortar, Soul Lantern, Thorn Altar). Grim's difficulty was left alone.

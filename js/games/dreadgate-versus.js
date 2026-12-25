@@ -11,7 +11,7 @@ const EARN = 0.08, LATE = 45;   // what a pack pays back after every wave, and h
 
 export function setup(p, o = {}) {
   const teams = o.sides === 'teams' && p.length % 2 === 0 && p.length > 2;
-  const first = Math.floor(Math.random() * 4), G = p.map((q, i) => { const g = one([q], { map: o.map, diff: o.diff, length: 'versus' }); g.solo = false; if (q.bot) g.P[0].hero = HERO_IDS[(first + i) % 4]; return g; });
+  const first = Math.floor(Math.random() * 4), seed = 1 + Math.floor(Math.random() * 9999), G = p.map((q, i) => { const g = one([q], { map: o.map, diff: o.diff, length: 'versus', seed }); g.solo = false; if (q.bot) g.P[0].hero = HERO_IDS[(first + i) % 4]; return g; });
   return { versus: 1, p, G, map: G[0].map, diff: G[0].diff, teams, side: p.map((q, i) => teams ? i % 2 : i), phase: 'heroes', pt: 45, wave: 0, speed: 1, paused: 0, votes: {}, watch: {}, seen: {}, wait: 0, done: null,
     I: p.map((q, i) => ({ sent: 0, earn: 0, fell: 0, by: null, hold: [], think: 20 + i * 3 })) };
 }
@@ -29,7 +29,7 @@ function nextWave(st) {
 }
 // a pack walks in on one of the roads this wave uses
 function land(st, to, { k, n, from, pack }) {
-  const g = st.G[to], roads = [...lanesFor(g.map, g.wave)], road = roads[Math.floor(Math.random() * roads.length)] ?? 0;
+  const g = st.G[to], roads = [...lanesFor(g.map, g.wave, 0, g.seed)], road = roads[Math.floor(Math.random() * roads.length)] ?? 0;
   for (let j = 0; j < n; j++) g.queue.push({ at: g.t + 0.8 + j * (n > 4 ? 0.45 : 1.1), k, road, from, pack });
   g.queue.sort((a, b) => a.at - b.at);
 }

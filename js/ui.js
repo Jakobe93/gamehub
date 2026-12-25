@@ -73,6 +73,8 @@ export function modal(title, body, actions = [['Close', null]]) {
     h('div', { class: 'row end' }, actions.map(([l, f, c]) => btn(l, () => { close(); f && f(); }, c || ''))));
   bg.append(box);
   bg.addEventListener('click', e => { if (e.target === bg) close(); });
+  const esc = e => { if (!bg.isConnected) document.removeEventListener('keydown', esc, true); else if (e.key === 'Escape' && bg === [...document.querySelectorAll('.modal-bg')].pop()) { e.preventDefault(); e.stopImmediatePropagation(); close(); document.removeEventListener('keydown', esc, true); } };
+  document.addEventListener('keydown', esc, true);
   document.body.append(bg);
   return close;
 }
