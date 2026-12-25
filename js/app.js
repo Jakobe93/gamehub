@@ -27,8 +27,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.63.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 49; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.64.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 50; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {

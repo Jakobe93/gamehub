@@ -101,9 +101,10 @@ combos with 3 stars for finding them all, four plain relics swapped for ones tha
 game's own look on every page, the loss screen, and four new towers (Chain Gibbet, Bone Mortar, Soul Lantern, Thorn Altar).
 Grim's difficulty was left alone.
 
-Shown as pictures, waiting for his yes: four more towers (he asked for them: "I feel like we could add 4 more").
+Built in 1.64.0 (he asked for them: "I feel like we could add 4 more", then "Yes, start them"):
 
-- Grave Robber: digs up gold during the wave. Finals: Tomb Raiders (dig up chests), Counting House (interest on saved gold).
-- Raven Roost: ravens fly anywhere on the map, best against flyers. Finals: Murder of Crows (a flock), The Great Raven (carries one back to the start).
-- Death Knell: every toll hurts everything around it. Finals: Funeral Bell (each toll harder than the last), Screaming Bell (they run the wrong way).
-- Black Mirror: copies the tower beside it. Finals: Hall of Mirrors (copies two), Blood Mirror (hurt one, the ones near it bleed too).
+- Grave Robber: digs up gold, up to six times a wave. Finals: Tomb Raiders (a chest every fourth wave), Counting House (5% interest, up to 100).
+- Raven Roost: reaches the whole map, twice the damage to flyers. Finals: Murder of Crows (five at once), The Great Raven (carries one back every 9 seconds, never a boss).
+- Death Knell: every toll hurts everything around it. Finals: Funeral Bell (builds up over the wave), Screaming Bell (they run the wrong way).
+- Black Mirror: copies the tower beside it at 50 to 85%, without its ranks. Finals: Hall of Mirrors (two), Blood Mirror (hits also cut up to four beside).
+- Bigger tower pictures when building: "they're a little too small to see".

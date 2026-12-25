@@ -16,6 +16,6 @@ export const CHAPTERS = [
 export const GOALS = {
   hold: () => ['Hold the gate', b => `Beat ${b}`], full: v => [`Keep ${v} gate health`, 'Have that much left at the end'], early: v => [`No one through before wave ${v}`, 'Not one point of gate health lost until then'],
   hero: () => ['Stay on your feet', 'No hero falls'], kinds: v => [`${v} kinds of tower`, 'Build at least that many different ones'], no: v => [v === 'pyre' ? 'No fire' : 'No poison', v === 'pyre' ? 'Build no Pyre Shrines' : 'Build no Plague Cauldrons'],
-  magic: () => ['No magic', 'Build no Pyre, Rime, Storm or Soul towers'], steel: () => ['No steel', 'Build no Bolt, Crypt, Gibbet or Mortar towers'], few: v => [`No more than ${v} towers`, 'Counted at any one time'], links: v => [`${v} links`, 'Have that many tower combos standing at once'],
+  magic: () => ['No magic', 'Build no Pyre, Rime, Storm, Soul, Knell or Mirror towers'], steel: () => ['No steel', 'Build no Bolt, Crypt, Gibbet, Mortar or Raven towers'], few: v => [`No more than ${v} towers`, 'Counted at any one time'], links: v => [`${v} links`, 'Have that many tower combos standing at once'],
   call: v => [`${v} waves called early`, 'Use the Next button before the time is up'], boss: v => [`Quick work`, `Beat the boss within ${v} seconds of its arrival`],
 };

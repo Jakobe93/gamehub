@@ -112,13 +112,31 @@ export const TOWERS = {
     { cost: 120, dps: 12, rate: 3, range: 140, pool: 46, dur: 14, beds: 3 }, { cost: 105, dps: 22, rate: 2.8, range: 148, pool: 48, dur: 14, beds: 4 }, { cost: 185, dps: 40, rate: 2.6, range: 156, pool: 50, dur: 14, beds: 5 }],
     a: { name: 'Black Briar', info: 'Now and then the thorns rise and close the road for 2 seconds', cost: 340, dps: 58, rate: 2.4, range: 164, pool: 54, dur: 14, beds: 6, wall: 2 },
     b: { name: 'Blood Roses', info: 'Every 25 monsters that die in the thorns heal the gate by 1', cost: 320, dps: 74, rate: 2.4, range: 164, pool: 54, dur: 14, beds: 6, rose: 25 } },
+  // dig: gold a time, up to `digs` times a wave, so holding a wave open earns nothing
+  robber: { name: 'Grave Robber', info: 'Digs up gold all through the wave.', type: 'aid', lv: [
+    { cost: 130, dig: 5, rate: 4, digs: 6, range: 110 }, { cost: 110, dig: 9, rate: 4, digs: 6, range: 110 }, { cost: 180, dig: 16, rate: 4, digs: 6, range: 110 }],
+    a: { name: 'Tomb Raiders', info: 'Every fourth wave they dig up a chest', cost: 340, dig: 20, rate: 4, digs: 6, range: 110, chest: 4 },
+    b: { name: 'Counting House', info: 'After every wave it pays 5% on the gold you saved, up to 100', cost: 320, dig: 20, rate: 4, digs: 6, range: 110, pays: 0.05, most: 100 } },
+  raven: { name: 'Raven Roost', info: 'Steel. Its ravens fly anywhere on the map. Twice the damage to flyers.', type: 'steel', lv: [
+    { cost: 120, dmg: 19, rate: 1.5, range: 2400 }, { cost: 110, dmg: 34, rate: 1.4, range: 2400 }, { cost: 195, dmg: 66, rate: 1.3, range: 2400 }],
+    a: { name: 'Murder of Crows', info: 'Five ravens hunt at once', cost: 360, dmg: 44, rate: 1.5, range: 2400, flock: 5 },
+    b: { name: 'The Great Raven', info: 'Every 9 seconds it carries a monster back to where it came in', cost: 390, dmg: 155, rate: 1.4, range: 2400, carry: 9 } },
+  knell: { name: 'Death Knell', info: 'Magic. Every toll of the bell hurts everything around it.', type: 'magic', lv: [
+    { cost: 130, dmg: 31, rate: 2.4, range: 126 }, { cost: 115, dmg: 54, rate: 2.3, range: 134 }, { cost: 200, dmg: 88, rate: 2.2, range: 142 }],
+    a: { name: 'Funeral Bell', info: 'Each toll in a wave hits 8% harder than the last, up to three times as hard', cost: 370, dmg: 98, rate: 2.1, range: 156, grow: 0.08 },
+    b: { name: 'Screaming Bell', info: 'Every third toll sends them running the wrong way', cost: 360, dmg: 122, rate: 2.2, range: 156, fear: 1.5 } },
+  // share: how hard its copies hit next to the real one. Ranks bought for the real one are not copied
+  mirror: { name: 'Black Mirror', info: 'Copies the tower beside it: same attack, from the glass.', type: 'magic', lv: [
+    { cost: 110, share: 0.5, range: 132 }, { cost: 115, share: 0.65, range: 132 }, { cost: 200, share: 0.8, range: 132 }],
+    a: { name: 'Hall of Mirrors', info: 'Copies two towers at once', cost: 400, share: 0.8, range: 132, two: 1 },
+    b: { name: 'Blood Mirror', info: 'Hit a monster near it and up to four beside it bleed too', cost: 380, share: 0.85, range: 150, blood: 0.12 } },
 };
 export const TOWER_IDS = Object.keys(TOWERS);
 export const statOf = (k, lv, form) => form ? TOWERS[k][form] : TOWERS[k].lv[lv - 1];
 // after its final form a tower keeps going: ranks in three tracks, each rank dearer, and a choice of perk every fifth rank
 export const TRACKS = ['Power', 'Speed', 'Reach'], REACH_MAX = 10;
 export const rankCost = (tr, n) => Math.round([250, 262, 226][tr] * 1.17 ** n / 5) * 5;
-const hits = k => !['eye', 'crypt', 'plague', 'thorn'].includes(k), pools = k => k === 'plague' || k === 'thorn';
+const hits = k => !['eye', 'crypt', 'plague', 'thorn', 'robber', 'mirror'].includes(k), pools = k => k === 'plague' || k === 'thorn';
 // f: which towers can have it; a: what it does to the tower's numbers
 export const PERKS = {
   heavy: { n: 'Heavy Hand', i: '25% more damage', f: k => hits(k), a: s => { s.dmg *= 1.25; } },
@@ -127,7 +145,7 @@ export const PERKS = {
   mercy: { n: 'No Mercy', i: 'Kills anything under 10% health (not bosses)', f: k => hits(k), a: s => { s.exec = 0.1; } },
   bounty: { n: 'Bounty', i: 'You get 40% more gold for what it kills', f: k => hits(k), a: s => { s.bounty = 0.4; } },
   numb: { n: 'Numbing Blows', i: 'Some hits stun for a moment', f: k => hits(k) && k !== 'frost', a: s => { s.numb = 0.09 * Math.min(1.5, s.rate); } },
-  far: { n: 'Far Sight', i: '15% more range', f: () => true, a: s => { s.range *= 1.15; } },
+  far: { n: 'Far Sight', i: '15% more range', f: k => k !== 'robber' && k !== 'raven', a: s => { s.range *= 1.15; } },
   bolts: { n: 'Full Quiver', i: 'Fires two more bolts', f: (k, f) => k === 'bolt' && f === 'a', a: s => { s.multi += 2; } },
   broad: { n: 'Broadhead', i: 'The spear is twice as wide', f: (k, f) => k === 'bolt' && f === 'b', a: s => { s.wide = 2; } },
   jaws: { n: 'Wide Jaws', i: 'The flames fan out much wider', f: (k, f) => k === 'pyre' && f === 'a', a: s => { s.fan = 0.75; } },
@@ -154,6 +172,18 @@ export const PERKS = {
   crowd: { n: 'Restless Host', i: 'Every soul sends out two wisps', f: (k, f) => k === 'soul' && f === 'a', a: s => { s.pair = 1; } },
   harvest: { n: 'Harvest', i: 'Holds 10 more souls', f: (k, f) => k === 'soul' && f === 'b', a: s => { s.souls += 10; } },
   hedge: { n: 'Hedge', i: 'Two more beds of thorns', f: k => k === 'thorn', a: s => { s.beds += 2; } },
+  deep: { n: 'Deeper Graves', i: 'Digs up 35% more gold', f: k => k === 'robber', a: s => { s.dig *= 1.35; } },
+  shift: { n: 'Night Shift', i: 'Digs three more times a wave', f: k => k === 'robber', a: s => { s.digs += 3; s.rate *= 0.7; } },
+  tip: { n: 'A Good Tip', i: 'A chest every third wave', f: (k, f) => k === 'robber' && f === 'a', a: s => { s.chest = 3; } },
+  usury: { n: 'Usury', i: 'Pays up to 60 more', f: (k, f) => k === 'robber' && f === 'b', a: s => { s.most += 60; } },
+  brood: { n: 'Big Brood', i: 'Two more ravens', f: (k, f) => k === 'raven' && f === 'a', a: s => { s.flock += 2; } },
+  talons: { n: 'Quick Talons', i: 'Carries one off every 6 seconds', f: (k, f) => k === 'raven' && f === 'b', a: s => { s.carry = 6; } },
+  dirge: { n: 'Long Dirge', i: 'The tolls build up twice as fast', f: (k, f) => k === 'knell' && f === 'a', a: s => { s.grow *= 2; } },
+  dread: { n: 'Pure Dread', i: 'They run for a second longer', f: (k, f) => k === 'knell' && f === 'b', a: s => { s.fear++; } },
+  polish: { n: 'Polished Glass', i: 'Its copies hit 20% harder', f: k => k === 'mirror', a: s => { s.share *= 1.2; } },
+  quicksilver: { n: 'Quicksilver', i: 'Its copies attack 15% faster', f: k => k === 'mirror', a: s => { s.back = (s.back || 1) * 1.15; } },
+  third: { n: 'Third Pane', i: 'Copies one more tower', f: (k, f) => k === 'mirror' && f === 'a', a: s => { s.two++; } },
+  cuts: { n: 'Deep Cuts', i: 'The others bleed half as much again', f: (k, f) => k === 'mirror' && f === 'b', a: s => { s.blood *= 1.5; } },
   drums: { n: 'War Drums', i: 'Towers around it fire 8% faster', f: k => k === 'eye', a: s => { s.haste = (s.haste || 0) + 0.08; } },
 };
 export const PERK_IDS = Object.keys(PERKS);
@@ -180,6 +210,10 @@ export const COMBOS = {
   powder: { n: 'Hellfire Shells', i: 'Shells set the ground alight', p: ['mortar', 'pyre'], a: (s, k) => { if (k === 'mortar') s.lit = 0.22; } },
   lastrites: { n: 'Last Rites', i: 'Soldiers hit 30% harder', p: ['soul', 'crypt'], a: (s, k) => { if (k === 'crypt') s.dmg *= 1.3; } },
   nightshade: { n: 'Nightshade', i: 'Thorns do 35% more', p: ['thorn', 'plague'], a: (s, k) => { if (k === 'thorn') s.dps *= 1.35; } },
+  treasure: { n: 'Treasure Map', i: 'Digs up 30% more gold', p: ['robber', 'eye'], a: (s, k) => { if (k === 'robber') s.dig *= 1.3; } },
+  carrion: { n: 'Carrion Feast', i: 'Ravens hit 40% harder at whatever soldiers hold', p: ['raven', 'crypt'], a: (s, k) => { if (k === 'raven') s.feast = 0.4; } },
+  requiem: { n: 'Requiem', i: 'The bell tolls 25% faster', p: ['knell', 'soul'], a: (s, k) => { if (k === 'knell') s.rate /= 1.25; } },
+  prism: { n: 'Prism', i: 'The mirror\'s copies hit 25% harder', p: ['mirror', 'storm'], a: (s, k) => { if (k === 'mirror') s.share *= 1.25; } },
 };
 export const COMBO_IDS = Object.keys(COMBOS);
 export const comboOf = (a, b) => COMBO_IDS.find(c => COMBOS[c].p.includes(a) && COMBOS[c].p.includes(b) && a !== b) || '';
@@ -188,12 +222,13 @@ export const comboOf = (a, b) => COMBO_IDS.find(c => COMBOS[c].p.includes(a) && 
 export function statsFor(k, lv, form, rk, pk, cb) {
   const b = statOf(k, lv, form); if (!rk && !pk?.length && !cb) return b;
   const s = { ...b }, [p, q, r] = rk || [0, 0, 0], pw = 1.09 ** p, sp = 1 + 0.06 * q;
-  for (const x of ['dmg', 'burn', 'dps', 'uhp', 'burst', 'wisp', 'reap']) if (s[x]) s[x] *= pw;
-  if (k === 'eye') { s.buff += 0.015 * p; if (q) s.haste = (s.haste || 0) + 0.008 * q; } else if (pools(k)) s.pool *= 1 + 0.03 * q; else { s.rate /= sp; s.back = sp; }
+  for (const x of ['dmg', 'burn', 'dps', 'uhp', 'burst', 'wisp', 'reap', 'dig', 'share']) if (s[x]) s[x] *= pw;
+  if (k === 'eye') { s.buff += 0.015 * p; if (q) s.haste = (s.haste || 0) + 0.008 * q; } else if (pools(k)) s.pool *= 1 + 0.03 * q; else { if (s.rate) s.rate /= sp; s.back = sp; if (s.digs) s.digs *= sp; }
   s.range *= 1 + 0.025 * Math.min(REACH_MAX, r); s.pw = pw;
   for (const x of pk || []) PERKS[x]?.a(s, k); if (cb) COMBOS[cb].a(s, k);
   return s;
 }
+export const reaches = k => k !== 'robber' && k !== 'raven';   // for these two reach means nothing
 export const AIMS = ['first', 'strong', 'close', 'last'];
 const SELL = 0.7;
 
@@ -525,6 +560,10 @@ export function endWave(st) {
   for (const q of st.P) {
     pay(q, Math.round((18 + st.wave * 4) * (0.6 + 0.4 * st.share)));
     if (q.mod.interest) { const g = Math.min(120, Math.floor(q.gold * 0.1)); pay(q, g); }
+    for (const t of st.T) if (t.o === q.seat && t.k === 'robber') {   // the raiders' chest, the counting house's interest
+      if (t.s.pays) { const g = Math.min(t.s.most, Math.floor(q.gold * t.s.pays)); if (g > 0) { pay(q, g); t.done = (t.done || 0) + g; st.ev.push(['dug', t.x, t.y, g, t.o]); } }
+      if (t.s.chest && st.wave % t.s.chest === 0) { st.L.push({ id: st.id++, x: t.x, y: t.y + 40, rar: rarityRoll(st, 0.1), left: 30 }); }
+    }
     if (q.mod.oath) st.lives = Math.min(st.max + 10, st.lives + q.mod.oath);
     q.h.max = heroMax(st, q);
   }
@@ -551,7 +590,7 @@ function buy(st, q, i) {
 // ---------- the story's goals ----------
 function goalMet(st, [k, v]) {
   const L = st.log, K = L.kinds; if (k === 'full') return st.lives >= v; if (k === 'early') return !L.leak || L.leak >= v; if (k === 'hero') return !L.fell; if (k === 'kinds') return Object.keys(K).length >= v; if (k === 'no') return !K[v];
-  if (k === 'magic') return !K.pyre && !K.frost && !K.storm && !K.soul; if (k === 'steel') return !K.bolt && !K.crypt && !K.gibbet && !K.mortar; if (k === 'few') return L.max <= v; if (k === 'links') return L.links >= v; if (k === 'call') return st.early >= v; return L.boss > 0 && L.boss <= v;
+  if (k === 'magic') return !K.pyre && !K.frost && !K.storm && !K.soul && !K.knell && !K.mirror; if (k === 'steel') return !K.bolt && !K.crypt && !K.gibbet && !K.mortar && !K.raven; if (k === 'few') return L.max <= v; if (k === 'links') return L.links >= v; if (k === 'call') return st.early >= v; return L.boss > 0 && L.boss <= v;
 }
 const ranksOf = t => t.rk ? t.rk[0] + t.rk[1] + t.rk[2] : 0;
 export function scoreOf(st) { const w = st.phase === 'wave' || st.phase === 'over' && st.lives <= 0 ? st.wave - 1 : st.wave, l = Math.max(0, st.lives), full = st.phase === 'over' && l > 0; return { w, l: full ? l : 0, e: st.early, sum: w * SCORE.wave + (full ? l * SCORE.life : 0) + st.early * SCORE.early }; }
@@ -584,10 +623,16 @@ function hurt(st, e, dmg, type, q, src) {
   if (mod.shatter && e.slowT > st.t) dmg *= 1 + mod.shatter;
   if (e.sh > 0) { const a = Math.min(e.sh, dmg); e.sh -= a; dmg -= a; if (e.sh <= 0) st.ev.push(['brk', e.x | 0, e.y | 0]); }
   const real = Math.min(dmg, e.hp); e.hp -= dmg; if (q) q.dmg += real; if (src?.id) src.done = (src.done || 0) + real;
+  if (src?.id && !src.echo && real > 0) for (const t of st.T) if (t.s.blood && d2(t.x, t.y, e.x, e.y) < t.r2) { bleed(st, t, e, dmg * t.s.blood, type, q); break; }
   if (src === 'hero' && q?.mod.leech && !q.h.dead) q.h.hp = Math.min(q.h.max, q.h.hp + real * q.mod.leech);
   if (e.hp > 0 && exec && !MOBS[e.k].boss && e.hp < e.max * exec) e.hp = 0;
   if (e.hp <= 0) kill(st, e, q, T); else if (T?.numb && Math.random() < T.numb) stun(st, e, 0.6);
   return real;
+}
+function bleed(st, t, e, dmg, type, q) {
+  const o = st.E.filter(o => o !== e && !o.dead && visible(st, o) && d2(o.x, o.y, e.x, e.y) < 85 * 85).slice(0, 4); if (!o.length) return;
+  const cut = { id: t.id, s: {}, done: 0, echo: 1 }; for (const x of o) hurt(st, x, dmg, type, q, cut); t.done = (t.done || 0) + cut.done;
+  if (!(t.seen > st.t)) { t.seen = st.t + 0.25; st.ev.push(['bleed', e.x | 0, e.y | 0, ...o.flatMap(x => [x.x | 0, x.y | 0])]); }
 }
 function kill(st, e, q, T) {
   if (e.dead) return; const m = MOBS[e.k];
@@ -667,7 +712,7 @@ function relink(st) {
 function toughen(st, t) { for (const u of t.u) { const m = unitHp(st.P[t.o], t); u.hp += Math.max(0, m - u.max); u.max = m; } }
 // a rank on a finished tower. Every fifth in a track brings a choice of perk, which has to be made before the next rank
 export function rank(st, seat, id, tr) {
-  const q = st.P[seat], t = st.T.find(x => x.id === id); if (!t || t.o !== seat || !t.form || t.of || !TRACKS[tr] || tr === 2 && t.rk?.[2] >= REACH_MAX) return false;
+  const q = st.P[seat], t = st.T.find(x => x.id === id); if (!t || t.o !== seat || !t.form || t.of || !TRACKS[tr] || tr === 2 && (t.rk?.[2] >= REACH_MAX || !reaches(t.k))) return false;
   const c = priceOf(q, rankCost(tr, t.rk?.[tr] || 0)); if (q.gold < c) return false;
   q.gold -= c; q.spent += c; t.worth += c; (t.rk ||= [0, 0, 0])[tr]++;
   if (t.rk[tr] % 5 === 0) { const pool = PERK_IDS.filter(p => PERKS[p].f(t.k, t.form) && !t.pk.includes(p)), o = []; while (pool.length && o.length < 3) o.push(pool.splice(rnd(pool.length), 1)[0]); if (o.length) t.of = o; }
@@ -689,7 +734,7 @@ export function upgrade(st, seat, id, form) {
 }
 function sell(st, seat, id) {
   const i = st.T.findIndex(x => x.id === id), t = st.T[i]; if (!t || t.o !== seat) return;
-  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.X = st.X.filter(x => x.tw !== t || x.k !== 'th'); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
+  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.X = st.X.filter(x => (x.tw.of_ || x.tw) !== t || x.k !== 'th'); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
 }
 function auras(st) {
   // in the fog a tower only sees far while a hero is near it
@@ -710,6 +755,28 @@ function targets(st, t, n) {
   const by = [(a, b) => left(a) - left(b), (a, b) => b.hp - a.hp, (a, b) => d2(t.x, t.y, a.x, a.y) - d2(t.x, t.y, b.x, b.y), (a, b) => left(b) - left(a)][t.aim];
   return c.sort(by).slice(0, n);
 }
+// whoever is holding this monster lets go of it
+function free(o) { for (const b of o.by) { if (b.foe === o) b.foe = null; if (b.foes) b.foes = b.foes.filter(x => x !== o); } o.by = []; }
+function dig(st, t, dt, q) {
+  const s = t.s; if (st.phase !== 'wave') return; if (t.day !== st.wave) { t.day = st.wave; t.nth = 0; t.cd = s.rate * 0.5; }
+  if (t.nth >= Math.round(s.digs) || (t.cd -= dt * (1 + t.haste)) > 0) return;
+  t.cd = s.rate; t.nth++; const g = Math.round(s.dig * (1 + t.buff) * (1 + (q.mod.gold || 0))); pay(q, g); t.done = (t.done || 0) + g; st.ev.push(['dug', t.x, t.y, g, t.o]);
+}
+// a mirror: a second tower standing in its place, with the numbers of the one beside it
+const NOCOPY = ['eye', 'crypt', 'robber', 'mirror'];
+function reflect(st, t, dt) {
+  if (t.mtv !== st.tv) {
+    t.mtv = st.tv; const was = t.m || [];
+    t.m = st.T.filter(o => !NOCOPY.includes(o.k) && d2(o.x, o.y, t.x, t.y) < COMBO_AT ** 2).sort((a, b) => d2(a.x, a.y, t.x, t.y) - d2(b.x, b.y, t.x, t.y)).slice(0, 1 + (t.s.two || 0)).map(o => {
+      const s = { ...statsFor(o.k, o.lv, o.form, null, o.pk, '') }, m = was.find(m => m.src === o) || { id: t.id, o: t.o, x: t.x, y: t.y, src: o, of_: t, cd: 0.5, fz: 3, done: 0, u: [], n: 0 };
+      for (const x of ['dmg', 'burn', 'dps', 'burst', 'wisp', 'reap']) if (s[x]) s[x] *= t.s.share;
+      const far = 1 + 0.025 * Math.min(REACH_MAX, t.rk?.[2] || 0); return Object.assign(m, { s, k: o.k, lv: o.lv, form: o.form, aim: o.aim, cb: '', range: s.range * far * (1 + (st.P[t.o].mod.range || 0)) });
+    });
+    for (const m of was) if (!t.m.includes(m)) st.X = st.X.filter(x => x.tw !== m || x.k !== 'th');
+  }
+  const fog = t.r2 / (t.range * t.range);
+  for (const m of t.m) { Object.assign(m, { buff: t.buff, haste: t.haste, cry: t.cry, r2: m.range * m.range * fog, aim: m.src.aim }); if (m.k === 'soul') m.n = m.form === 'b' ? 0 : m.src.n || 0; stepTower(st, m, dt * (t.s.back || 1)); t.done = (t.done || 0) + m.done; m.done = 0; }
+}
 // souls let loose by a Wisp Host: each one finds the nearest monster by itself
 function wisps(st, t, e) {
   const q = st.P[t.o], c = st.E.filter(o => o !== e && !o.dead && o.y > 0 && visible(st, o) && d2(o.x, o.y, e.x, e.y) < 420 * 420).sort((a, b) => d2(a.x, a.y, e.x, e.y) - d2(b.x, b.y, e.x, e.y)).slice(0, t.s.pair ? 2 : 1);
@@ -721,6 +788,8 @@ function stepTower(st, t, dt) {
   if (t.off > st.t) return;   // knocked out by a boss
   if (t.wilt > st.t) dt *= 0.4;   // withered: everything it does takes longer
   if (t.k === 'crypt') return stepCrypt(st, t, dt);
+  if (t.k === 'robber') return dig(st, t, dt, q);
+  if (t.k === 'mirror') return reflect(st, t, dt);
   t.cd -= dt * (1 + t.haste + (q.mod.rate || 0) + (t.cb && q.mod.linked || 0) + (st.candle > st.t && q.mod.candle || 0) + (t.cry > st.t ? 0.35 : 0));
   const dm = (s.dmg || 0) * (1 + t.buff);
   if (s.freeze) { t.fz -= dt; if (t.fz <= 0) { let n = 0; for (const e of st.E) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { stun(st, e, s.freeze); e.ice = st.t + s.freeze; n++; } if (n) { t.fz = 5 / (s.back || 1); st.ev.push(['ice', t.x, t.y, Math.round(t.range)]); } else t.fz = 0.2; } }
@@ -738,6 +807,21 @@ function stepTower(st, t, dt) {
     if (mine.length >= s.beds) { const old = mine.reduce((a, b) => b.t < a.t ? b : a); if (old.t - st.t > s.rate + 1) return; old.t = st.t + s.dur; old.r = s.pool; old.dps = s.dps * (1 + t.buff); return; }
     let best = null, bs = 0; for (const [i, r] of ROADS[st.map].entries()) for (let d = 60; d < r.len - 60; d += 26) { const [x, y] = roadAt(r, d, 0); if (y < 20 || d2(x, y, t.x, t.y) > t.r2) continue; const gap = Math.min(170 * 170, ...mine.map(m => d2(x, y, m.x, m.y))); if (gap > bs) { bs = gap; best = [x, y]; } }
     if (best) { st.X.push({ x: best[0], y: best[1], r: s.pool, dps: s.dps * (1 + t.buff), type: 'plague', k: 'th', t: st.t + s.dur, q, tw: t, nx: 0 }); st.ev.push(['grow', best[0] | 0, best[1] | 0]); } return;
+  }
+  if (t.k === 'raven') {
+    const dive = (o, f) => { const dmg = dm * f * (MOBS[o.k].fly ? 2 : 1) * (s.feast && o.by.length ? 1 + s.feast : 1), far = Math.sqrt(d2(t.x, t.y, o.x, o.y)) / 900 + 0.12; st.ev.push(['raven', t.id, o.id, Math.round(far * 100)]); st.later.push({ at: st.t + far, fn: () => hurt(st, o, dmg, 'steel', q, t) }); };
+    if (s.carry && (t.fz -= s.rate) <= 0) {
+      const o = targets(st, t, 99).find(o => !MOBS[o.k].boss && !o.carried && !o.lift && o.d > ROADS[st.map][o.road].len * 0.3);
+      if (o) { t.fz = s.carry; o.carried = 1; const [x2, y2] = roadAt(ROADS[st.map][o.road], 1, o.lane), far = Math.max(0.8, Math.sqrt(d2(o.x, o.y, x2, y2)) / 520); free(o); o.lift = { t: st.t, for: far, x: o.x, y: o.y, x2, y2 }; st.ev.push(['carry', o.id, Math.round(far * 100)]); }
+    }
+    const got = targets(st, t, s.flock || 1); if (!got.length) { t.cd = 0.2; return; } t.cd = s.rate; for (let i = 0; i < (s.flock || 1); i++) dive(got[i % got.length], 1); return;
+  }
+  if (t.k === 'knell') {
+    const in_ = st.E.filter(o => !o.dead && o.y > -10 && visible(st, o) && d2(t.x, t.y, o.x, o.y) < t.r2); if (!in_.length) { t.cd = 0.1; return; }
+    t.cd = s.rate; if (t.day !== st.wave) { t.day = st.wave; t.n = 0; } const f = s.grow ? Math.min(3, 1 + s.grow * t.n) : 1, scream = s.fear && (t.nth = (t.nth || 0) + 1) % 3 === 0; t.n = (t.n || 0) + 1;
+    st.ev.push(['toll', t.x, t.y, Math.round(Math.sqrt(t.r2)), scream ? 1 : 0, Math.round(f * 10)]);
+    for (const o of in_) { hurt(st, o, dm * f, 'magic', q, t); if (scream && !o.dead && !MOBS[o.k].boss && !(o.calm > st.t)) { o.fear = st.t + s.fear * (o.elite ? 0.6 : 1); o.calm = st.t + s.fear + 4; free(o); } }
+    return;
   }
   const want = s.multi ? s.multi + (q.mod.strings || 0) : t.k === 'bolt' && !s.pierce ? 1 + (q.mod.strings || 0) : 1;
   const aim = targets(st, t, want); if (!aim.length) { t.cd = 0.08; return; }
@@ -782,7 +866,7 @@ function stepTower(st, t, dt) {
       st.later.push({ at: st.t + time, fn: () => { if (!b.dead) { st.ev.push(['crushed', b.x | 0, b.y | 0]); hurt(st, b, dm + b.hp * (boss ? 0.03 : s.crush), 'steel', q, t); } } }); return;
     }
     const got = targets(st, t, 99).filter(o => !(o.hooked > st.t) && o.d > 60).slice(0, s.hooks || 1); if (!got.length) { t.cd = 0.1; return; }
-    for (const o of got) { o.hooked = st.t + 4.5; st.ev.push(['hook', t.id, o.id]); st.later.push({ at: st.t + 0.18, fn: () => { if (o.dead) return; hurt(st, o, dm, 'steel', q, t); if (o.dead) return; o.pull = s.hook * (MOBS[o.k].boss ? 0.25 : o.elite ? 0.6 : 1); for (const b of o.by) { if (b.foe === o) b.foe = null; if (b.foes) b.foes = b.foes.filter(x => x !== o); } o.by = []; if (s.chill) { stun(st, o, 1.3); o.ice = o.stun; } } }); }
+    for (const o of got) { o.hooked = st.t + 4.5; st.ev.push(['hook', t.id, o.id]); st.later.push({ at: st.t + 0.18, fn: () => { if (o.dead) return; hurt(st, o, dm, 'steel', q, t); if (o.dead) return; o.pull = s.hook * (MOBS[o.k].boss ? 0.25 : o.elite ? 0.6 : 1); free(o); if (s.chill) { stun(st, o, 1.3); o.ice = o.stun; } } }); }
     return;
   }
   if (t.k === 'mortar') {
@@ -913,6 +997,7 @@ function stepMob(st, e, dt) {
   if (e.burn) { if (e.burn.t > st.t) { const did = hurt(st, e, e.burn.dps * dt, 'magic', e.burn.q, 'dot'); if (e.burn.tw) e.burn.tw.done += did; if (e.dead) return; } else e.burn = null; }
   if (e.pois) { if (e.pois.t > st.t) { const did = hurt(st, e, e.pois.dps * dt, 'plague', e.pois.q, 'dot'); if (e.pois.tw) e.pois.tw.done += did; if (e.dead) return; } else e.pois = null; }
   if ((m.regen || e.af.includes('vamp')) && !e.burn && !e.pois && (e.healed = e.healed || 0) < e.max) { const g = Math.min(e.max - e.hp, e.max * 0.02 * dt); e.hp += g; e.healed += g; }
+  if (e.lift) { const L = e.lift, v = Math.min(1, (st.t - L.t) / L.for); e.x = L.x + (L.x2 - L.x) * v; e.y = L.y + (L.y2 - L.y) * v; e.mv = 0; if (v >= 1) { e.lift = null; e.d = 1; } return; }   // in the Great Raven's claws
   if (e.pull > 0) { const v = Math.min(e.pull, 420 * dt); e.pull -= v; e.d = Math.max(1, e.d - v); const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y; e.mv = 0; return; }   // on a hook
   if (e.stun > st.t || e.up > st.t) return;
   if (!m.boss && (m.drum || m.bless || m.raise) && e.y > 0) aid(st, e, dt, m);
@@ -936,6 +1021,7 @@ function stepMob(st, e, dt) {
     return;
   }
   e.mv = 1; const sl = e.slowT > st.t ? 1 - e.slow : 1;
+  if (e.fear > st.t) { e.d = Math.max(1, e.d - e.sp * sl * 1.4 * dt); const [x, y, dx] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y; if (Math.abs(dx) > 0.25) e.face = dx > 0 ? -1 : 1; return; }   // running from the bell
   e.d += e.sp * sl * (e.rush > st.t ? 1.5 : 1) * (m.rage ? 1 + 0.9 * (1 - e.hp / e.max) : m.dash && e.hp >= e.max ? 2 : 1) * dt; const road = ROADS[st.map][e.road], [x, y, dx] = roadAt(road, e.d, e.lane); e.x = x; e.y = y; if (Math.abs(dx) > 0.25) e.face = dx > 0 ? 1 : -1;
   if (e.d >= road.len - 45) {
     e.dead = true; e.gone = true; for (const b of e.by) if (b.foe === e) b.foe = null;
@@ -1005,7 +1091,7 @@ function tick(st, dt) {
   while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite, from: s.from, pack: s.pack }); }
   if ((st.auraT -= dt) <= 0) { st.auraT = 0.25; auras(st); reveal(st); }
   for (const t of st.T) stepTower(st, t, dt);
-  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2 || x.k === 'th' && MOBS[e.k].fly) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); if (x.wild) burn(st, e, x.wild, x.q, x.tw); } } }
+  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2 || x.k === 'th' && MOBS[e.k].fly) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (x.tw?.of_) { if (!(e.glass > st.t)) { e.glass = st.t + 0.2; x.tw.done += hurt(st, e, x.dps * 0.25, 'plague', x.q, 'dot'); if (e.dead) continue; } } else if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); if (x.wild) burn(st, e, x.wild, x.q, x.tw); } } }
   st.X = st.X.filter(x => x.t > st.t);
   for (const u of st.S) if (!u.dead) stepUnit(st, u, dt);
   for (const q of st.P) stepHero(st, q, dt);
@@ -1058,7 +1144,7 @@ export function input(st, seat, i) {
 
 // ---------- computer players ----------
 // They build where the road is longest within reach, mix towers, upgrade before spreading out, and walk the hero to trouble.
-const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0.9, eye: 0.25, gibbet: 0.55, mortar: 0.7, soul: 0.8, thorn: 0.8 };
+const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0.9, eye: 0.25, gibbet: 0.55, mortar: 0.7, soul: 0.8, thorn: 0.8, robber: 0.3, raven: 0.7, knell: 0.65, mirror: 0.3 };
 const cover = {};
 function coverage(map, [x, y], range) { const key = [map, x, y, Math.round(range / 10)].join(); return cover[key] ??= coverXY(map, x, y, range); }
 export function botInput(st, seat) {
@@ -1089,11 +1175,11 @@ export function botInput(st, seat) {
   if (plots.length && mine.length < wantN) {
     let k = null;
     if (!count('eye') && st.wave >= veil - 2 && mine.length >= 2) k = 'eye';
-    else { const w = TOWER_IDS.filter(x => x !== st.day?.ban && (x !== 'eye' || (lv > 3 && count('eye') < 2 && st.T.length > 6))).map(x => [x, PLAN[x] / (1 + count(x)) * (lv > 2 ? 0.8 + Math.random() * 0.4 : Math.random())]).sort((a, b) => b[1] - a[1]); k = q.next || w[0][0]; }
+    else { const w = TOWER_IDS.filter(x => x !== st.day?.ban && (x !== 'eye' || (lv > 3 && count('eye') < 2 && st.T.length > 6)) && (x !== 'robber' || st.wave < 7) && (x !== 'mirror' || mine.length > 2)).map(x => [x, PLAN[x] / (1 + count(x)) * (lv > 2 ? 0.8 + Math.random() * 0.4 : Math.random())]).sort((a, b) => b[1] - a[1]); k = q.next || w[0][0]; }
     q.next = k; const c = priceOf(q, TOWERS[k].lv[0].cost);
     if (q.gold >= c) {
       q.next = null; const s = TOWERS[k].lv[0];
-      const val = i => k === 'eye' ? st.T.filter(t => d2(t.x, t.y, ...at[i]) < s.range ** 2).length + Math.random() : coverage(st.map, at[i], s.range) * (lv > 2 ? 0.92 + Math.random() * 0.16 : 0.3 + Math.random());
+      const val = i => k === 'robber' ? -coverage(st.map, at[i], 150) : k === 'mirror' ? Math.max(0, ...st.T.filter(t => !NOCOPY.includes(t.k) && d2(t.x, t.y, ...at[i]) < COMBO_AT ** 2).map(t => t.worth)) + Math.random() : k === 'eye' ? st.T.filter(t => d2(t.x, t.y, ...at[i]) < s.range ** 2).length + Math.random() : coverage(st.map, at[i], s.range) * (lv > 2 ? 0.92 + Math.random() * 0.16 : 0.3 + Math.random());
       return { build: plots.reduce((a, b) => val(b) > val(a) ? b : a), k };
     }
     if (ups.length && mine.length >= 3 && lv < 3) { const u = ups[0]; if (q.gold >= u.c) return { up: u.t.id, form: Math.random() < 0.5 ? 'a' : 'b' }; }
@@ -1103,8 +1189,8 @@ export function botInput(st, seat) {
   // everything is finished: perks, then new plots, then the cheapest useful rank
   const pend = mine.find(t => t.of); if (pend) return { perk: pend.id, v: rnd(pend.of.length) };
   if (lv > 2 && st.xp.length < LAY_MAX && !plots.length && q.gold > priceOf(q, layCost(st.xp.length)) + 300) { const s = layspots(st.map, at)[0]; if (s) return { lay: 1, x: s[0], y: s[1] }; }
-  const done = mine.filter(t => t.form && t.k !== 'eye'); if (!done.length) return null;
-  const t = done.reduce((a, b) => (b.done + 1) / (1 + ranksOf(b)) > (a.done + 1) / (1 + ranksOf(a)) ? b : a), rk = t.rk || [0, 0, 0], tr = rk[0] <= rk[1] * 1.4 + 1 ? 0 : rk[2] < Math.min(REACH_MAX, rk[1] / 2) ? 2 : 1;
+  const done = mine.filter(t => t.form && t.k !== 'eye' && t.k !== 'robber'); if (!done.length) return null;
+  const t = done.reduce((a, b) => (b.done + 1) / (1 + ranksOf(b)) > (a.done + 1) / (1 + ranksOf(a)) ? b : a), rk = t.rk || [0, 0, 0], tr = rk[0] <= rk[1] * 1.4 + 1 ? 0 : rk[2] < Math.min(REACH_MAX, rk[1] / 2) && reaches(t.k) ? 2 : 1;
   return q.gold >= priceOf(q, rankCost(tr, rk[tr])) ? { rank: t.id, tr } : null;
 }
 
@@ -1120,6 +1206,7 @@ export function snapshot(st, seat, frame, to = seat) {   // to: whose screen it 
   s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), r0(o.h.x), r0(o.h.y), r0(o.h.hp / o.h.max * 100), (o.h.face < 0 ? 1 : 0) | (o.h.mv ? 2 : 0) | (o.h.sw > st.t ? 4 : 0) | (o.h.cast > st.t ? 8 : 0), r0(o.h.dead), o.hl, Math.floor(o.gold), o.offer ? 1 : 0]);
   s.X = []; for (const x of st.X) s.X.push(r0(x.x), r0(x.y), r0(x.r), x.k === 'fi' ? 1 : x.k === 'th' ? x.tw.s.rose ? 3 : 2 : 0, r0((x.t - st.t) * 10));
   const so = []; for (const t of st.T) if (t.s.souls) so.push(t.id, t.n || 0); if (so.length) s.so = so;
+  const mi = []; for (const t of st.T) if (t.k === 'mirror') mi.push([t.id, ...(t.m || []).map(m => m.src.id)]); if (mi.length) s.mi = mi;
   if (st.B) s.B = [st.B.k, st.B.x, st.B.y, st.B.r];
   s.L = []; for (const l of st.L) s.L.push(l.id, r0(l.x), r0(l.y), l.rar);
   if (st.sentTv?.[to] !== st.tv || frame % 30 === 0) {   // towers only when something changed, and now and then to be safe

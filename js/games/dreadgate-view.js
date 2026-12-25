@@ -4,7 +4,7 @@ import { h, btn, COLORS } from '../ui.js';
 import { sfx, buzz, playSound, preloadSounds, loopSound, isMuted } from '../sfx.js';
 import { asset } from '../assets.js';
 import { pacer } from '../rt.js';
-import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, nextBoss, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots, RUSH, RUSH_GOLD, RUSH_REST, TWISTS, WARES, WARE_IDS, warePrice, BOOK_PLUS, bookNeed } from './dreadgate-core.js';
+import { W, H, MAPS, ROADS, MOBS, MOB_IDS, AFFIX, AFFIX_IDS, TOWERS, TOWER_IDS, statOf, HEROES, HERO_IDS, TWO_AT, TREE, TREE_IDS, cleanTree, treeCost, RELICS, RELIC_IDS, DIFFS, WAVES, waveFor, nextBoss, roadAt, nearRoad, lanesFor, TRACKS, REACH_MAX, rankCost, reaches, PERKS, COMBOS, COMBO_IDS, COMBO_AT, comboOf, statsFor, GEAR, GEAR_IDS, SLOTS, gearMods, gearSays, canWear, dropFor, RULES, SCORE, dailyOf, LAY_MAX, layCost, canLay, layspots, RUSH, RUSH_GOLD, RUSH_REST, TWISTS, WARES, WARE_IDS, warePrice, BOOK_PLUS, bookNeed } from './dreadgate-core.js';
 import { ACTS, CHAPTERS, GOALS } from './dreadgate-story.js';
 import { PACKS, packsAt, packCost } from './dreadgate-versus.js';
 import { CUT, SIZES } from './dreadgate-art.js';
@@ -21,9 +21,9 @@ const UNIT = ['u_bones1', 'u_dread', 'u_revenant', 'u_bones', 'u_bones3', 'u_thr
 const RAR = ['', '#7ea6ff', '#f3d45c', '#e08a3c'], RNAME = ['', 'Magic', 'Rare', 'Unique'];
 // the light over a chest, made in Blender: 24 frames of white light, coloured once for each rarity
 const beams = {}, litAt = {}, beamOf = r => { const im = img('beam'); if (beams[r] || !im) return beams[r]; const c = beams[r] = document.createElement('canvas'), g = c.getContext('2d'); c.width = im.naturalWidth; c.height = im.naturalHeight; g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = RAR[r]; g.fillRect(0, 0, c.width, c.height); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.4; g.drawImage(im, 0, 0); return c; };
-const TINT = { bolt: '#d6d3cc', pyre: '#ff8a3d', frost: '#8fdcff', crypt: '#c9e6b8', storm: '#b79bff', plague: '#a5e04b', eye: '#ff5a6e', gibbet: '#cbb59a', mortar: '#e8d8b8', soul: '#4fe0c8', thorn: '#d0465a' };
-const CTINT = { shatter: '#8fdcff', wildfire: '#ff8a3d', blackice: '#a9b8ff', firearrows: '#ff9a4a', graverot: '#a5e04b', stormeye: '#d08bff', hellguard: '#ff6a3c', blight: '#b8e04b', scald: '#ffb08a', marksman: '#f3d45c', coldguard: '#a8e4ff', warband: '#e0c8ff', galvanised: '#c9a6ff', chillfog: '#a8e8c8', beacon: '#ffc46a', meathook: '#a8d8ff', powder: '#ff8a4a', lastrites: '#7fe8d4', nightshade: '#c8e05a' };
-export const SOUNDS = ['bolt', 'siege', 'fire', 'meteor', 'zap', 'judge', 'ice', 'plague', 'build', 'upgrade', 'die1', 'die2', 'die3', 'horn', 'boss', 'leak', 'gold', 'relic', 'level', 'slam', 'raise', 'win', 'lose', 'hook', 'mortar', 'soul', 'thorn'];
+const TINT = { bolt: '#d6d3cc', pyre: '#ff8a3d', frost: '#8fdcff', crypt: '#c9e6b8', storm: '#b79bff', plague: '#a5e04b', eye: '#ff5a6e', gibbet: '#cbb59a', mortar: '#e8d8b8', soul: '#4fe0c8', thorn: '#d0465a', robber: '#f3c45c', raven: '#a9b4c8', knell: '#e8c06a', mirror: '#a9d4ff' };
+const CTINT = { shatter: '#8fdcff', wildfire: '#ff8a3d', blackice: '#a9b8ff', firearrows: '#ff9a4a', graverot: '#a5e04b', stormeye: '#d08bff', hellguard: '#ff6a3c', blight: '#b8e04b', scald: '#ffb08a', marksman: '#f3d45c', coldguard: '#a8e4ff', warband: '#e0c8ff', galvanised: '#c9a6ff', chillfog: '#a8e8c8', beacon: '#ffc46a', meathook: '#a8d8ff', powder: '#ff8a4a', lastrites: '#7fe8d4', nightshade: '#c8e05a', treasure: '#f3d45c', carrion: '#c8d0e0', requiem: '#8fe8d4', prism: '#c4c8ff' };
+export const SOUNDS = ['bolt', 'siege', 'fire', 'meteor', 'zap', 'judge', 'ice', 'plague', 'build', 'upgrade', 'die1', 'die2', 'die3', 'horn', 'boss', 'leak', 'gold', 'relic', 'level', 'slam', 'raise', 'win', 'lose', 'hook', 'mortar', 'soul', 'thorn', 'raven', 'toll', 'dig', 'glass'];
 
 const KEY = 'gn.dreadgate';
 export function loadSave() { try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1) return s; } catch { } return { v: 1, stars: {}, best: {}, hero: 'warden' }; }
@@ -71,6 +71,7 @@ export function mountDreadgate(el, ctx) {
   const g = cv.getContext('2d'), dark = document.createElement('canvas'), dg = dark.getContext('2d');
   let S = 1, DPR = 1, alive = true, raf = 0, cur = null, prev = null, towers = [], base = null, baseKey = '', sel = null, pickK = null, aim = false, rally = 0, at = 0, now = 0, clock = 0, bloom = null, doneSeen = false, lastMap = -1;
   const pace = pacer(15), fx = [], shots = [], nums = [], lights = [];
+  let shop = null;   // the open build panel, kept while it is open so a swipe or a hover isn't cut short
   const seen = { panel: '', side: '', top: '', over: '' };
   let shake = 0, flash = 0, pickF = '', music = null, card = '', treeSel = ['war', 0], gearSel = null, gearHero = '', drop = null, later = 0, lay = null, xp = [], spotsAt = '', spotList = [];
   const pings = [], cries = [], plots = map => xp.length ? [...MAPS[map].plots, ...xp] : MAPS[map].plots;
@@ -86,15 +87,15 @@ export function mountDreadgate(el, ctx) {
 
   // the field keeps its 3:4 shape; portrait puts the controls under it, landscape on both sides
   function layout() {
-    const r = wrap.getBoundingClientRect(), wide = r.width > r.height * 1.05; wrap.classList.toggle('wide', wide);
+    const r = wrap.getBoundingClientRect(), wide = r.width > r.height * 1.05; wrap.classList.toggle('wide', wide); wrap.classList.toggle('tall', r.height > 780);
     const availW = wide ? r.width - 572 : r.width, availH = wide ? r.height - 50 : r.height - 46 - Math.max(172, Math.min(230, r.height * 0.27));
-    const fw = Math.max(200, Math.min(availW, availH * W / H)); field.style.width = fw + 'px'; field.style.height = fw * H / W + 'px';
+    const fw = Math.max(200, Math.min(availW, availH * W / H)); field.style.width = fw + 'px'; field.style.height = fw * H / W + 'px'; wrap.style.setProperty('--pw', Math.max(270, Math.min(460, r.width - fw - 300)) + 'px'); shop = null; seen.panel = '';
     DPR = Math.min(2, devicePixelRatio || 1); const pw = Math.min(1300, Math.round(fw * DPR)); cv.width = pw; cv.height = Math.round(pw * H / W); S = pw / W; dark.width = Math.ceil(W / 5); dark.height = Math.ceil(H / 5); baseKey = '';
   }
   const ro = new ResizeObserver(layout); ro.observe(wrap); layout();
 
   // ---------- sound: each kind at most every so often, so a busy screen doesn't turn to noise ----------
-  const last = {}, GAP = { soul: 130, thorn: 1200, hook: 160, bolt: 90, fire: 140, zap: 150, ice: 900, plague: 220, die1: 90, die2: 90, die3: 90, gold: 250 }, VOL = { hook: 0.32, mortar: 0.4, soul: 0.2, thorn: 0.3, bolt: 0.16, fire: 0.24, zap: 0.24, ice: 0.22, plague: 0.22, siege: 0.4, judge: 0.45, meteor: 0.5, die1: 0.22, die2: 0.22, die3: 0.22, build: 0.55, upgrade: 0.55, sell: 0.4, horn: 0.5, boss: 0.7, leak: 0.6, relic: 0.55, level: 0.45, slam: 0.6, raise: 0.5, win: 0.7, lose: 0.7, gold: 0.3 };
+  const last = {}, GAP = { raven: 420, toll: 700, dig: 300, glass: 1500, soul: 130, thorn: 1200, hook: 160, bolt: 90, fire: 140, zap: 150, ice: 900, plague: 220, die1: 90, die2: 90, die3: 90, gold: 250 }, VOL = { raven: 0.2, toll: 0.3, dig: 0.3, glass: 0.16, hook: 0.32, mortar: 0.4, soul: 0.2, thorn: 0.3, bolt: 0.16, fire: 0.24, zap: 0.24, ice: 0.22, plague: 0.22, siege: 0.4, judge: 0.45, meteor: 0.5, die1: 0.22, die2: 0.22, die3: 0.22, build: 0.55, upgrade: 0.55, sell: 0.4, horn: 0.5, boss: 0.7, leak: 0.6, relic: 0.55, level: 0.45, slam: 0.6, raise: 0.5, win: 0.7, lose: 0.7, gold: 0.3 };
   const FALL = { bolt: 'click', fire: 'pop', zap: 'zap', build: 'place', upgrade: 'good', leak: 'bad', horn: 'alarm', boss: 'boom', slam: 'boom', meteor: 'boom', relic: 'good' };
   const snd = (n, rate) => { const t = performance.now(); if (t - (last[n] || 0) < (GAP[n] || 60)) return; last[n] = t; if (!playSound('dg-' + n, { vol: VOL[n] || 0.4, rate: rate || 0.92 + Math.random() * 0.16 }) && FALL[n] && !['bolt', 'fire'].includes(n)) sfx(FALL[n]); };
 
@@ -119,6 +120,7 @@ export function mountDreadgate(el, ctx) {
   const byId = new Map(), pos = id => { const e = byId.get(id); return e ? [e.x, e.y - (SIZE[MOB_IDS[e.k]] || 60) * 0.35] : null; };
   const tw = id => towers.find(t => t[0] === id), tpos = id => { const t = tw(id); if (!t) return null; const p = plots(cur.map)[t[1]]; return [p[0], p[1] - 70]; };
   const spark = (x, y, n, col, v = 120, life = 0.5, up = 0) => { for (let i = 0; i < n && fx.length < 420; i++) { const a = Math.random() * 6.28, s = v * (0.3 + Math.random()); fx.push({ k: 'p', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7 - up, t: 0, life: life * (0.6 + Math.random() * 0.8), col, r: 2 + Math.random() * 3 }); } };
+  const copied = id => (cur.mi?.find(m => m[0] === id) || []).slice(1);   // what a mirror is copying
   const ring = (x, y, r, col, life = 0.4, w = 5) => fx.push({ k: 'ring', x, y, r, col, t: 0, life, w });
   const text = (x, y, s, col, big) => { if (nums.length < 60) nums.push({ x, y, s, col, big, t: 0 }); };
   function events(list) {
@@ -134,6 +136,11 @@ export function mountDreadgate(el, ctx) {
       else if (k === 'reap') { fx.push({ k: 'reap', x: e[1], y: e[2], t: 0, life: 0.7 }); text(e[1], e[2] - 120, `${e[3]} souls`, '#7fe8d4', 1); snd('soul', 0.6); snd('judge', 0.8); }
       else if (k === 'grow') { spark(e[1], e[2], 6, '#a83a4a', 70, 0.5, 20); snd('thorn'); }
       else if (k === 'briar') { fx.push({ k: 'briar', x: e[1], y: e[2], t: 0, life: e[3] / 10 + 0.3 }); snd('thorn', 0.8); }
+      else if (k === 'dug') { const c = [e[1], e[2]]; text(c[0], c[1] - 84, `+${e[3]}`, '#f3d45c', e[4] === seat); spark(c[0], c[1], 7, '#f3c45c', 90, 0.5, 60); if (e[4] === seat) snd('dig'); }
+      else if (k === 'raven') { const a = tpos(e[1]), b = pos(e[2]); if (a && b) shots.push({ k: 'raven', a: [a[0], a[1] - 26], id: e[2], b, t: 0, life: e[3] / 100, s: Math.random() * 9 }); snd('raven'); }
+      else if (k === 'carry') { fx.push({ k: 'carry', id: e[1], t: 0, life: e[2] / 100 + 0.5 }); snd('raven', 0.6); }
+      else if (k === 'toll') { fx.push({ k: 'toll', x: e[1], y: e[2], r: e[3], col: e[4] ? '#b46bff' : '#ffc46a', w: Math.min(2, e[5] / 14), t: 0, life: 1.1 }); snd('toll', e[4] ? 0.72 : 0.94 + e[5] / 200); }
+      else if (k === 'bleed') { for (let i = 3; i < e.length; i += 2) fx.push({ k: 'cut', a: [e[1], e[2] - 20], b: [e[i], e[i + 1] - 20], t: 0, life: 0.34, s: i % 4 ? 1 : -1 }); snd('glass'); }
       else if (k === 'bloomed') { text(e[1], e[2] - 110, '+1 gate health', '#ff8a9a', 1); ring(e[1], e[2], 80, '#ff5a6e', 0.7, 6); snd('level', 1.2); }
       else if (k === 'spear') { const a = tpos(e[1]); if (a) { fx.push({ k: 'line', a, b: [e[2], e[3]], t: 0, life: 0.28, col: '#ff5a4a', w: 7 }); shake = Math.max(shake, 2); } snd('siege'); }
       else if (k === 'fire') { const a = tpos(e[1]); if (a) shots.push({ k: 'fire', a, b: [e[2], e[3]], t: 0, life: 0.35, r: e[4], boom: 1 }); snd('fire'); }
@@ -258,10 +265,11 @@ export function mountDreadgate(el, ctx) {
     // selection: range rings under the units
     const rangeAt = (x, y, r, col = '#f3d45c') => { g.fillStyle = col + '14'; g.strokeStyle = col + 'aa'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(x, y, r, r, 0, 0, 7); g.fill(); g.stroke(); };
     const T0 = sel?.t ? tw(sel.t) : null;
-    if (T0) { const p = plots(map)[T0[1]]; rangeAt(p[0], p[1], T0[7]);
-      const nx = nextOf(T0); if (nx) { const kd = TOWER_IDS[T0[2]], R = T0[7] / statOf(kd, T0[3], '').range * nx.range; if (Math.abs(R - T0[7]) > 1) { g.setLineDash([14, 10]); g.lineDashOffset = -t * 24; g.strokeStyle = '#8fe08a'; g.lineWidth = 4; g.beginPath(); g.ellipse(p[0], p[1], R, R, 0, 0, 7); g.stroke(); g.setLineDash([]); } }
+    if (T0) { const p = plots(map)[T0[1]], kd0 = TOWER_IDS[T0[2]]; if (reaches(kd0)) rangeAt(p[0], p[1], T0[7]);
+      for (const id of copied(T0[0])) { const o = tw(id), q = o && plots(map)[o[1]]; if (!q) continue; g.strokeStyle = '#a9d4ff'; g.lineWidth = 5; g.setLineDash([10, 8]); g.lineDashOffset = t * 26; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); g.setLineDash([]); g.beginPath(); g.ellipse(q[0], q[1] + 4, 52, 36, 0, 0, 7); g.stroke(); }
+      const nx = reaches(kd0) && nextOf(T0); if (nx) { const kd = TOWER_IDS[T0[2]], R = T0[7] / statOf(kd, T0[3], '').range * nx.range; if (Math.abs(R - T0[7]) > 1) { g.setLineDash([14, 10]); g.lineDashOffset = -t * 24; g.strokeStyle = '#8fe08a'; g.lineWidth = 4; g.beginPath(); g.ellipse(p[0], p[1], R, R, 0, 0, 7); g.stroke(); g.setLineDash([]); } }
        if (T0[11]) { g.strokeStyle = '#c9e6b8'; g.lineWidth = 3; g.beginPath(); g.ellipse(T0[11], T0[12], 30, 14, 0, 0, 7); g.stroke(); } }
-    else if (sel && sel.plot != null) { const p = plots(map)[sel.plot]; if (pickK) rangeAt(p[0], p[1], TOWERS[pickK].lv[0].range * (1 + (cur.me?.mod.range || 0)), TINT[pickK]); g.strokeStyle = '#f3d45c'; g.lineWidth = 4; g.beginPath(); g.ellipse(p[0], p[1], 48 + Math.sin(t * 5) * 2, 34, 0, 0, 7); g.stroke(); if (pickK) { const im = img(TSPR(pickK, 1)); if (im) sprite(im, 1, 0, p[0], p[1] + 27, TH(im, 1), 0, { al: 0.6 }); } }
+    else if (sel && sel.plot != null) { const p = plots(map)[sel.plot]; if (pickK && reaches(pickK)) rangeAt(p[0], p[1], TOWERS[pickK].lv[0].range * (1 + (cur.me?.mod.range || 0)), TINT[pickK]); g.strokeStyle = '#f3d45c'; g.lineWidth = 4; g.beginPath(); g.ellipse(p[0], p[1], 48 + Math.sin(t * 5) * 2, 34, 0, 0, 7); g.stroke(); if (pickK) { const im = img(TSPR(pickK, 1)); if (im) sprite(im, 1, 0, p[0], p[1] + 27, TH(im, 1), 0, { al: 0.6 }); } }
     // everything that stands, back to front
     const Q = [];
     for (const a of towers) { const p = plots(map)[a[1]]; Q.push([p[1] + 12, 0, a, p]); }
@@ -346,6 +354,11 @@ export function mountDreadgate(el, ctx) {
     if (off) { g.strokeStyle = '#b46bff'; g.lineWidth = 3; g.globalAlpha = 0.8; bolt([p[0] - 26, p[1] - 40], [p[0] + 26, p[1] - 10], a[0]); bolt([p[0] + 20, p[1] - 70], [p[0] - 20, p[1] - 30], a[0] + 3); g.globalAlpha = 1; return; }
     if (k === 'pyre' || k === 'storm' || k === 'plague' || k === 'eye' || k === 'frost' || k === 'soul') { const fl = 0.8 + 0.2 * Math.sin(t * (k === 'pyre' ? 11 : 3) + a[0]); lights.push([p[0], p[1] - 40, 130 * fl, k === 'pyre' ? 1 : 0.75]); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3 * fl; g.drawImage(glow(TINT[k]), p[0] - 55, p[1] - hgt * 0.62 - 28, 110, 110); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
     else lights.push([p[0], p[1] - 20, 95, 0.55]);
+    if (k === 'mirror') {   // the tower it copies stands in the glass
+      const id = copied(a[0])[0], o = id && tw(id), oi = o && img(TSPR(TOWER_IDS[o[2]], o[3], o[4])), gh = hgt * 0.42, gy = p[1] + 28 - hgt * 0.3;
+      g.globalCompositeOperation = 'lighter'; if (oi) { const w = Math.min(34, gh * oi.naturalWidth / oi.naturalHeight), hh = w * oi.naturalHeight / oi.naturalWidth; g.globalAlpha = 0.55 + 0.2 * Math.sin(t * 2.2 + a[0]); g.save(); g.translate(p[0], gy); g.scale(-1, 1); g.drawImage(oi, -w / 2, -hh, w, hh); g.restore(); }
+      g.globalAlpha = 0.28; g.drawImage(glow(a[4] === 2 ? '#ff2a3a' : '#a9d4ff'), p[0] - 42, p[1] + 28 - hgt * 0.95, 84, hgt * 0.8); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+    }
     const held = k === 'soul' && cur.so ? cur.so[cur.so.indexOf(a[0]) + 1] : 0, wi = held && img('x_wisp');   // the souls it holds circle the lantern: one for every four
     if (wi) { g.globalCompositeOperation = 'lighter'; for (let i = 0, n = Math.ceil(held / 4); i < n; i++) { const an = i / n * 6.283 + t * 1.3, x = p[0] + Math.cos(an) * 46, y = p[1] - hgt * 0.5 + Math.sin(an) * 17 - i % 2 * 12; g.globalAlpha = 0.6 + 0.35 * Math.sin(an); g.save(); g.translate(x, y); if (Math.sin(an) > 0) g.scale(-1, 1); g.drawImage(wi, -17, -11, 34, 22); g.restore(); } g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
   }
@@ -384,19 +397,26 @@ export function mountDreadgate(el, ctx) {
     g.imageSmoothingEnabled = true; g.drawImage(dark, 0, 0, W, H);
     if (fog) for (let i = 0; i < 7; i++) { const x = (i * 211 + now * (14 + i * 3)) % (W + 500) - 250, y = 90 + i * 165; g.globalAlpha = 0.2; g.drawImage(glow('#9fb0bd', 64), x - 260, y - 90, 520, 200); } g.globalAlpha = 1;
   }
+  // a bird facing right in four frames of one wingbeat; the second pass lifts black feathers off the dark ground
+  function bird(name, x, y, w, left, beat) {
+    const im = img(name); if (!im) return; const fw = im.naturalWidth / 4, f = [0, 1, 2, 3][Math.floor(beat) % 4], hh = w * im.naturalHeight / fw; g.save(); g.translate(x, y); if (left) g.scale(-1, 1);
+    const al = g.globalAlpha; g.globalCompositeOperation = 'lighter'; g.globalAlpha = al * 0.32; g.drawImage(glow('#8fa8d8'), -w * 0.6, -w * 0.5, w * 1.2, w); g.globalCompositeOperation = 'source-over'; g.globalAlpha = al; g.drawImage(im, f * fw, 0, fw, im.naturalHeight, -w / 2, -hh / 2, w, hh);
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = al * 0.3; g.drawImage(im, f * fw, 0, fw, im.naturalHeight, -w / 2, -hh / 2, w, hh); g.restore();
+  }
   function drawFx(dt, t) {
     g.globalCompositeOperation = 'lighter';
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]; s.t += dt; const e = s.id != null ? pos(s.id) : null; if (e) s.b = e; const v = Math.min(1, s.t / s.life), arc = s.k === 'vial' ? Math.sin(v * Math.PI) * 90 : s.k === 'skull' ? Math.sin(v * Math.PI) * 230 : s.k === 'wisp' ? Math.sin(v * 9 + s.s) * 16 * (1 - v) : s.k === 'fire' ? Math.sin(v * Math.PI) * 34 : 0;
       const x = s.a[0] + (s.b[0] - s.a[0]) * v, y = s.a[1] + (s.b[1] - s.a[1]) * v - arc, an = Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]);
       if (s.k === 'bolt' || s.k === 'arrow') { g.strokeStyle = s.k === 'bolt' ? '#e8dcc0' : '#d9f2c2'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(x - Math.cos(an) * 24, y - Math.sin(an) * 24); g.lineTo(x, y); g.stroke(); }
+      else if (s.k === 'raven') { const lift = Math.sin(v * Math.PI) * -26; g.globalCompositeOperation = 'source-over'; lights.push([x, y - 24, 60, 0.7]); bird('x_raven', x, y - 24 + lift, 88, s.b[0] < s.a[0], t * 13 + s.s); g.globalCompositeOperation = 'lighter'; }
       else if (s.k === 'skull' || s.k === 'wisp') {
         const im = img('x_' + s.k), w = s.k === 'skull' ? s.big ? 92 : 62 : 58, up = s.k === 'skull' ? Math.atan2(s.b[1] - s.a[1] - Math.cos(v * Math.PI) * 230 * Math.PI, s.b[0] - s.a[0]) : an; if (s.k === 'skull') g.globalCompositeOperation = 'source-over';
         if (im) { g.save(); g.translate(x, y); g.rotate(up + (s.k === 'wisp' ? Math.PI : -0.35)); if (s.k === 'wisp' && Math.cos(up) > 0) g.scale(1, -1); g.drawImage(im, -w / 2, -w / 2 * im.naturalHeight / im.naturalWidth, w, w * im.naturalHeight / im.naturalWidth); g.restore(); }
         g.globalCompositeOperation = 'lighter'; lights.push([x, y, 70, 0.9]);
       }
       else { const col = { orb: '#ff8a3d', soul: '#9fe08a', fire: '#ff7a26', met: '#ff6a1f', vial: '#9ad832' }[s.k], r = s.k === 'met' ? 60 : 22; g.drawImage(glow(col), x - r, y - r, r * 2, r * 2); g.drawImage(glow('#fff2c8'), x - r * 0.4, y - r * 0.4, r * 0.8, r * 0.8); if (Math.random() < 0.8 && fx.length < 400) fx.push({ k: 'p', x, y, vx: (Math.random() - 0.5) * 40, vy: (Math.random() - 0.5) * 40, t: 0, life: 0.35, col, r: s.k === 'met' ? 7 : 3 }); lights.push([x, y, r * 4, 1]); }
-      if (v >= 1) { shots.splice(i, 1); if (s.boom === 1) { fx.push({ k: 'boom', x: s.b[0], y: s.b[1], r: s.r, t: 0, life: 0.35, col: '#ff7a26' }); spark(s.b[0], s.b[1], 6, '#ffb070', 150, 0.4, 20); } else if (s.boom === 2) { boom(s.b[0], s.b[1], s.r, '#ff7a26'); shake = Math.max(shake, 7); snd('meteor'); } else if (s.boom === 4) { boom(s.b[0], s.b[1], s.r, '#ff8a4a'); spark(s.b[0], s.b[1] - 10, 12, '#e8d8b8', 190, 0.6, 40); shake = Math.max(shake, s.big ? 7 : 3); snd('slam', s.big ? 0.8 : 1.3); } else if (s.boom === 3) { spark(s.b[0], s.b[1], 10, '#a5e04b', 130, 0.45); snd('plague'); } else spark(s.b[0], s.b[1], 2, '#f1e6d0', 80, 0.2); }
+      if (v >= 1) { shots.splice(i, 1); if (s.k === 'raven') { spark(s.b[0], s.b[1] - 18, 5, '#c23a3a', 120, 0.4, 30); fx.push({ k: 'off', x: s.b[0], y: s.b[1] - 24, d: s.b[0] < s.a[0] ? -1 : 1, s: s.s, t: 0, life: 0.6 }); } if (s.boom === 1) { fx.push({ k: 'boom', x: s.b[0], y: s.b[1], r: s.r, t: 0, life: 0.35, col: '#ff7a26' }); spark(s.b[0], s.b[1], 6, '#ffb070', 150, 0.4, 20); } else if (s.boom === 2) { boom(s.b[0], s.b[1], s.r, '#ff7a26'); shake = Math.max(shake, 7); snd('meteor'); } else if (s.boom === 4) { boom(s.b[0], s.b[1], s.r, '#ff8a4a'); spark(s.b[0], s.b[1] - 10, 12, '#e8d8b8', 190, 0.6, 40); shake = Math.max(shake, s.big ? 7 : 3); snd('slam', s.big ? 0.8 : 1.3); } else if (s.boom === 3) { spark(s.b[0], s.b[1], 10, '#a5e04b', 130, 0.45); snd('plague'); } else spark(s.b[0], s.b[1], 2, '#f1e6d0', 80, 0.2); }
     }
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i]; f.t += dt; const v = f.t / f.life; if (v >= 1) { fx.splice(i, 1); continue; }
@@ -404,6 +424,20 @@ export function mountDreadgate(el, ctx) {
       else if (f.k === 'fl') { f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= 1 - 3 * dt; f.vy *= 1 - 3 * dt; const r = f.r * (0.7 + v * 1.6); g.globalAlpha = (1 - v) * 0.75; g.drawImage(glow(v < 0.35 ? '#ffc56a' : '#ff5a1a'), f.x - r, f.y - r, r * 2, r * 2); }
       else if (f.k === 'ring') { g.globalAlpha = 1 - v; g.strokeStyle = f.col; g.lineWidth = f.w * (1 - v) + 1; const r = f.r * (0.35 + 0.65 * Math.sqrt(v)); g.beginPath(); g.ellipse(f.x, f.y, r, r * 0.72, 0, 0, 7); g.stroke(); }
       else if (f.k === 'boom') { const r = f.r * (0.7 + v * 0.7); g.globalAlpha = (1 - v) * 0.9; g.drawImage(glow(f.col), f.x - r, f.y - r, r * 2, r * 2); g.globalAlpha = (1 - v) ** 2; g.drawImage(glow('#fff2c8'), f.x - r * 0.5, f.y - r * 0.5, r, r); }
+      else if (f.k === 'off') { g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1 - v; bird('x_raven', f.x + f.d * v * 120, f.y - v * 110, 88, f.d < 0, t * 13 + f.s); g.globalCompositeOperation = 'lighter'; }
+      else if (f.k === 'carry') {   // it comes down on the monster, takes it back, and leaves
+        const p = pos(f.id) || f.p; if (!p) continue; const back = f.p && Math.abs(p[0] - f.p[0]) > 0.4 ? p[0] < f.p[0] : f.back; f.back = back; f.p = p; const out = Math.max(0, f.t - f.life + 0.5) / 0.5, down = Math.max(0, 1 - f.t / 0.22);
+        g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1 - out; lights.push([p[0], p[1] - 60, 170, 0.8]); bird('x_great', p[0], p[1] - 88 - down * 90 - out * 130, 200, back, t * 8); g.globalAlpha = 1; g.globalCompositeOperation = 'lighter';
+      }
+      else if (f.k === 'toll') {   // sound you can see: soft bands of light rolling out, with dust thrown up at the front
+        for (let j = 0; j < 3; j++) {
+          const q = v * 1.25 - j * 0.15; if (q <= 0 || q >= 1) continue; const r = f.r * (1 - (1 - q) ** 2), w = 46 - j * 9, gr = g.createRadialGradient(f.x, f.y, Math.max(0, r - w), f.x, f.y, r + 5);
+          gr.addColorStop(0, f.col + '00'); gr.addColorStop(0.75, f.col + '66'); gr.addColorStop(0.93, '#fff2d0aa'); gr.addColorStop(1, f.col + '00'); g.globalAlpha = Math.min(1, (1 - q) * 0.75 * f.w); g.fillStyle = gr; g.beginPath(); g.arc(f.x, f.y, r + 5, 0, 7); g.fill();
+          if (!j && fx.length < 380) for (let n = 0; n < 2; n++) { const an = Math.random() * 6.283; fx.push({ k: 'p', x: f.x + Math.cos(an) * r, y: f.y + Math.sin(an) * r, vx: Math.cos(an) * 60, vy: Math.sin(an) * 40 - 30, t: 0, life: 0.45, col: f.col, r: 2 + Math.random() * 2 }); }
+        }
+        g.globalAlpha = Math.max(0, 1 - v * 3) * 0.8; g.drawImage(glow(f.col), f.x - 80, f.y - 130, 160, 160); lights.push([f.x, f.y - 30, f.r * 1.1, 0.8 * (1 - v)]);
+      }
+      else if (f.k === 'cut') { const [ax, ay] = f.a, [bx, by] = f.b, n = Math.hypot(bx - ax, by - ay) || 1, mx = (ax + bx) / 2 - (by - ay) / n * 22 * f.s, my = (ay + by) / 2 + (bx - ax) / n * 22 * f.s, w = 7 * (1 - v); g.globalAlpha = 1 - v; g.fillStyle = '#ff2a3a'; g.beginPath(); g.moveTo(ax, ay); g.quadraticCurveTo(mx, my, bx, by); g.quadraticCurveTo(mx + (by - ay) / n * w * f.s, my - (bx - ax) / n * w * f.s, ax, ay); g.fill(); g.drawImage(glow('#ff2a3a'), bx - 22, by - 22, 44, 44); }
       else if (f.k === 'hook') {   // the chain runs out, bites, and comes back with whatever it caught
         const a = tpos(f.tw), b = pos(f.id) || f.b; if (!a) continue; f.b = b; const reach = Math.min(1, f.t / 0.18), x = a[0] + (b[0] - a[0]) * reach, y = a[1] - 40 + (b[1] + 18 - a[1]) * reach, an = Math.atan2(y - a[1] + 40, x - a[0]), im = img('x_hook'), n = Math.hypot(x - a[0], y - a[1] + 40);
         g.globalCompositeOperation = 'source-over'; g.globalAlpha = Math.min(1, (f.life - f.t) * 8);
@@ -490,7 +524,7 @@ export function mountDreadgate(el, ctx) {
     if (e.target.matches?.('input,textarea') || !cur || e.defaultPrevented || document.querySelector('.modal-bg')) return; const c = e.code;
     if (over.classList.contains('on') && !cur.me?.of) { if (c === 'Escape') { if (card && card !== 'drop') showCard(''); else if (trader) { trader = false; drawOver(); } } return; }   // a page is open over the map
     if (c === 'Space' || c === 'KeyQ') { useSkill(); e.preventDefault(); } else if (c === 'KeyE') useTwo(); else if (c === 'Escape') { aim = false; seen.side = ''; setSel(null); drawSide(); } else if (c === 'KeyN') send({ next: 1 }); else if (c === 'KeyP') pause(!cur.pa);
-    else if (/^Digit[0-9]$|^Minus$/.test(c)) { const n = c === 'Minus' ? 10 : (+c[5] + 9) % 10; if (cur.me?.of && cur.ph === 'build') { if (n < 3) send({ pick: n }); } else if (sel?.plot != null && TOWER_IDS[n]) buildIt(TOWER_IDS[n]); }
+    else if (/^Digit[0-9]$|^Minus$|^Equal$/.test(c)) { const n = c === 'Minus' ? 10 : c === 'Equal' ? 11 : (+c[5] + 9) % 10; if (cur.me?.of && cur.ph === 'build') { if (n < 3) send({ pick: n }); } else if (sel?.plot != null && TOWER_IDS[n]) buildIt(TOWER_IDS[n]); }
     else if (c === 'KeyU' && sel?.t) send({ up: sel.t, form: 'a' });
   };
   window.addEventListener('keydown', kd);
@@ -567,7 +601,7 @@ export function mountDreadgate(el, ctx) {
   function factList(k, s, buff = {}) {
     const m = 1 + (buff[TOWERS[k].type] || 0), out = [], line = (a, b) => [a, b];
     if (s.dmg) out.push(line('Damage', s.cone ? `${Math.round(s.dmg * m / s.rate)}/s` : String(Math.round(s.dmg * m)) + (s.multi ? ` ×${s.multi}` : ''))); if (s.dps) out.push(line(s.beds ? 'Bleeding' : 'Poison', `${Math.round(s.dps * m)}/s`));
-    if (s.slow) out.push(line('Slow', Math.round(s.slow * 100) + '%')); if (s.rate && !s.aura && !s.cone && k !== 'crypt') out.push(line('Every', (s.rate / (1 + (buff.rate || 0))).toFixed(2) + 's')); if (k === 'frost' || k === 'crypt') out.push(line(k === 'frost' ? 'Chills every' : 'Strikes every', s.rate.toFixed(2) + 's')); if (s.pool) out.push(line(s.beds ? 'Thorns' : 'Cloud', (s.beds ? s.beds + ' × ' : '') + Math.round(s.pool))); if (s.hook) out.push(line('Drags', String(Math.round(s.hook)))); if (s.maiden) out.push(line('Holds', s.maiden + 's')); if (s.splash) out.push(line('Blast', String(Math.round(s.splash)))); if (s.souls) out.push(line('Holds', s.souls + ' souls')); if (s.wisp) out.push(line('Wisps', String(Math.round(s.wisp * m)))); if (s.reap) out.push(line('Per soul', String(Math.round(s.reap * m)))); if (s.haste) out.push(line('Haste', `+${(s.haste * 100).toFixed(1).replace('.0', '')}%`)); if (s.units) out.push(line('Soldiers', `${s.units} × ${Math.round(s.uhp * (1 + (buff.unit || 0)))} hp`)); if (s.jumps > 1) out.push(line('Jumps', String(s.jumps + (buff.jumps || 0)))); if (s.buff) out.push(line('Boost', `+${Math.round(s.buff * 100)}%`)); out.push(line('Range', String(Math.round(s.range * (1 + (buff.range || 0))))));
+    if (s.slow) out.push(line('Slow', Math.round(s.slow * 100) + '%')); if (s.rate && !s.aura && !s.cone && k !== 'crypt' && k !== 'robber') out.push(line('Every', (s.rate / (1 + (buff.rate || 0))).toFixed(2) + 's')); if (k === 'frost' || k === 'crypt') out.push(line(k === 'frost' ? 'Chills every' : 'Strikes every', s.rate.toFixed(2) + 's')); if (s.pool) out.push(line(s.beds ? 'Thorns' : 'Cloud', (s.beds ? s.beds + ' × ' : '') + Math.round(s.pool))); if (s.flock) out.push(line('Ravens', String(s.flock))); if (s.carry) out.push(line('Carries one off', `every ${s.carry}s`)); if (s.dig) out.push(line('Digs up', String(Math.round(s.dig))), line('Times a wave', String(Math.round(s.digs)))); if (s.chest) out.push(line('Chest', `every ${s.chest} waves`)); if (s.pays) out.push(line('Interest', `up to ${s.most}`)); if (s.fear) out.push(line('They run', s.fear + 's')); if (s.grow) out.push(line('Builds up', `+${Math.round(s.grow * 100)}% a toll`)); if (s.share) out.push(line('Copies at', Math.round(s.share * 100) + '%'), line('Their speed', Math.round((s.back || 1) * 100) + '%')); if (s.two) out.push(line('Copies', `${s.two + 1} towers`)); if (s.blood) out.push(line('Bleeds', Math.round(s.blood * 100) + '%')); if (s.hook) out.push(line('Drags', String(Math.round(s.hook)))); if (s.maiden) out.push(line('Holds', s.maiden + 's')); if (s.splash) out.push(line('Blast', String(Math.round(s.splash)))); if (s.souls) out.push(line('Holds', s.souls + ' souls')); if (s.wisp) out.push(line('Wisps', String(Math.round(s.wisp * m)))); if (s.reap) out.push(line('Per soul', String(Math.round(s.reap * m)))); if (s.haste) out.push(line('Haste', `+${(s.haste * 100).toFixed(1).replace('.0', '')}%`)); if (s.units) out.push(line('Soldiers', `${s.units} × ${Math.round(s.uhp * (1 + (buff.unit || 0)))} hp`)); if (s.jumps > 1) out.push(line('Jumps', String(s.jumps + (buff.jumps || 0)))); if (s.buff) out.push(line('Boost', `+${Math.round(s.buff * 100)}%`)); if (k === 'raven') out.push(line('Range', 'the whole map')); else if (k !== 'robber') out.push(line('Range', String(Math.round(s.range * (1 + (buff.range || 0))))));
     return out;
   }
   const price = c => Math.round(c * (1 - (cur.me.ch || 0)));
@@ -580,6 +614,26 @@ export function mountDreadgate(el, ctx) {
     return [...box, h('div', { class: 'dg-ph' }, h('b', null, `Next: wave ${w}`, c.en && w !== nextBoss(w) ? h('small', null, ` Boss on ${nextBoss(w)}`) : null), plot), c.ph === 'build' && c.tw ? h('p', { class: 'dg-twist ' + c.tw }, TWISTS[c.tw].join(': ')) : null, c.tr && c.ph === 'build' ? h('button', { class: 'dg-b on', onclick: () => { trader = true; drawOver(); } }, 'See what the trader has') : null, h('div', { class: 'dg-next' }, Object.entries(groups).map(([m, n]) => h('button', { class: MOBS[m].boss ? 'boss' : '', onclick: () => say(MOBS[m].name + (MOBS[m].info ? ': ' + MOBS[m].info : MOBS[m].arm ? ': wears armour' : ''), '') }, mobIcon(m), h('small', null, MOBS[m].boss ? MOBS[m].name : `${n} ${MOBS[m].name}`)))), tip && c.w < 2 ? h('p', null, 'Tap a stone plot to build.') : null, goalLine(c)];
   }
   const goalLine = c => c.ch >= 0 ? h('div', { class: 'dg-goals' }, h('span', null, 'Goals:'), CHAPTERS[c.ch].goals.map(([k, v]) => h('span', null, GOALS[k](v)[0]))) : null;
+  // building: every tower as a picture you can make out, and the one under the pointer or picked shown large with its final forms
+  function drawShop(c, g0, close) {
+    const wide = wrap.classList.contains('wide'), ban = c.day ? dailyOf(c.day).ban : '', cost = k => price(TOWERS[k].lv[0].cost);
+    if (shop?.plot !== sel.plot || !panel.contains(shop.list)) {
+      const look = h('div', { class: 'dg-look' }), name = h('b'), go = h('button', { class: 'dg-b go', onclick: () => pickK && buildIt(pickK) }), cards = {};
+      const list = h('div', { class: 'dg-shop' }, TOWER_IDS.map(x => cards[x] = h('button', { 'aria-label': TOWERS[x].name, onpointerenter: e => { if (e.pointerType === 'mouse') { shop.over = x; showLook(); } }, onclick: () => { if (x === ban) say(`No ${TOWERS[x].name} today`); else if (pickK === x && cur.me.g >= cost(x)) buildIt(x); else { pickK = x; seen.panel = ''; drawPanel(); } } }, icon(TSPR(x, 1), 'tw'), h('span', { class: 'nm' }, x === 'bolt' ? 'Bolt' : TOWERS[x].name.split(' ').pop()), h('small'))));
+      list.addEventListener('pointerleave', () => { shop.over = ''; showLook(); });
+      shop = { plot: sel.plot, list, look, name, go, cards, over: '', now: null };
+      put(panel, h('div', { class: 'dg-ph' }, name, wide ? null : go, close), ...(wide ? [look, list, go] : [list, look]));
+    }
+    for (const x of TOWER_IDS) { const b = shop.cards[x]; b.className = (pickK === x ? 'on' : '') + (g0 < cost(x) || x === ban ? ' poor' : '') + (mateFor(sel.plot, x) ? ' lk' : ''); b.lastChild.textContent = cost(x); }
+    shop.now = null; showLook();
+  }
+  function showLook() {
+    const k = shop.over || pickK || '', { look, name, go } = shop; if (shop.now === k) return; shop.now = k; const p = k && TOWERS[k], m = k && mateFor(shop.plot, k), can = pickK && cur.me.g >= price(TOWERS[pickK].lv[0].cost);
+    name.textContent = p ? p.name : 'Build a tower'; go.style.visibility = pickK ? '' : 'hidden'; go.disabled = !can; go.textContent = pickK ? wrap.classList.contains('wide') ? `Build ${TOWERS[pickK].name} for ${price(TOWERS[pickK].lv[0].cost)}` : `Build ${price(TOWERS[pickK].lv[0].cost)}` : '';
+    if (!p) { put(look, h('p', null, mates(shop.plot).length ? 'Pick a tower to see what it does. A gold corner means it links up with a tower beside it.' : 'Pick a tower to see what it does.')); return; }
+    put(look, icon(TSPR(k, 1), 'tw'), h('div', { class: 'dg-info' }, h('p', null, p.info), h('div', { class: 'dg-facts' }, facts(k, p.lv[0], cur.me.mod)), m ? h('p', { class: 'dg-hint' }, save.combos?.includes(m[1]) ? `Links with the ${TOWERS[m[0]].name}: ${COMBOS[m[1]].n}. ${COMBOS[m[1]].i}.` : `Links with the ${TOWERS[m[0]].name} beside it. Build it to see what happens.`) : null),
+      h('div', { class: 'dg-later' }, ['a', 'b'].map((f, i) => h('div', null, icon(TSPR(k, 3, i + 1), 'tw'), h('span', null, h('b', null, p[f].name), h('small', null, p[f].info))))));
+  }
   function drawPanel() {
     const c = cur; if (!c?.me) return; const g0 = c.me.g; let t = sel?.t ? tw(sel.t) : null; if (sel?.t && !t) sel = null; if (sel?.plot != null) { const a = towers.find(q => q[1] === sel.plot); if (a) { sel = { t: a[0] }; t = a; pickK = null; } }
     const k = [sel?.plot, sel?.t, pickK, pickF, rally, lay ? [lay.x, lay.y, xp.length, g0 >= price(layCost(xp.length))].join() : '', xp.length, g0 >= price(layCost(xp.length)), t?.slice(0, 9).join(), t?.slice(13).join('/'), t && t[4] ? [0, 1, 2].map(i => +(g0 >= price(rankCost(i, t[13]?.[i] || 0)))).join('') : '', t ? num(t[9]) : '', sel ? TOWER_IDS.map(x => +(g0 >= price(TOWERS[x].lv[0].cost))).join('') + (t && !t[4] ? [t[3] < 3 ? TOWERS[TOWER_IDS[t[2]]].lv[t[3]].cost : TOWERS[TOWER_IDS[t[2]]].a.cost, TOWERS[TOWER_IDS[t[2]]].b.cost].map(x => +(g0 >= price(x))).join('') : '') : [c.w, c.ph, c.map, c.tw, c.tr?.[1].join(''), vsKey(c)].join()].join('|');
@@ -594,10 +648,7 @@ export function mountDreadgate(el, ctx) {
       put(panel, ...nextWave(true)); return;
     }
     if (!t) {
-      const p = pickK && TOWERS[pickK], ban = c.day ? dailyOf(c.day).ban : '', m = pickK && mateFor(sel.plot, pickK);
-      put(panel, h('div', { class: 'dg-ph' }, h('b', null, p ? p.name : 'Build a tower'), close),
-        h('div', { class: 'dg-shop' }, TOWER_IDS.map(x => { const cost = price(TOWERS[x].lv[0].cost); return h('button', { class: (pickK === x ? 'on' : '') + (g0 < cost || x === ban ? ' poor' : '') + (mateFor(sel.plot, x) ? ' lk' : ''), onclick: () => { if (x === ban) say(`No ${TOWERS[x].name} today`); else if (pickK === x && g0 >= cost) buildIt(x); else { pickK = x; seen.panel = ''; drawPanel(); } } }, icon(TSPR(x, 1), 'tw'), h('small', null, String(cost))); })),
-        p ? h('div', { class: 'dg-info' }, h('p', null, p.info), h('div', { class: 'dg-facts' }, facts(pickK, p.lv[0], c.me.mod)), h('button', { class: 'dg-b go wide', disabled: g0 < price(p.lv[0].cost) ? '' : null, onclick: () => buildIt(pickK) }, `Build for ${price(p.lv[0].cost)}`), m ? h('p', { class: 'dg-hint' }, save.combos?.includes(m[1]) ? `Links with the ${TOWERS[m[0]].name}: ${COMBOS[m[1]].n}. ${COMBOS[m[1]].i}.` : `Links with the ${TOWERS[m[0]].name} beside it. Build it to see what happens.`) : null) : h('p', null, mates(sel.plot).length ? 'Tap a tower to see what it does. A gold corner means it links up with a tower beside it.' : 'Tap a tower to see what it does.')); return;
+      drawShop(c, g0, close); return;
     }
     const kind = TOWER_IDS[t[2]], T = TOWERS[kind], form = t[4] ? (t[4] === 1 ? 'a' : 'b') : '', rk = t[13] || [0, 0, 0], combo = t[15] ? COMBO_IDS[t[15] - 1] : '', s = tstat(t), upTo = (lv, f) => statsFor(kind, lv, f, null, null, combo), mine = t[5] === seat, act = [], mate = combo && tw(t[16]);
     if (mine && !form) {
@@ -608,6 +659,7 @@ export function mountDreadgate(el, ctx) {
     if (mine && form) {   // finished: ranks without end
       if (t[17]) act.push(h('button', { class: 'dg-b go wide', onclick: () => { later = 0; drawOver(); } }, 'Pick a perk'));
       TRACKS.forEach((n, i) => {
+        if (i === 2 && !reaches(kind)) return;
         const full = i === 2 && rk[2] >= REACH_MAX, cost = price(rankCost(i, rk[i])), nx = [...rk]; nx[i]++; const name = (kind === 'plague' || kind === 'thorn') && i === 1 ? 'Spread' : n;
         act.push(h('div', { class: 'dg-trk' }, h('div', null, h('b', null, `${name} ${rk[i] || ''}`), ' ', h('small', { class: 'dg-facts' }, full ? 'As far as it goes' : gains(kind, s, statsFor(kind, 3, form, nx, t[14], combo), c.me.mod).slice(0, 2)), h('div', { class: 'pips' }, Array.from({ length: 10 }, (_, j) => h('i', { class: j < (rk[i] && rk[i] % 10 === 0 ? 10 : rk[i] % 10) ? 'f' : j % 5 === 4 ? 'k' : '' })))),
           full ? null : h('button', { class: 'dg-b go', disabled: g0 < cost || t[17] ? '' : null, title: `${name}: one more rank`, onclick: () => send({ rank: t[0], tr: i }) }, String(cost))));
@@ -615,8 +667,8 @@ export function mountDreadgate(el, ctx) {
       if (t[14].length) act.push(h('p', { class: 'dg-perks' }, t[14].map(p => h('button', { onclick: () => say(`${PERKS[p].n}: ${PERKS[p].i}`) }, PERKS[p].n))));
     }
     put(panel, h('div', { class: 'dg-ph' }, h('b', null, form ? T[form].name : T.name, h('small', null, form ? total ? ` Rank ${total}` : '' : ` Level ${t[3]}`)), mine ? null : h('span', { style: { color: COLORS[t[5] % COLORS.length] } }, `${ctx.players[t[5]].name}'s`), close),
-      h('div', { class: 'dg-facts' }, facts(kind, s, mine ? c.me.mod : {}), kind !== 'eye' && kind !== 'crypt' ? line('Dealt', num(t[9])) : null), mate ? comboRow(combo, TOWER_IDS[mate[2]], s.strong && COMBOS[combo].j || COMBOS[combo].i) : null, act.length ? h('div', { class: 'dg-ups' }, act) : mine ? h('p', null, form ? T[form].info : '') : null,
-      mine ? h('div', { class: 'dg-row' }, kind === 'crypt' ? h('button', { class: 'dg-b' + (rally ? ' on' : ''), onclick: () => { rally = rally ? 0 : t[0]; seen.panel = ''; drawPanel(); if (rally) say('Tap the road to move them'); } }, 'Move soldiers') : !['eye', 'frost', 'thorn'].includes(kind) && form !== 'b' || ['bolt', 'pyre', 'plague', 'mortar', 'soul'].includes(kind) ? h('button', { class: 'dg-b', title: 'Who it shoots first', onclick: () => send({ aimt: t[0], v: (t[6] + 1) % 4 }) }, 'Aim: ' + ['First', 'Strongest', 'Closest', 'Last'][t[6]]) : null, h('button', { class: 'dg-b bad', onclick: () => { send({ sell: t[0] }); setSel(null); } }, `Sell ${Math.floor(t[8] * (c.w === 0 ? 1 : 0.7))}`)) : null);
+      h('div', { class: 'dg-facts' }, facts(kind, s, mine ? c.me.mod : {}), kind !== 'eye' && kind !== 'crypt' ? line(kind === 'robber' ? 'Dug up' : 'Dealt', num(t[9])) : null, copied(t[0]).length ? line('Copying', copied(t[0]).map(id => tw(id)).filter(Boolean).map(o => o[4] ? TOWERS[TOWER_IDS[o[2]]][o[4] === 1 ? 'a' : 'b'].name : TOWERS[TOWER_IDS[o[2]]].name).join(' and ')) : kind === 'mirror' ? h('span', null, 'Nothing beside it to copy yet') : null), mate ? comboRow(combo, TOWER_IDS[mate[2]], s.strong && COMBOS[combo].j || COMBOS[combo].i) : null, act.length ? h('div', { class: 'dg-ups' }, act) : mine ? h('p', null, form ? T[form].info : '') : null,
+      mine ? h('div', { class: 'dg-row' }, kind === 'crypt' ? h('button', { class: 'dg-b' + (rally ? ' on' : ''), onclick: () => { rally = rally ? 0 : t[0]; seen.panel = ''; drawPanel(); if (rally) say('Tap the road to move them'); } }, 'Move soldiers') : !['eye', 'frost', 'thorn', 'robber', 'knell', 'mirror'].includes(kind) && form !== 'b' || ['bolt', 'pyre', 'plague', 'mortar', 'soul', 'raven'].includes(kind) ? h('button', { class: 'dg-b', title: 'Who it shoots first', onclick: () => send({ aimt: t[0], v: (t[6] + 1) % 4 }) }, 'Aim: ' + ['First', 'Strongest', 'Closest', 'Last'][t[6]]) : null, h('button', { class: 'dg-b bad', onclick: () => { send({ sell: t[0] }); setSel(null); } }, `Sell ${Math.floor(t[8] * (c.w === 0 ? 1 : 0.7))}`)) : null);
   }
 
   // ---------- full-screen moments ----------
@@ -680,7 +732,7 @@ export function mountDreadgate(el, ctx) {
   // ---------- the gate has fallen: what did it, and what the run still earned ----------
   function why(k) {   // what makes a monster hard, and what beats it
     const m = MOBS[k], a = m.arm || 0, w = m.ward || 0;
-    return m.veil ? ['Towers can\'t see it.', 'A Watching Eye by the road shows it'] : m.dry ? ['Poison barely hurts it.', a > w ? 'Pyre, Storm and Soul do' : 'Bolts and Mortars do'] : a >= 0.15 && w >= 0.15 ? ['Armour and wards.', 'Plague and Thorns go through both'] : a >= 0.15 ? ['Heavy armour.', (m.hot ? 'Storm and Soul' : 'Pyre, Storm and Soul') + ' go through it'] : w >= 0.15 ? ['Magic barely hurts it.', m.fly ? 'Bolts do' : 'Bolts, Mortars and Gibbets do'] : m.fly ? ['It flies over your soldiers.', 'Bolts, Storm and Soul reach it'] : m.sp >= 75 ? ['It is quick.', 'Rime slows it, a Gibbet drags it back'] : m.boss ? ['It takes a lot to bring down.', 'Hold it with a Crypt while the towers work'] : ['They come in numbers.', m.hot ? 'Storm and Mortars hit many at once' : 'Pyre and Mortars hit many at once'];
+    return m.veil ? ['Towers can\'t see it.', 'A Watching Eye by the road shows it'] : m.dry ? ['Poison barely hurts it.', a > w ? 'Pyre, Storm and Soul do' : 'Bolts and Mortars do'] : a >= 0.15 && w >= 0.15 ? ['Armour and wards.', 'Plague and Thorns go through both'] : a >= 0.15 ? ['Heavy armour.', (m.hot ? 'Storm and Soul' : 'Pyre, Storm and Soul') + ' go through it'] : w >= 0.15 ? ['Magic barely hurts it.', m.fly ? 'Bolts do' : 'Bolts, Mortars and Gibbets do'] : m.fly ? ['It flies over your soldiers.', 'Ravens hit it twice as hard'] : m.sp >= 75 ? ['It is quick.', 'Rime slows it, a Gibbet drags it back'] : m.boss ? ['It takes a lot to bring down.', 'Hold it with a Crypt while the towers work'] : ['They come in numbers.', m.hot ? 'Storm and Mortars hit many at once' : 'Pyre and Mortars hit many at once'];
   }
   function drawFallen(d, title, keep, btns) {
     over.classList.add('fell'); const by = Object.entries(d.log.by).sort((a, b) => b[1] - a[1]).slice(0, 3), held = d.wave - 1, n = d.rush || d.endless ? 0 : WAVES;
@@ -783,7 +835,7 @@ export function mountDreadgate(el, ctx) {
   }
   const pct = v => Math.round(v * 100) + '%';
   function advice(k) {
-    const m = MOBS[k], a = m.arm || 0, w = m.ward || 0, good = m.dry ? a > w ? ['storm', 'Storm and other magic'] : ['bolt', 'Bolt Towers and other steel'] : a >= 0.15 && w >= 0.15 ? ['plague', 'Plague goes through its armour and its wards'] : a >= 0.15 ? [m.hot ? 'storm' : 'pyre', 'Fire, storm and other magic'] : w >= 0.15 ? ['bolt', 'Bolt Towers and other steel'] : m.fly ? ['bolt', 'Anything that shoots'] : m.sp >= 75 ? ['frost', 'Slow it with frost, and hold it with a Crypt'] : ['pyre', 'Nothing special. Any tower will do'];
+    const m = MOBS[k], a = m.arm || 0, w = m.ward || 0, good = m.dry ? a > w ? ['storm', 'Storm and other magic'] : ['bolt', 'Bolt Towers and other steel'] : a >= 0.15 && w >= 0.15 ? ['plague', 'Plague goes through its armour and its wards'] : a >= 0.15 ? [m.hot ? 'storm' : 'pyre', 'Fire, storm and other magic'] : w >= 0.15 ? ['bolt', 'Bolt Towers and other steel'] : m.fly ? ['raven', 'Ravens hit flyers twice as hard'] : m.sp >= 75 ? ['frost', 'Slow it with frost, and hold it with a Crypt'] : ['pyre', 'Nothing special. Any tower will do'];
     const bad = [a >= 0.1 ? ['bolt', `Steel loses ${pct(a)}`] : null, w >= 0.1 ? ['pyre', `Fire, frost and storm lose ${pct(w)}`] : null, m.dry ? ['plague', 'Poison loses 65%'] : null, m.fly ? ['crypt', 'Skeletons and heroes can\'t hold it'] : null, m.hot ? ['pyre', 'It never burns'] : null, m.cold ? ['frost', 'Cold doesn\'t slow it'] : null].filter(Boolean);
     return [good, bad.sort((x, y) => (x[0] === good[0]) - (y[0] === good[0])).slice(0, 2)];
   }
@@ -813,7 +865,7 @@ export function mountDreadgate(el, ctx) {
   }
   function drawChapterEnd(d) {
     const i = d.ch, q = CHAPTERS[i], n = d.goals.filter(Boolean).length, L = d.log, K = L.kinds, a = goalsOf(i), more = d.win && i < CHAPTERS.length - 1, nx = more ? i + 1 : i;
-    const how = ([k, v]) => ({ full: `${d.lives} left at the end`, early: L.leak ? `First one got in on wave ${L.leak}` : 'Nobody got in at all', hero: L.fell ? `${L.fell} ${L.fell === 1 ? 'fall' : 'falls'}` : 'Nobody fell', kinds: `You built ${Object.keys(K).length}`, no: K[v] ? `You built ${K[v]}` : 'You built none', magic: `You built ${(K.pyre || 0) + (K.frost || 0) + (K.storm || 0) + (K.soul || 0) || 'none'}`, steel: `You built ${(K.bolt || 0) + (K.crypt || 0) + (K.gibbet || 0) + (K.mortar || 0) || 'none'}`, few: `You had ${L.max} at most`, links: `You had ${L.links} at once`, call: `You called ${d.early || 'none'}`, boss: L.boss ? `It took ${Math.round(L.boss)} seconds` : 'It never fell' })[k];
+    const how = ([k, v]) => ({ full: `${d.lives} left at the end`, early: L.leak ? `First one got in on wave ${L.leak}` : 'Nobody got in at all', hero: L.fell ? `${L.fell} ${L.fell === 1 ? 'fall' : 'falls'}` : 'Nobody fell', kinds: `You built ${Object.keys(K).length}`, no: K[v] ? `You built ${K[v]}` : 'You built none', magic: `You built ${(K.pyre || 0) + (K.frost || 0) + (K.storm || 0) + (K.soul || 0) + (K.knell || 0) + (K.mirror || 0) || 'none'}`, steel: `You built ${(K.bolt || 0) + (K.crypt || 0) + (K.gibbet || 0) + (K.mortar || 0) + (K.raven || 0) || 'none'}`, few: `You had ${L.max} at most`, links: `You had ${L.links} at once`, call: `You called ${d.early || 'none'}`, boss: L.boss ? `It took ${Math.round(L.boss)} seconds` : 'It never fell' })[k];
     if (!d.win) { drawFallen(d, 'The gate has fallen', h('p', null, 'The goals count once you hold the gate.'), ctx.host ? [btn('Map', () => { sailTo = -1; ctx.again(); }, 'big'), btn('Try again', () => { sailTo = i; ctx.again(); }, 'primary big'), treeBtn()] : [treeBtn(), h('p', { class: 'muted' }, 'Waiting for the host')]); return; }
     put(over, h('div', { class: 'dg-card end ' + (d.win ? 'win' : 'lose') }, h('h2', null, d.win ? i === CHAPTERS.length - 1 ? 'Morning comes' : `${mapName(d.map)} is held` : 'The gate has fallen'), d.win ? h('div', { class: 'dg-stars big' }, '★'.repeat(n) + '☆'.repeat(3 - n)) : h('p', null, `${partOf(i)}. You reached wave ${d.wave}.`),
       h('div', { class: 'dg-full' }, a.map((x, j) => starRow(d.goals[j], x, j ? how(q.goals[j - 1]) : d.win ? `You beat ${bossName(i)}` : `${MOBS[MAPS[d.map].boss].name} still stands`, d.goals[j] ? 'Done' : 'Missed', !d.goals[j]))),
