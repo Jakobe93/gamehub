@@ -24,13 +24,64 @@ Read in the code on 2026-12-24.
   closes that panel, a tap close to a plot selects the plot, and a fallen hero does not move.
 - The only place found that explains chests is the How to Play text.
 
-## What the playtester did
+## The three runs
 
-- It saw one chest and its beam in wave 12 of its second run and tried to click it. The chest was gone before it worked
-  out how to collect it.
-- It lost 6 of its first 8 relic choices to the countdown. Part of that is the agent being slower than a person.
+| Run | Mode, map, hero, difficulty | Result |
+|---|---|---|
+| 1 | Defend, Hollowgrave, Oathkeeper, Grim | Won, gate 18 of 20, 2 stars |
+| 2 | Defend, Cinderpit, Ash Witch, Dire | Lost on wave 14 of 15 |
+| 3 | Story chapter 1, Hollowgrave, Bonecaller, Dire | Won, gate 15 of 15, 3 stars |
+
+About 29 minutes of fighting. The agent chose to go on after every run; a cap on the test stopped it before run 4. It
+looks at the screen every 8 to 20 seconds, so its missed timers are worse than a person's would be.
+
+- **Chests:** it missed at least five. It learned the rule from the help text in run 3, about 23 minutes in. After that
+  it still missed some: they expired, a plot took the tap, or the hero was stuck in a fight.
+- **Relics:** the countdown made 7 of its 12 choices, nearly all at 2x or 3x speed. At 1x it chose without trouble.
+
+## Bugs
+
+1. **Game keys work behind the help sheet** (reproduced twice, and seen in the code: `kd` in
+   `js/games/dreadgate-view.js` does not check for an open sheet). Pause, open "?", press P: the game runs on behind the
+   help, and a relic choice was missed that way. N and 1 to 7 go through the same function.
+2. **Esc does not close the help sheet** (three times) or the Combos page (tried once). Close is at the bottom of a long
+   scroll.
+3. **The board is cut off left and right in some window shapes.** Part of the Start and Build buttons is outside the
+   window. Cut off at 1024x768, 923x906, 981x906 and 1124x906; fine at 813x906, 1100x800 and 1280x800. Cause not looked
+   for.
+4. **Wave 1 starts by itself after 40 seconds** (`st.pt = 40` in `js/games/dreadgate-core.js`), and the playtester never
+   saw a countdown for it. It also ran while the "End this game?" question was open.
+5. **Black Ice keeps saying "Lightning jumps twice more"** on Judgement, which is a single strike.
+6. **The Speed rank often shows no before and after number.** Seen in play, not looked up.
+
+## What held its interest
+
+- Tower combos, above all the "Build it to see what happens" card.
+- The two final forms at tower level 3: something to save for in most waves.
+- The monster book (22 of 112 found) and hero gear (1 of 20). It found both only in run 3.
+- The Story end screen: goals ticked off, a picture of the next map, new goals per chapter.
+- Blood moon, fog and the trader changing a wave it knew.
+
+## Where a player may leave
+
+1. **The loss screen.** It shows level, damage and kills, but nothing earned and nothing about what broke the gate. Kills
+   from a lost run do count in the monster book, and the screen does not say so.
+2. **Run 1 on Grim:** no gate health lost until wave 11.
+3. **The same map again:** `waveFor` seeds each wave from the map and the wave number, so a map always sends the same
+   monsters. Story chapter 1 is the map the Defend lobby starts on.
+4. **All 8 combos were found 21 minutes after pressing Play**, and nothing marks finding the last one.
+5. **Relics:** 8 of the 22 are plain bonuses at the lowest rarity, and later offers felt like repeats.
+6. **The trader:** mostly too expensive in run 1, and his window covers the board while the countdown runs.
+
+Not reached: endless, daily run, boss rush, versus, co-op, Damned, the Nightstalker, 7 of the 10 maps, 9 of the 10
+bosses, and sound.
 
 ## Claude's suggestions, not yet decided by Jakobe
+
+- The loss screen says which monster broke the gate, what is strong against it, and what the run added to the monster
+  book, with a small reward for how far it got.
+- Waves that differ from run to run on the same map (the daily run stays the same for everyone).
+- More combos, and a reward for finding them all.
 
 - A tap on a chest always sends the hero to it, before panels and plots are considered.
 - A short "walk your hero here" hint on the first chest.
