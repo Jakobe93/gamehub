@@ -82,7 +82,6 @@ bosses, and sound.
   book, with a small reward for how far it got.
 - Waves that differ from run to run on the same map (the daily run stays the same for everyone).
 - More combos, and a reward for finding them all.
-
 - A tap on a chest always sends the hero to it, before panels and plots are considered.
 - A short "walk your hero here" hint on the first chest.
 - 30 real seconds for a chest, whatever the game speed.
