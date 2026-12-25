@@ -1785,3 +1785,6 @@ select.inp { appearance: auto; }
 .sg .sg-tell.up { filter: drop-shadow(0 -3px 9px #000a); } .sg .sg-tell .ask { color: #9c2018; }
 /* a slim brass scroll bar on the panels that scroll */
 .sv-side, .modal.sea, .modal.sea .modal-body, .sv-map, .sv-end { scrollbar-width: thin; scrollbar-color: #a67c3a #0000; } .sv-side:not(.shop), .sv-end { scrollbar-color: #8a6533 #0000; } .sv-map { scrollbar-width: none; }
+/* room between the map and the stop's page beside it */
+@media (min-width: 861px) { .at-sea .sv-map { right: 382px; } .at-sea .sv-side { right: 18px; } .at-sea .sv-top { gap: 6px; } .at-sea .sv-top .sv-chip { height: 42px; padding-right: 10px; border-width: 0 5px 0 46px; border-image-width: 0 5px 0 46px; } }
+.sv-tag:not(:has(i)) { padding-left: 7px; }
