@@ -17,8 +17,6 @@ checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 
 ## Checks before a push
 
-Rebuild the download first: `npm i --no-save esbuild && node tools/build-single.mjs` (writes `GameNight.html`).
-
 ```
 cd tools && node sim.mjs            # every bot-capable game, every player count, to the end; errs must be 0
 python3 -m http.server 8765 &        # from the repo root

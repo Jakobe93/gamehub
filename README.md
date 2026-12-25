@@ -28,11 +28,7 @@ Pressing Play opens the game's setup as a pop-up over the launcher: its settings
 
 ## Updates
 
-The site checks for a newer version each time it opens and reloads itself if there is one. The version number is on the Profile page. Everyone in an online room needs the same version, so if a friend can't join, have everyone refresh.
-
-## Offline download
-
-**[Download GameNight.html](https://github.com/Jakobe93/gamehub/blob/main/GameNight.html)**: on that page, tap the download button (the arrow icon, or *⋯ → Download*), then double-click the file. It works without the site on Windows, Mac, Linux and Chromebook, in Chrome, Edge, Firefox or Safari. Phones won't run a downloaded web file, so on a phone use the link at the top.
+The site checks for a newer version each time it opens and reloads itself if there is one. The version number is on the Profile page. Everyone in an online room needs the same version, so if a friend can't join, have everyone refresh. Bump `APP_VERSION` in `js/app.js` when rules or messages change, so old and new copies can't share a room.
 
 ## Hosting your own copy
 
@@ -45,13 +41,6 @@ The host's device runs the game. Everyone else connects to it directly (WebRTC v
 If the host's page closes or refreshes mid-game, the host can reopen the same room from the home screen (*Reopen room*) and everyone's game carries on where it was.
 
 Some strict networks (some workplaces or mobile carriers) block direct device-to-device connections. If a friend can't join, try switching them between Wi-Fi and mobile data.
-
-## Build the download
-
-```
-npm i --no-save esbuild && node tools/build-single.mjs
-```
-writes `GameNight.html`. Rebuild it before every push that changes the app, and bump `APP_VERSION` in `js/app.js` when rules or messages change so old and new copies can't share a room.
 
 ## Run it locally
 
