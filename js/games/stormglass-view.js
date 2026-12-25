@@ -95,7 +95,7 @@ class Fight {
   about(i) { const f = this.st.f[i], k = KIT(f); panel(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), costEl(s.cost))))); }
 
   // ---------- your move ----------
-  clearAsk() { this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
+  clearAsk() { this.foldAway(); this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
   // The card slides out beside the ability. In a row of small buttons (phones), or when you must see the whole board to aim, it opens above it.
   popOut(i, s) {
     const left = this.leftOf(this.st) === i, list = (left ? this.L : this.R).sp, el = list.children[KIT(this.st.f[i]).spells.findIndex(x => x.id === s.id)], tip = this.tip;
@@ -104,6 +104,19 @@ class Fight {
     const w = tip.offsetWidth, t = tip.offsetHeight, keep = (v, max) => Math.max(4, Math.min(v, max - 4));
     tip.style.left = keep(up ? (b.left + b.right - w) / 2 - r.left : left ? b.right - r.left - 8 : b.left - r.left - w + 8, r.width - w) + 'px';
     tip.style.top = keep(up ? over - r.top - t : (b.top + b.bottom - t) / 2 - r.top, r.height - t) + 'px';
+    if (!still()) this.unfold(el, up, left);
+  }
+  // The ability kicks outward and its page snaps open like a folded chart, then the words and buttons land on it.
+  unfold(el, up, left) {
+    const ax = up ? 'Y' : 'X', dir = up || !left ? -1 : 1, tip = this.tip; tip.style.transformOrigin = up ? '50% 100%' : left ? '0 50%' : '100% 50%';
+    el.animate([{ transform: 'none' }, { transform: `translate${ax}(${9 * dir}px) scale(1.03)`, offset: .3 }, { transform: 'none' }], { duration: 340, easing: 'ease-out' });
+    tip.animate([{ transform: `scale${ax}(.04) rotate(${-3 * dir}deg)` }, { transform: `scale${ax}(1.07) rotate(${dir}deg)`, offset: .55 }, { transform: `scale${ax}(.975)`, offset: .78 }, { transform: 'none' }], { duration: 460, easing: 'ease-out' });
+    [...tip.children].forEach((c, k) => c.animate([{ opacity: 0, transform: k ? 'scale(1.35)' : `translate${ax}(${-12 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, delay: 190 + k * 80, fill: 'backwards', easing: 'ease-out' }));
+  }
+  foldAway() {
+    if (!this.tip.classList.contains('on') || still()) return;
+    const old = this.tip.cloneNode(true), up = old.classList.contains('up'); old.style.pointerEvents = 'none'; old.setAttribute('aria-hidden', 'true'); old.inert = true; this.root.append(old);
+    old.animate([{ transform: 'none' }, { transform: `scale${up ? 'Y' : 'X'}(.04)` }], { duration: 170, easing: 'ease-in' }).onfinish = () => old.remove();
   }
   tapSpell(s, i, ok) {
     const mine = this.myTurn && i === this.st.turn; if (this.tell === s.id) { this.clearAsk(); this.draw(); return; }

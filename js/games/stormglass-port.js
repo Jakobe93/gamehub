@@ -3,6 +3,7 @@ import { h, modal, btn } from '../ui.js';
 import { asset } from '../assets.js';
 import { HEROES, FOES, captain } from './stormglass-core.js';
 import { SEAS, STOPS, SLOTS, GEAR, SHIP, MATES, JOBS, TOP, MAXPT, HP_UP, crewHp, levelOf, buildOf, modsOf, openTo, nextStop, jobsNow, restock, buy, priceOf, reward, loadSave, store } from './stormglass-voyage.js';
+import { course } from './stormglass-sail.js';
 import { snd, Loops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 
 const DIR = 'assets/stormglass/', num = n => n.toLocaleString(), pic = (n, cls = '', alt = '') => h('img', { src: asset(`${DIR}${n}.webp`), class: cls, alt, draggable: 'false' });
@@ -29,8 +30,8 @@ export function renderVoyage(el, st, ctx) {
   el.append(root);
   const m = root.querySelector('.sv-map'); if (m) { m.scrollLeft = ui.scroll ?? 0; if (ui.look !== ui.at + ui.sel) { ui.look = ui.at + ui.sel; const p = m.querySelector('.look'); if (p) m.scrollLeft = p.offsetLeft - m.clientWidth / 2; } m.onscroll = () => { ui.scroll = m.scrollLeft; }; }
 }
-const top = (X, title, back) => h('div', { class: 'sv-top' }, back ? btn(back[0], () => X.go(back[1]), 'small') : null, h('h2', null, title), h('span', { class: 'sv-sp' }), h('span', { class: 'sv-chip lv' }, `Level ${X.lv.lv}`), h('span', { class: 'sv-chip gold' }, gi('chest'), num(X.s.gold)),
-  noteBtn(h, !musicOn(), () => { setMusic(!musicOn()); X.ctx.rerender(); }));
+const top = (X, title, back) => h('div', { class: 'sv-top' }, back ? btn(back[0], () => X.go(back[1]), 'small') : null, h('h2', null, title), h('span', { class: 'sv-sp' }), h('div', { class: 'sv-purse' }, h('span', { class: 'sv-chip lv' }, `Level ${X.lv.lv}`), h('span', { class: 'sv-chip gold' }, gi('chest'), num(X.s.gold)),
+  noteBtn(h, !musicOn(), () => { setMusic(!musicOn()); X.ctx.rerender(); })));
 
 // ---------- the first time ----------
 function start(root, X) {
@@ -62,19 +63,43 @@ function map(root, X) {
 }
 
 // ---------- a sea ----------
+// The ship sails from where it is to the stop you look at. Kept in `ui`, so the map can be redrawn while it is under way.
+const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const whereIs = s => { const l = s.line, d = l.at(-1).d * ease(Math.min(1, (performance.now() - s.t0) / s.ms)), k = Math.max(1, l.findIndex(p => p.d >= d)), a = l[k - 1], b = l[k], t = b.d > a.d ? Math.min(1, (d - a.d) / (b.d - a.d)) : 1; return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, k, d }; };
+const ease = t => t < .5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2;
+function shipOn(ui, [x, y]) {
+  const el = pic('marker', 'sv-ship'), to = x + ',' + y;
+  if (ui.trip?.to !== to) {
+    const p = ui.trip && !calm() ? whereIs(ui.trip) : { x, y }, line = course(p, { x, y });
+    ui.trip = { to, line, t0: performance.now(), ms: calm() || !line.at(-1).d ? 0 : Math.max(900, Math.min(3600, line.at(-1).d * 38)), left: ui.trip?.left };
+  }
+  const s = ui.trip, foam = cls => h('i', { class: cls, style: { backgroundImage: `url(${asset(DIR + 'x_wave.webp')})` } }), box = h('div', { class: 'sv-boat' }, el, foam('sv-bow'));
+  let last = whereIs(s).d;
+  const step = () => {
+    const p = whereIs(s), on = performance.now() - s.t0 < s.ms, a = s.line[p.k - 1], b = s.line[p.k], dx = (b.x - a.x) * 16 / 9, dy = b.y - a.y;
+    if (on && Math.abs(dx) > .15 * Math.abs(dy)) s.left = dx < 0;
+    box.style.left = p.x + '%'; box.style.top = p.y + '%'; box.classList.toggle('left', !!s.left); box.classList.toggle('sail', on); box.style.setProperty('--dip', on ? `${Math.max(-7, Math.min(7, dy * 9)).toFixed(1)}deg` : '0deg');
+    if (on && p.d - last > 2.2 && box.parentNode) {   // foam left behind on the water
+      const f = foam('sv-foam' + (s.left ? ' left' : '')); last = p.d; f.style.left = p.x + '%'; f.style.top = p.y + '%'; f.onanimationend = () => f.remove(); box.before(f);
+    }
+    if (on && (box.isConnected || performance.now() - s.t0 < 100)) requestAnimationFrame(step);
+  };
+  step(); return box;
+}
 function sea(root, X) {
   const { v, ui, st, me, ctx } = X; if (!openTo(v, ui.sel) && !(ui.sel >= 0 && ui.peek)) ui.sel = nextStop(v);
   const cur = STOPS[ui.sel], open = openTo(v, ui.sel), done = i => !!v.stars[STOPS[i].id], F = FOES[cur.foe], got = v.stars[cur.id] || 0, first = !got, n = st.p.length;
   const pin = (z, i) => z.hidden && !v.chart ? null : h('button', { class: `sv-stop${done(i) ? ' done' : ''}${i === ui.sel ? ' now look' : ''}${openTo(v, i) ? '' : ' no'}${z.boss ? ' boss' : ''}`, style: { left: z.x + '%', top: z.y + '%' }, onclick: () => { ui.sel = i; ui.peek = true; snd('slide', .4); ctx.rerender(); } }, h('i', null, z.hidden ? '✕' : String(i + 1)), h('span', null, z.name, done(i) ? stars(v.stars[z.id]) : null));
   const legs = ['M22 17C30 22 35 20 41 20', 'M56 20C64 24 70 22 76 21', 'M86 25C88 32 88 36 86 40', 'M77 47C68 52 60 52 51 48', 'M36 47C30 48 26 47 21 45', 'M14 51C13 60 16 68 21 73', 'M33 81C46 90 58 88 66 77'];
   root.append(h('div', { class: 'sv-map' }, h('div', { class: 'sv-pic seas' }, route(legs.map((d, i) => [d, openTo(v, i)]), '0 0 100 100'), h('button', { class: 'sv-stop done port', style: { left: '16.5%', top: '15%' }, onclick: () => X.go('port') }, h('i', null, gi('anchor')), h('span', null, 'Gannet Quay')), STOPS.map(pin),
-    h('img', { src: asset(DIR + 'marker.webp'), class: 'sv-ship', alt: '', style: { left: cur.x + 9 + '%', top: Math.min(90, cur.y + 10) + '%' } }))), top(X, SEAS[0].name, ['Map', 'map']),
-    h('div', { class: 'sv-side' }, h('h4', null, cur.hidden ? 'Off the chart' : cur.boss ? 'The Baron himself' : `Stop ${ui.sel + 1}`), h('h3', null, cur.name), h('p', null, cur.text),
+    shipOn(ui, cur.moor))), top(X, SEAS[0].name, ['Map', 'map']),
+    h('div', { class: 'sv-side' + (ui.rolled === ui.sel ? '' : ' unroll') }, h('i', { class: 'sv-rod' }), h('div', { class: 'sv-page' }, h('div', { class: 'sv-read' }, h('h4', null, cur.hidden ? 'Off the chart' : cur.boss ? 'The Baron himself' : `Stop ${ui.sel + 1}`), h('h3', null, cur.name), h('p', null, cur.text),
       h('div', { class: 'sv-box foe' }, pic('f_' + cur.foe), h('div', null, h('b', null, cur.title || F.name), h('p', null, `${crewHp(cur.hp, n)} health${n > 1 ? `, against ${n} of you` : ''}`))),
       cur.rule ? h('div', { class: 'sv-box' }, glass(cur.rule[2]), h('div', null, h('b', null, cur.rule[0]), h('p', null, cur.rule[1]))) : null,
       h('div', { class: 'sv-win' }, h('h4', null, first ? 'You can win' : 'Win it again for'), h('div', { class: 'row' }, h('span', { class: 'sv-tag' }, gi('chest'), `${Math.round(cur.gold * (first ? 1 : .4))} gold`), h('span', { class: 'sv-tag' }, `${Math.round(cur.xp * (first ? 1 : .4))} experience`), cur.drop && !v.own.includes(cur.drop) ? h('span', { class: 'sv-tag' }, gi(cur.drop), GEAR[cur.drop].name) : null, cur.boss && !v.bottles.length ? h('span', { class: 'sv-tag' }, gi('bottle'), SEAS[0].bottle) : null),
-        h('p', { class: 'sv-goal' }, stars(got), got === 3 ? 'All three stars' : 'Three stars: win with most of your health left')), crewRow(X),
-      h('div', { class: 'sv-acts' }, !open ? h('p', { class: 'muted' }, 'Beat the stop before it first.') : me ? btn('Fight', () => { snd('sail', .6); ctx.send({ type: 'sail', stop: ui.sel }); }, 'primary big') : h('p', { class: 'muted' }, `${st.p[captain(st)].name} picks the fight.`))));
+        h('p', { class: 'sv-goal' }, stars(got), got === 3 ? 'All three stars' : 'Three stars: win with most of your health left')), crewRow(X)),
+      h('div', { class: 'sv-acts' }, !open ? h('p', { class: 'muted' }, 'Beat the stop before it first.') : me ? btn('Fight', () => { snd('sail', .6); ctx.send({ type: 'sail', stop: ui.sel }); }, 'primary big') : h('p', { class: 'muted' }, `${st.p[captain(st)].name} picks the fight.`))), h('div', { class: 'sv-rod low' }, h('i'))));
+  ui.rolled = ui.sel;
 }
 
 // ---------- the port ----------
