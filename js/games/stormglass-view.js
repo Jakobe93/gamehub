@@ -1,5 +1,5 @@
 // The Stormglass screen. It stays up between updates and plays back what happened (st.ev) one step at a time.
-import { h, modal, btn } from '../ui.js';
+import { h, btn } from '../ui.js';
 import { asset } from '../assets.js';
 import { buzz } from '../sfx.js';
 import { Water } from './stormglass-water.js';
@@ -7,7 +7,7 @@ import { W, H, N, CAP, GLASS, HEROES, KIT, can, textOf, groups, moves, near, wat
 import { snd, preload, Loops, fightLoops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 import { STOPS, loadSave, store } from './stormglass-voyage.js';
 import { prepare, has, cutIn, waitOf, endCut } from './stormglass-cut.js';
-import { renderVoyage, result, gi } from './stormglass-port.js';
+import { panel, renderVoyage, result, gi } from './stormglass-port.js';
 export { loadSave };
 
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -92,7 +92,7 @@ class Fight {
     const mine = this.myTurn && i === st.turn;
     S.sp.replaceChildren(...kit.spells.map(s => { const ok = can(f, s, v.m), b = h('button', { class: 'sg-sp' + (ok ? ' ok' : '') + (this.tell === s.id && mine ? ' on' : ''), 'aria-label': `${s.name}: ${textOf(f, s)}`, onclick: () => this.tapSpell(s, i, ok) }, s.once ? gi(s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, f.used?.includes(s.id) ? 'Used' : 'Free') : costEl(s.cost)); return b; }));
   }
-  about(i) { const f = this.st.f[i], k = KIT(f); modal(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), costEl(s.cost))))); }
+  about(i) { const f = this.st.f[i], k = KIT(f); panel(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), costEl(s.cost))))); }
 
   // ---------- your move ----------
   clearAsk() { this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
