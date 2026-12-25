@@ -96,12 +96,22 @@ class Fight {
 
   // ---------- your move ----------
   clearAsk() { this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
+  // The card slides out beside the ability. In a row of small buttons (phones), or when you must see the whole board to aim, it opens above it.
+  popOut(i, s) {
+    const left = this.leftOf(this.st) === i, list = (left ? this.L : this.R).sp, el = list.children[KIT(this.st.f[i]).spells.findIndex(x => x.id === s.id)], tip = this.tip;
+    const r = this.root.getBoundingClientRect(), b = el.getBoundingClientRect(), row = b.width < list.clientWidth / 2, up = row || !!this.aim, over = row && r.width < 700 && this.aim ? this.board.getBoundingClientRect().top - 8 : b.top;   // aiming on a phone: over the fighters, clear of the board
+    tip.classList.toggle('up', up); tip.classList.toggle('back', !up && !left);
+    const w = tip.offsetWidth, t = tip.offsetHeight, keep = (v, max) => Math.max(4, Math.min(v, max - 4));
+    tip.style.left = keep(up ? (b.left + b.right - w) / 2 - r.left : left ? b.right - r.left - 8 : b.left - r.left - w + 8, r.width - w) + 'px';
+    tip.style.top = keep(up ? over - r.top - t : (b.top + b.bottom - t) / 2 - r.top, r.height - t) + 'px';
+  }
   tapSpell(s, i, ok) {
     const mine = this.myTurn && i === this.st.turn; if (this.tell === s.id) { this.clearAsk(); this.draw(); return; }
     this.clearAsk(); this.tell = s.id; this.draw();
     const go = mine && ok, no = !go ? null : s.pick ? h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row on the board' : 'Tap a colour on the board') : btn('Cast', () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); }, 'primary');
     this.tip.replaceChildren(h('div', null, h('b', null, s.name), h('p', null, textOf(this.st.f[i], s))), no || h('span', { class: 'muted' }, mine ? s.once ? 'Already used' : 'Not enough glass yet' : ''), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost')); this.tip.classList.add('on');
     if (go && s.pick) { this.aim = s; this.board.classList.add(s.pick); this.tip.classList.add('aim'); }
+    this.popOut(i, s);
   }
   at(e) { const r = this.board.getBoundingClientRect(), b = this.board.clientLeft, x = Math.floor((e.clientX - r.left - b) / this.board.clientWidth * W), y = Math.floor((e.clientY - r.top - b) / this.board.clientHeight * H); return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; }
   pickSel(i) { this.cells[this.sel]?.classList.remove('sel'); this.sel = i; this.cells[i]?.classList.add('sel'); }

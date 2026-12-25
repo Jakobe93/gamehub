@@ -1776,3 +1776,10 @@ select.inp { appearance: auto; }
 .g-stormglass .series .slab { color: #7a4a1c; font: 400 17px/1 'IM Fell English SC', serif; letter-spacing: 0; text-transform: none; } .g-stormglass .series .sv { width: auto; height: auto; min-height: 0; padding: 0 6px; border: 0; background: none; color: #3b2412; font: 700 17px/1.2 'Alegreya Sans', sans-serif; } .g-stormglass .series .sv b { background: none; color: #9c1c14; font-size: 19px; padding: 0; }
 @media (max-width: 860px) { .at-sea .sv-side .sv-acts { bottom: -12px; margin: 0 -4px -12px; padding: 5px 4px 12px; background: linear-gradient(#ecd3a200, #ecd3a2 14px); } }
 @media (max-width: 380px) { .sv-sea .f { width: 58px !important; height: 58px !important; font-size: 28px; } .sv-sea .n { padding: 2px 7px 3px; } .sv-sea .n b { font-size: 13.5px !important; } .sv-sea .n :not(b) { font-size: 11px !important; } .sv-top h2 { font-size: 15px; } }
+/* an ability's card pops out from the ability itself (placed by popOut) */
+.sg .sg-tell { right: auto; bottom: auto; width: min(300px, calc(100vw - 20px)); border-width: 22px; padding: 0; gap: 8px; animation: sgpop .18s ease-out; --fx: -26px; --fy: 0px; } .sg .sg-tell.back { --fx: 26px; } .sg .sg-tell.up { --fx: 0px; --fy: 20px; }
+.sg .sg-tell > div { flex: 1 1 100%; } .sg .sg-tell b { font-size: 22px; line-height: 1.1; } .sg .sg-tell p { font-size: 16.5px; line-height: 1.2; } .sg .sg-tell .ask { flex: 1; font-size: 17px; text-align: left; } .sg .sg-tell .muted:not(:empty) { flex: 1; } .sg .sg-tell .muted:empty { display: none; } .sg .sg-tell .btn { --c: 20px; min-height: 42px; font-size: 18px; }
+@keyframes sgpop { from { opacity: 0; translate: var(--fx) var(--fy); } }
+@media (max-width: 860px) and (min-height: 521px), (max-width: 560px) { .sg .sg-tell.aim { width: calc(100vw - 16px); border-width: 16px; gap: 2px 8px; } .sg .sg-sp.on { filter: brightness(1.5) saturate(1.2); } }
+@media (prefers-reduced-motion: reduce) { .sg .sg-tell { animation: none; } }
+.sg .sg-tell.up { filter: drop-shadow(0 -3px 9px #000a); } .sg .sg-tell .ask { color: #9c2018; }
