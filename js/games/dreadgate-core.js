@@ -93,13 +93,32 @@ export const TOWERS = {
     { cost: 110, range: 135, buff: 0.1 }, { cost: 90, range: 150, buff: 0.15 }, { cost: 150, range: 165, buff: 0.2, haste: 0.08 }],
     a: { name: 'War Totem', info: 'Towers around it hit 35% harder and 15% faster', cost: 300, range: 175, buff: 0.35, haste: 0.15 },
     b: { name: 'Blood Altar', info: 'Monsters that die near it pay 50% more gold', cost: 260, range: 185, buff: 0.2, haste: 0.08, greed: 0.5 } },
+  // hook: how far it drags what it catches back down the road
+  gibbet: { name: 'Chain Gibbet', info: 'Steel. Hooks a monster and drags it back down the road.', type: 'steel', lv: [
+    { cost: 120, dmg: 38, rate: 3.8, range: 155, hook: 100 }, { cost: 105, dmg: 66, rate: 3.6, range: 163, hook: 120 }, { cost: 190, dmg: 112, rate: 3.3, range: 172, hook: 140 }],
+    a: { name: 'Butcher\'s Wheel', info: 'Three hooks at once', cost: 330, dmg: 135, rate: 3, range: 182, hook: 160, hooks: 3 },
+    b: { name: 'Iron Maiden', info: 'Shuts the strongest monster inside for 3 seconds, then crushes it', cost: 360, dmg: 320, rate: 5, range: 178, maiden: 3, crush: 0.3 } },
+  // min: closer than this it can't hit
+  mortar: { name: 'Bone Mortar', info: 'Steel. The longest reach of all. Can\'t hit what is close or what flies.', type: 'steel', lv: [
+    { cost: 140, dmg: 46, rate: 3, range: 320, min: 120, splash: 56 }, { cost: 125, dmg: 80, rate: 2.9, range: 340, min: 120, splash: 60 }, { cost: 220, dmg: 132, rate: 2.8, range: 360, min: 120, splash: 66 }],
+    a: { name: 'Ossuary', info: 'Every shell bursts into five more', cost: 390, dmg: 120, rate: 2.8, range: 375, min: 120, splash: 66, shards: 5 },
+    b: { name: 'Gravebreaker', info: 'One giant shell that stuns and cracks armour', cost: 410, dmg: 420, rate: 4.4, range: 390, min: 120, splash: 96, stun: 1, crack: 5 } },
+  // souls: how many it can hold. Each one makes it hit 4% harder
+  soul: { name: 'Soul Lantern', info: 'Magic. Keeps the soul of what dies near it. More souls, harder hits.', type: 'magic', lv: [
+    { cost: 110, dmg: 29, rate: 1, range: 155, souls: 12 }, { cost: 105, dmg: 52, rate: 0.95, range: 164, souls: 16 }, { cost: 190, dmg: 92, rate: 0.9, range: 174, souls: 20 }],
+    a: { name: 'Wisp Host', info: 'Souls fly out and hunt on their own', cost: 340, dmg: 118, rate: 0.8, range: 186, wisp: 190 },
+    b: { name: 'The Reaper', info: 'Spends every soul on one blow to the strongest monster', cost: 370, dmg: 122, rate: 0.85, range: 186, souls: 30, reap: 120 } },
+  thorn: { name: 'Thorn Altar', info: 'Plague. Grows thorns on the road. Whatever walks over them bleeds.', type: 'plague', lv: [
+    { cost: 120, dps: 12, rate: 3, range: 140, pool: 46, dur: 14, beds: 3 }, { cost: 105, dps: 22, rate: 2.8, range: 148, pool: 48, dur: 14, beds: 4 }, { cost: 185, dps: 40, rate: 2.6, range: 156, pool: 50, dur: 14, beds: 5 }],
+    a: { name: 'Black Briar', info: 'Now and then the thorns rise and close the road for 2 seconds', cost: 340, dps: 58, rate: 2.4, range: 164, pool: 54, dur: 14, beds: 6, wall: 2 },
+    b: { name: 'Blood Roses', info: 'Every 25 monsters that die in the thorns heal the gate by 1', cost: 320, dps: 74, rate: 2.4, range: 164, pool: 54, dur: 14, beds: 6, rose: 25 } },
 };
 export const TOWER_IDS = Object.keys(TOWERS);
 export const statOf = (k, lv, form) => form ? TOWERS[k][form] : TOWERS[k].lv[lv - 1];
 // after its final form a tower keeps going: ranks in three tracks, each rank dearer, and a choice of perk every fifth rank
 export const TRACKS = ['Power', 'Speed', 'Reach'], REACH_MAX = 10;
 export const rankCost = (tr, n) => Math.round([250, 262, 226][tr] * 1.17 ** n / 5) * 5;
-const hits = k => !['eye', 'crypt', 'plague'].includes(k);
+const hits = k => !['eye', 'crypt', 'plague', 'thorn'].includes(k), pools = k => k === 'plague' || k === 'thorn';
 // f: which towers can have it; a: what it does to the tower's numbers
 export const PERKS = {
   heavy: { n: 'Heavy Hand', i: '25% more damage', f: k => hits(k), a: s => { s.dmg *= 1.25; } },
@@ -124,11 +143,17 @@ export const PERKS = {
   bones: { n: 'Old Bones', i: 'Soldiers have 45% more health', f: k => k === 'crypt', a: s => { s.uhp *= 1.45; } },
   blades: { n: 'Fresh Blades', i: 'Soldiers do 35% more damage', f: k => k === 'crypt', a: s => { s.dmg *= 1.35; } },
   restless: { n: 'Restless', i: 'Fallen soldiers come back twice as fast', f: k => k === 'crypt', a: s => { s.back = (s.back || 1) * 2; } },
-  linger: { n: 'Lingering', i: 'Clouds last half as long again', f: k => k === 'plague', a: s => { s.dur *= 1.5; } },
-  billow: { n: 'Billowing', i: 'Clouds are 30% bigger', f: k => k === 'plague', a: s => { s.pool *= 1.3; } },
-  venom: { n: 'Pure Venom', i: 'Poison is 30% stronger', f: k => k === 'plague', a: s => { s.dps *= 1.3; } },
+  linger: { n: 'Lingering', i: 'Clouds and thorns last half as long again', f: pools, a: s => { s.dur *= 1.5; } },
+  billow: { n: 'Billowing', i: 'Clouds and thorns are 30% bigger', f: pools, a: s => { s.pool *= 1.3; } },
+  venom: { n: 'Pure Venom', i: 'Poison and thorns are 30% stronger', f: pools, a: s => { s.dps *= 1.3; } },
   tar: { n: 'Black Tar', i: 'Clouds slow by 25%', f: (k, f) => k === 'plague' && f === 'a', a: s => { s.slow = 0.25; } },
   gaze: { n: 'Burning Gaze', i: 'Its damage boost grows by 10%', f: k => k === 'eye', a: s => { s.buff += 0.1; } },
+  reel: { n: 'Long Chain', i: 'Drags them 40% further back', f: (k, f) => k === 'gibbet' && f === 'a', a: s => { s.hook *= 1.4; } },
+  spikes: { n: 'Longer Spikes', i: 'Holds them a second longer', f: (k, f) => k === 'gibbet' && f === 'b', a: s => { s.maiden++; } },
+  crater: { n: 'Crater', i: 'The blast is 30% wider', f: k => k === 'mortar', a: s => { s.splash *= 1.3; } },
+  crowd: { n: 'Restless Host', i: 'Every soul sends out two wisps', f: (k, f) => k === 'soul' && f === 'a', a: s => { s.pair = 1; } },
+  harvest: { n: 'Harvest', i: 'Holds 10 more souls', f: (k, f) => k === 'soul' && f === 'b', a: s => { s.souls += 10; } },
+  hedge: { n: 'Hedge', i: 'Two more beds of thorns', f: k => k === 'thorn', a: s => { s.beds += 2; } },
   drums: { n: 'War Drums', i: 'Towers around it fire 8% faster', f: k => k === 'eye', a: s => { s.haste = (s.haste || 0) + 0.08; } },
 };
 export const PERK_IDS = Object.keys(PERKS);
@@ -151,6 +176,10 @@ export const COMBOS = {
   galvanised: { n: 'Galvanised', i: 'Soldiers strike 35% faster', p: ['storm', 'crypt'], a: (s, k) => { if (k === 'crypt') s.rate /= 1.35; } },
   chillfog: { n: 'Chill Fog', i: 'Poison clouds slow by 25%', p: ['frost', 'plague'], a: (s, k) => { if (k === 'plague') s.slow = Math.max(s.slow || 0, 0.25); } },
   beacon: { n: 'Beacon', i: 'Fire reaches 20% further', p: ['pyre', 'eye'], a: (s, k) => { if (k === 'pyre') s.range *= 1.2; } },
+  meathook: { n: 'Cold Iron', i: 'What the hooks catch freezes for a second', p: ['gibbet', 'frost'], a: (s, k) => { if (k === 'gibbet') s.chill = 1; } },
+  powder: { n: 'Hellfire Shells', i: 'Shells set the ground alight', p: ['mortar', 'pyre'], a: (s, k) => { if (k === 'mortar') s.lit = 0.22; } },
+  lastrites: { n: 'Last Rites', i: 'Soldiers hit 30% harder', p: ['soul', 'crypt'], a: (s, k) => { if (k === 'crypt') s.dmg *= 1.3; } },
+  nightshade: { n: 'Nightshade', i: 'Thorns do 35% more', p: ['thorn', 'plague'], a: (s, k) => { if (k === 'thorn') s.dps *= 1.35; } },
 };
 export const COMBO_IDS = Object.keys(COMBOS);
 export const comboOf = (a, b) => COMBO_IDS.find(c => COMBOS[c].p.includes(a) && COMBOS[c].p.includes(b) && a !== b) || '';
@@ -159,8 +188,8 @@ export const comboOf = (a, b) => COMBO_IDS.find(c => COMBOS[c].p.includes(a) && 
 export function statsFor(k, lv, form, rk, pk, cb) {
   const b = statOf(k, lv, form); if (!rk && !pk?.length && !cb) return b;
   const s = { ...b }, [p, q, r] = rk || [0, 0, 0], pw = 1.09 ** p, sp = 1 + 0.06 * q;
-  for (const x of ['dmg', 'burn', 'dps', 'uhp', 'burst']) if (s[x]) s[x] *= pw;
-  if (k === 'eye') { s.buff += 0.015 * p; if (q) s.haste = (s.haste || 0) + 0.008 * q; } else if (k === 'plague') s.pool *= 1 + 0.03 * q; else { s.rate /= sp; s.back = sp; }
+  for (const x of ['dmg', 'burn', 'dps', 'uhp', 'burst', 'wisp', 'reap']) if (s[x]) s[x] *= pw;
+  if (k === 'eye') { s.buff += 0.015 * p; if (q) s.haste = (s.haste || 0) + 0.008 * q; } else if (pools(k)) s.pool *= 1 + 0.03 * q; else { s.rate /= sp; s.back = sp; }
   s.range *= 1 + 0.025 * Math.min(REACH_MAX, r); s.pw = pw;
   for (const x of pk || []) PERKS[x]?.a(s, k); if (cb) COMBOS[cb].a(s, k);
   return s;
@@ -522,7 +551,7 @@ function buy(st, q, i) {
 // ---------- the story's goals ----------
 function goalMet(st, [k, v]) {
   const L = st.log, K = L.kinds; if (k === 'full') return st.lives >= v; if (k === 'early') return !L.leak || L.leak >= v; if (k === 'hero') return !L.fell; if (k === 'kinds') return Object.keys(K).length >= v; if (k === 'no') return !K[v];
-  if (k === 'magic') return !K.pyre && !K.frost && !K.storm; if (k === 'steel') return !K.bolt && !K.crypt; if (k === 'few') return L.max <= v; if (k === 'links') return L.links >= v; if (k === 'call') return st.early >= v; return L.boss > 0 && L.boss <= v;
+  if (k === 'magic') return !K.pyre && !K.frost && !K.storm && !K.soul; if (k === 'steel') return !K.bolt && !K.crypt && !K.gibbet && !K.mortar; if (k === 'few') return L.max <= v; if (k === 'links') return L.links >= v; if (k === 'call') return st.early >= v; return L.boss > 0 && L.boss <= v;
 }
 const ranksOf = t => t.rk ? t.rk[0] + t.rk[1] + t.rk[2] : 0;
 export function scoreOf(st) { const w = st.phase === 'wave' || st.phase === 'over' && st.lives <= 0 ? st.wave - 1 : st.wave, l = Math.max(0, st.lives), full = st.phase === 'over' && l > 0; return { w, l: full ? l : 0, e: st.early, sum: w * SCORE.wave + (full ? l * SCORE.life : 0) + st.early * SCORE.early }; }
@@ -575,6 +604,9 @@ function kill(st, e, q, T) {
   if (m.boom) { st.ev.push(['boom', e.x | 0, e.y | 0, 62]); const dmg = m.boom * (1 + 0.07 * (st.wave - 1)); for (const u of st.S) if (!u.dead && d2(u.x, u.y, e.x, e.y) < 68 * 68) hitUnit(st, u, dmg); for (const o of st.P) if (d2(o.h.x, o.h.y, e.x, e.y) < 68 * 68) hitHero(st, o, dmg * 0.7); }
   if (m.knell) { let b = null, bd = 260 * 260; for (const t of st.T) { const d = d2(t.x, t.y, e.x, e.y); if (d < bd && !(t.off > st.t)) { bd = d; b = t; } } if (b) { b.off = st.t + 2.5; st.tv++; st.ev.push(['knell', e.x | 0, e.y | 0, b.x, b.y]); } }
   if (e.af.includes('split')) for (let i = 0; i < 4; i++) spawn(st, 'ghoul', { d: Math.max(0, e.d - i * 14), road: e.road });
+  // souls go to the lanterns near by; roses drink from what dies in their thorns
+  for (const t of st.T) if ((t.s.souls || t.s.wisp) && !e.called && d2(t.x, t.y, e.x, e.y) < t.r2 * 1.2) { if (t.s.wisp) wisps(st, t, e); else t.n = Math.min(t.s.souls, (t.n || 0) + (m.boss ? 10 : e.elite ? 3 : 1)); }
+  const rose = !e.called && st.X.find(x => x.k === 'th' && x.tw.s.rose && d2(e.x, e.y, x.x, x.y) < (x.r + 6) ** 2)?.tw; if (rose && (rose.fed = (rose.fed || 0) + 1) >= rose.s.rose) { rose.fed = 0; if (st.lives < st.max) { st.lives++; st.ev.push(['bloomed', rose.x, rose.y]); } }
   if (e.pois?.spread && e.pois.t > st.t) st.X.push({ x: e.x, y: e.y, r: 48, dps: e.pois.dps * 0.8, type: 'plague', k: 'pl', t: st.t + 2.4, q: e.pois.q, tw: e.pois.tw, nx: 0, spread: 1 });
   if (e.burn?.t > st.t && e.burn.q?.mod.coal) { const b = e.burn.q; st.ev.push(['boom', e.x | 0, e.y | 0, 55]); st.later.push({ at: st.t + 0.05, fn: () => splash(st, e.x, e.y, 55, Math.min(e.max * 0.18, 60 + st.wave * 14), 'magic', b, 'dot') }); }
   // experience goes to heroes close to the kill, and a little to everyone
@@ -657,7 +689,7 @@ export function upgrade(st, seat, id, form) {
 }
 function sell(st, seat, id) {
   const i = st.T.findIndex(x => x.id === id), t = st.T[i]; if (!t || t.o !== seat) return;
-  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
+  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.X = st.X.filter(x => x.tw !== t || x.k !== 'th'); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
 }
 function auras(st) {
   // in the fog a tower only sees far while a hero is near it
@@ -678,6 +710,11 @@ function targets(st, t, n) {
   const by = [(a, b) => left(a) - left(b), (a, b) => b.hp - a.hp, (a, b) => d2(t.x, t.y, a.x, a.y) - d2(t.x, t.y, b.x, b.y), (a, b) => left(b) - left(a)][t.aim];
   return c.sort(by).slice(0, n);
 }
+// souls let loose by a Wisp Host: each one finds the nearest monster by itself
+function wisps(st, t, e) {
+  const q = st.P[t.o], c = st.E.filter(o => o !== e && !o.dead && o.y > 0 && visible(st, o) && d2(o.x, o.y, e.x, e.y) < 420 * 420).sort((a, b) => d2(a.x, a.y, e.x, e.y) - d2(b.x, b.y, e.x, e.y)).slice(0, t.s.pair ? 2 : 1);
+  for (const o of c) { st.ev.push(['wisp', 0, e.x | 0, e.y | 0, o.id]); st.later.push({ at: st.t + 0.45, fn: () => hurt(st, o, t.s.wisp * (1 + t.buff), 'magic', q, t) }); }
+}
 function stepTower(st, t, dt) {
   const s = t.s, q = st.P[t.o];
   if (t.k === 'eye') return;
@@ -693,6 +730,14 @@ function stepTower(st, t, dt) {
     for (const e of [...st.E]) if (!e.dead && d2(t.x, t.y, e.x, e.y) < t.r2) { n++; slow(st, e, s.slow, 1.1, q); if (s.vuln) { e.vulnBy = e.vuln > st.t ? Math.max(e.vulnBy || 0, s.vuln) : s.vuln; e.vuln = st.t + 1.1; } hurt(st, e, dm, 'magic', q, t); }
     if (n) st.ev.push(['rime', t.x, t.y, Math.round(t.range)]);
     return;
+  }
+  if (t.k === 'thorn') {   // beds of thorns on the road, laid whether anything is coming or not
+    const mine = st.X.filter(x => x.tw === t && x.k === 'th');
+    if (s.wall && (t.fz -= s.rate) <= 0 && mine.length) { const in_ = st.E.filter(o => !o.dead && !MOBS[o.k].fly && mine.some(x => d2(o.x, o.y, x.x, x.y) < (x.r + 14) ** 2)); if (in_.length) { t.fz = 8; for (const o of in_) stun(st, o, s.wall); for (const x of mine) st.ev.push(['briar', x.x | 0, x.y | 0, Math.round(s.wall * 10)]); } }
+    t.cd = s.rate; if (st.phase !== 'wave' && mine.length >= s.beds) return;
+    if (mine.length >= s.beds) { const old = mine.reduce((a, b) => b.t < a.t ? b : a); if (old.t - st.t > s.rate + 1) return; old.t = st.t + s.dur; old.r = s.pool; old.dps = s.dps * (1 + t.buff); return; }
+    let best = null, bs = 0; for (const [i, r] of ROADS[st.map].entries()) for (let d = 60; d < r.len - 60; d += 26) { const [x, y] = roadAt(r, d, 0); if (y < 20 || d2(x, y, t.x, t.y) > t.r2) continue; const gap = Math.min(170 * 170, ...mine.map(m => d2(x, y, m.x, m.y))); if (gap > bs) { bs = gap; best = [x, y]; } }
+    if (best) { st.X.push({ x: best[0], y: best[1], r: s.pool, dps: s.dps * (1 + t.buff), type: 'plague', k: 'th', t: st.t + s.dur, q, tw: t, nx: 0 }); st.ev.push(['grow', best[0] | 0, best[1] | 0]); } return;
   }
   const want = s.multi ? s.multi + (q.mod.strings || 0) : t.k === 'bolt' && !s.pierce ? 1 + (q.mod.strings || 0) : 1;
   const aim = targets(st, t, want); if (!aim.length) { t.cd = 0.08; return; }
@@ -729,6 +774,29 @@ function stepTower(st, t, dt) {
       if (nx) hit.push(nx); cur = nx;
     }
     st.ev.push(['zap', t.id, path]); return;
+  }
+  if (t.k === 'gibbet') {
+    if (s.maiden) {
+      const b = st.E.filter(o => !o.dead && o.y > 10 && !(o.shut > st.t) && visible(st, o) && d2(t.x, t.y, o.x, o.y) < t.r2).sort((a, c) => c.hp - a.hp)[0]; if (!b) { t.cd = 0.1; return; }
+      const boss = MOBS[b.k].boss, time = s.maiden * (boss ? 0.35 : b.elite ? 0.7 : 1); b.shut = st.t + time + 4; b.stun = Math.max(b.stun, st.t + time); st.ev.push(['maiden', b.id, b.x | 0, b.y | 0, Math.round(time * 10)]);
+      st.later.push({ at: st.t + time, fn: () => { if (!b.dead) { st.ev.push(['crushed', b.x | 0, b.y | 0]); hurt(st, b, dm + b.hp * (boss ? 0.03 : s.crush), 'steel', q, t); } } }); return;
+    }
+    const got = targets(st, t, 99).filter(o => !(o.hooked > st.t) && o.d > 60).slice(0, s.hooks || 1); if (!got.length) { t.cd = 0.1; return; }
+    for (const o of got) { o.hooked = st.t + 4.5; st.ev.push(['hook', t.id, o.id]); st.later.push({ at: st.t + 0.18, fn: () => { if (o.dead) return; hurt(st, o, dm, 'steel', q, t); if (o.dead) return; o.pull = s.hook * (MOBS[o.k].boss ? 0.25 : o.elite ? 0.6 : 1); for (const b of o.by) { if (b.foe === o) b.foe = null; if (b.foes) b.foes = b.foes.filter(x => x !== o); } o.by = []; if (s.chill) { stun(st, o, 1.3); o.ice = o.stun; } } }); }
+    return;
+  }
+  if (t.k === 'mortar') {
+    const b = targets(st, t, 99).find(o => !MOBS[o.k].fly && d2(t.x, t.y, o.x, o.y) > s.min * s.min); if (!b) { t.cd = 0.15; return; }
+    const fly = 0.95, [x, y] = b.stun > st.t || b.by.length ? [b.x, b.y] : roadAt(ROADS[st.map][b.road], b.d + b.sp * (b.slowT > st.t ? 1 - b.slow : 1) * fly, b.lane);
+    const land = (x, y, f, r) => { splash(st, x, y, r, dm * f, 'steel', q, t, { stun: s.stun }); if (s.crack) for (const o of st.E) if (!o.dead && d2(x, y, o.x, o.y) < r * r) o.corr = st.t + s.crack; if (s.lit) st.X.push({ x, y, r: r * 0.7, dps: dm * f * s.lit, type: 'magic', k: 'fi', t: st.t + 3, q, tw: t, nx: 0 }); };
+    st.ev.push(['shot', t.id, Math.round(x), Math.round(y), Math.round(s.splash), s.stun ? 1 : 0]); st.later.push({ at: st.t + fly, fn: () => land(x, y, 1, s.splash) });
+    if (s.shards) st.later.push({ at: st.t + fly + 0.45, fn: () => { for (let j = 0; j < s.shards; j++) { const a = j / s.shards * 6.283 + 0.4, x2 = Math.round(x + Math.cos(a) * s.splash * 1.05), y2 = Math.round(y + Math.sin(a) * s.splash * 0.8); st.ev.push(['boom', x2, y2, 34]); land(x2, y2, 0.34, 38); } } });
+    return;
+  }
+  if (t.k === 'soul') {
+    const full = dm * (1 + 0.04 * (t.n || 0));
+    if (s.reap && t.n >= 12) { const b = st.E.filter(o => !o.dead && visible(st, o) && o.y > -10 && d2(t.x, t.y, o.x, o.y) < t.r2).sort((a, c) => c.hp - a.hp)[0], n = t.n; t.n = 0; st.ev.push(['reap', b.x | 0, b.y | 0, n]); st.later.push({ at: st.t + 0.35, fn: () => hurt(st, b, s.reap * n * (1 + t.buff), 'magic', q, t) }); return; }
+    st.ev.push(['wisp', t.id, 0, 0, e.id]); st.later.push({ at: st.t + 0.25, fn: () => hurt(st, e, full, 'magic', q, t) }); return;
   }
   if (t.k === 'plague') {
     const [x, y] = roadAt(ROADS[st.map][e.road], e.d + (e.by.length ? 0 : e.sp * 0.7), 0);
@@ -845,6 +913,7 @@ function stepMob(st, e, dt) {
   if (e.burn) { if (e.burn.t > st.t) { const did = hurt(st, e, e.burn.dps * dt, 'magic', e.burn.q, 'dot'); if (e.burn.tw) e.burn.tw.done += did; if (e.dead) return; } else e.burn = null; }
   if (e.pois) { if (e.pois.t > st.t) { const did = hurt(st, e, e.pois.dps * dt, 'plague', e.pois.q, 'dot'); if (e.pois.tw) e.pois.tw.done += did; if (e.dead) return; } else e.pois = null; }
   if ((m.regen || e.af.includes('vamp')) && !e.burn && !e.pois && (e.healed = e.healed || 0) < e.max) { const g = Math.min(e.max - e.hp, e.max * 0.02 * dt); e.hp += g; e.healed += g; }
+  if (e.pull > 0) { const v = Math.min(e.pull, 420 * dt); e.pull -= v; e.d = Math.max(1, e.d - v); const [x, y] = roadAt(ROADS[st.map][e.road], e.d, e.lane); e.x = x; e.y = y; e.mv = 0; return; }   // on a hook
   if (e.stun > st.t || e.up > st.t) return;
   if (!m.boss && (m.drum || m.bless || m.raise) && e.y > 0) aid(st, e, dt, m);
   if (m.heal && (e.spell -= dt) <= 0) { e.spell = 3; let n = 0; for (const o of st.E) if (o !== e && !o.dead && o.hp < o.max && d2(o.x, o.y, e.x, e.y) < 95 * 95) { o.hp = Math.min(o.max, o.hp + o.max * (MOBS[o.k].boss ? 0.01 : 0.1)); n++; } if (n) st.ev.push(['heal', e.x | 0, e.y | 0]); }
@@ -936,7 +1005,7 @@ function tick(st, dt) {
   while (st.queue.length && st.queue[0].at <= st.t) { const s = st.queue.shift(); spawn(st, s.k, { road: s.road, elite: s.elite, from: s.from, pack: s.pack }); }
   if ((st.auraT -= dt) <= 0) { st.auraT = 0.25; auras(st); reveal(st); }
   for (const t of st.T) stepTower(st, t, dt);
-  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); if (x.wild) burn(st, e, x.wild, x.q, x.tw); } } }
+  for (const x of st.X) { if ((x.nx -= dt) > 0) continue; x.nx = 0.25; for (const e of st.E) { if (e.dead || d2(e.x, e.y, x.x, x.y) > (x.r + 6) ** 2 || x.k === 'th' && MOBS[e.k].fly) continue; if (x.k === 'fi') burn(st, e, x.dps, x.q, x.tw); else { if (!(e.pois?.t > st.t) || e.pois.dps <= x.dps) e.pois = { dps: x.dps, t: st.t + 1.6, q: x.q, tw: x.tw, spread: x.spread }; if (x.corrode) e.corr = st.t + 1.6; if (x.slow) slow(st, e, x.slow, 1, x.q); if (x.wild) burn(st, e, x.wild, x.q, x.tw); } } }
   st.X = st.X.filter(x => x.t > st.t);
   for (const u of st.S) if (!u.dead) stepUnit(st, u, dt);
   for (const q of st.P) stepHero(st, q, dt);
@@ -989,7 +1058,7 @@ export function input(st, seat, i) {
 
 // ---------- computer players ----------
 // They build where the road is longest within reach, mix towers, upgrade before spreading out, and walk the hero to trouble.
-const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0.9, eye: 0.25 };
+const PLAN = { bolt: 1, pyre: 1, frost: 0.75, crypt: 0.7, storm: 0.95, plague: 0.9, eye: 0.25, gibbet: 0.55, mortar: 0.7, soul: 0.8, thorn: 0.8 };
 const cover = {};
 function coverage(map, [x, y], range) { const key = [map, x, y, Math.round(range / 10)].join(); return cover[key] ??= coverXY(map, x, y, range); }
 export function botInput(st, seat) {
@@ -1049,7 +1118,8 @@ export function snapshot(st, seat, frame, to = seat) {   // to: whose screen it 
   s.E = []; for (const e of st.E) s.E.push(e.id, MOB_IDS.indexOf(e.k), r0(e.x), r0(e.y), Math.max(1, r0(e.hp / e.max * 100)), (e.face < 0 ? 1 : 0) | (e.mv ? 2 : 0) | (e.sw > st.t ? 4 : 0) | (e.stun > st.t ? 8 : 0) | (e.ice > st.t ? 16 : 0) | (e.slowT > st.t ? 32 : 0) | (e.burn ? 64 : 0) | (e.pois ? 128 : 0) | (visible(st, e) ? 0 : 256) | (e.vuln > st.t ? 512 : 0) | (e.mark > st.t ? 1024 : 0) | (e.up > st.t ? 2048 : 0), e.elite ? e.af.reduce((a, x) => a | 1 << AFFIX_IDS.indexOf(x), 0) : 0, e.shm ? r0(Math.max(0, e.sh) / e.shm * 100) : 0);
   s.S = []; for (const u of st.S) s.S.push(u.id, u.kind, r0(u.x), r0(u.y), r0(u.hp / u.max * 100), (u.face < 0 ? 1 : 0) | (u.mv ? 2 : 0) | (u.sw > st.t ? 4 : 0), u.o);
   s.H = st.P.map(o => [HERO_IDS.indexOf(o.hero), r0(o.h.x), r0(o.h.y), r0(o.h.hp / o.h.max * 100), (o.h.face < 0 ? 1 : 0) | (o.h.mv ? 2 : 0) | (o.h.sw > st.t ? 4 : 0) | (o.h.cast > st.t ? 8 : 0), r0(o.h.dead), o.hl, Math.floor(o.gold), o.offer ? 1 : 0]);
-  s.X = []; for (const x of st.X) s.X.push(r0(x.x), r0(x.y), r0(x.r), x.k === 'fi' ? 1 : 0, r0((x.t - st.t) * 10));
+  s.X = []; for (const x of st.X) s.X.push(r0(x.x), r0(x.y), r0(x.r), x.k === 'fi' ? 1 : x.k === 'th' ? x.tw.s.rose ? 3 : 2 : 0, r0((x.t - st.t) * 10));
+  const so = []; for (const t of st.T) if (t.s.souls) so.push(t.id, t.n || 0); if (so.length) s.so = so;
   if (st.B) s.B = [st.B.k, st.B.x, st.B.y, st.B.r];
   s.L = []; for (const l of st.L) s.L.push(l.id, r0(l.x), r0(l.y), l.rar);
   if (st.sentTv?.[to] !== st.tv || frame % 30 === 0) {   // towers only when something changed, and now and then to be safe

@@ -94,7 +94,16 @@ bosses, and sound.
 - New: "there should be other variations of towers ... more towers, different abilities".
 - New: the character screens should be "less like our NXTMD UI and more unique to the game".
 
-Built on the branch `dreadgate-playtest`, not live: chests, relic countdown, the bugs, waves that differ from run to run (not on the daily),
-a cheaper trader early on, 15 tower combos with 3 stars for finding them all, and four plain relics swapped for ones that change how you play.
-Shown as mockups, not approved yet: the beam, the hero screen, the fight screen's new look, the loss screen, and four new towers
-(Chain Gibbet, Bone Mortar, Soul Lantern, Thorn Altar). Grim's difficulty was left alone.
+- "I love it. It looks amazing. Yeah, you can push it live."
+
+Live in 1.63.0: chests, relic countdown, the bugs, waves that differ from run to run (not on the daily), a cheaper trader early on, 19 tower
+combos with 3 stars for finding them all, four plain relics swapped for ones that change how you play, the loot beam, the hero screen, the
+game's own look on every page, the loss screen, and four new towers (Chain Gibbet, Bone Mortar, Soul Lantern, Thorn Altar).
+Grim's difficulty was left alone.
+
+Shown as pictures, waiting for his yes: four more towers (he asked for them: "I feel like we could add 4 more").
+
+- Grave Robber: digs up gold during the wave. Finals: Tomb Raiders (dig up chests), Counting House (interest on saved gold).
+- Raven Roost: ravens fly anywhere on the map, best against flyers. Finals: Murder of Crows (a flock), The Great Raven (carries one back to the start).
+- Death Knell: every toll hurts everything around it. Finals: Funeral Bell (each toll harder than the last), Screaming Bell (they run the wrong way).
+- Black Mirror: copies the tower beside it. Finals: Hall of Mirrors (copies two), Blood Mirror (hurt one, the ones near it bleed too).
