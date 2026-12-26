@@ -16,6 +16,8 @@ game, while Jakobe watched. The test was still running when this was written. No
    other work needs them too, and he does not want a bigger plan. Generate nothing without his yes to the price.
 6. **An idea to work out: sailors learn new attacks.** A sailor still has four at a time, but can learn more and switch
    them. How they are learned is open.
+7. **Show the island's rule during the fight**, so the player still knows what it is, since every stop is different. Mockup
+   first.
 
 ## What Jakobe wants left as it is
 
@@ -38,6 +40,9 @@ Read in the code and seen on screen on 2026-12-25.
 
 - **Backdrops:** every stop on the voyage uses one picture, `v_deck2.webp` (`.sg.voy::before` in `css/style.css`). It
   shows the fort, so it fits the first stop. The other six stops and the hidden one would each need their own.
+- **Island rules:** the rule (`rule` in `STOPS`, `js/games/stormglass-voyage.js`) is shown only on the stop's page on the
+  map, before the fight (`js/games/stormglass-port.js`). The fight screen never shows it. Its top bar says "No tide here"
+  at Bootheel Sands, but not that coins are worth double there.
 - **Attacks:** each sailor's four are fixed in `HEROES` (`js/games/stormglass-core.js`). Gear can already add a fifth (the
   Rum Flask and the Coral Pistol, through `extra`).
 
@@ -74,6 +79,8 @@ Checked against `js/games/stormglass-core.js` and `js/games/stormglass-voyage.js
 
 ## Claude's suggestions, not yet decided by Jakobe
 
+- The island's rule as a small sign in the fight, with the icon of the glass it is about, its name and a few words, such as
+  "High and dry: coins x2". A tap shows the full text. It flashes when the rule does something.
 - Learning attacks: a sailor learns one at certain levels, and one from each captain or monster beaten. The four in use are
   chosen on the captain page and are fixed during a fight. This would also give a use to glass a sailor cannot spend today:
   none of the Tidecaller's four use Lamp or Storm, so the Bell Charm (4 more Storm) did nothing for the playtester.
