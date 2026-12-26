@@ -13,7 +13,7 @@ import { piece, firstOdd, boomAt, shake, centre, sockets, moonrise, nightLeft, n
 export { loadSave };
 
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 1350, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200, gun: 420, saved: 600, fuse: 150, curse: 420, dusk: 4300, lantern: 330, pay: 1000, more: 900, deal: 760, broadside: 1250, dawn: 300 };
+const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 1350, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200, gun: 420, saved: 600, fuse: 150, drift: 420, curse: 420, dusk: 4300, lantern: 330, pay: 1000, more: 900, deal: 760, broadside: 1250, dawn: 300 };
 const ms = e => e.k === 'cast' ? waitOf(e.id) : e.k === 'uncork' ? waitOf('uncork') : e.k === 'clear' && e.boom ? 760 : e.k === 'clear' && e.dub ? 620 : e.k === 'pay' && !e.pay ? 200 : TIME[e.k];   // an attack shot runs on under what follows it
 const pace = st => st.night || st.ev.some(e => e.night) ? 1 : st.ev.length > 40 ? .62 : st.ev.length > 22 ? .8 : 1;   // long chains play faster
 const SLOW = 1.6, slow = (st, e, foe) => foe && !['cast', 'uncork', 'tide', 'dusk'].includes(e.k) ? Math.max(1.25, SLOW * pace(st)) : pace(st);   // the monster's go plays slower, so you can follow it
@@ -223,7 +223,7 @@ class Fight {
     const { st } = this;
     switch (e.k) {
       case 'turnto': this.actor = e.who; this.combo = 0; if (st.mode === 'hunt' && !st.f[e.who].foe) this.who = e.who; this.act = `${st.f[e.who].name}'s turn`; break;
-      case 'swap': { const { i, j } = e, a = this.cells[i], b = this.cells[j]; this.cells[i] = b; this.cells[j] = a; for (const [c, to, from] of [[a, j, i], [b, i, j]]) if (c) { place(c, to); c.animate([{ transform: tr(from) }, { transform: tr(to) }], { duration: ms, easing: 'ease-in-out' }); } snd('slide', .5); break; }
+      case 'swap': case 'drift': { const { i, j } = e, a = this.cells[i], b = this.cells[j]; this.cells[i] = b; this.cells[j] = a; for (const [c, to, from] of [[a, j, i], [b, i, j]]) if (c) { place(c, to); c.animate([{ transform: tr(from) }, { transform: tr(to) }], { duration: ms, easing: 'ease-in-out' }); } snd('slide', .5); break; }
       case 'clear': {
         const S = this.sideOf(e.who) || this.L; this.combo++; let anchor = false;
         if (e.boom) this.boom(e); if (e.dub) { this.shout('x5', 'five'); snd('orb', .6); }

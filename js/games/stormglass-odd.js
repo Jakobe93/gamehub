@@ -18,7 +18,7 @@ const TIPS = {
   powder: ['Powder anchor', `It matches with other anchors and hits for ${FUSE[POWDER]} more. You also collect the eight pieces around it.`],
   fuse: ['The fuse is lit', 'The number is its damage. It climbs every turn: 5, 10, 15. Leave it any longer and it goes off on whoever’s turn it is.'],
   coin: ['Cursed doubloon', `It matches with anything, and that match pays five times as much. It also costs you ${CURSE} health.`],
-  moon: ['A fallen moon', `Nothing matches it. Get ${NIGHT.need === 4 ? 'four' : NIGHT.need} of them on the board, and the fight stops for Midnight Tide.`],
+  moon: ['A fallen moon', `Nothing matches it. Get ${NIGHT.need === 4 ? 'four' : NIGHT.need} of them on the board, and the fight stops for Midnight Tide. There’s only ever one in a row.`],
 };
 const TELL = [['powder', g => g === POWDER], ['fuse', g => isPowder(g) && g > POWDER], ['coin', g => g === COINX], ['moon', g => g === MOON]];
 export function firstOdd(b) {

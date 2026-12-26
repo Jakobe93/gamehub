@@ -102,7 +102,7 @@ export function blast(b, cells) {
   return [...out];
 }
 // what falls in from above: glass, and now and then something odd
-const ODDS = { powder: 1 / 75, coin: 1 / 240, moon: 1 / 46 };
+const ODDS = { powder: 1 / 75, coin: 1 / 240, moon: 1 / 60 };
 function draw(st) {
   const o = st.odd; if (!o) return rnd(7);
   const has = f => st.b.some(f) || st.next?.some(f), r = Math.random();
@@ -208,7 +208,7 @@ function settle(st, who, near5) {
   let extra = false;
   for (let guard = 0; guard < 40; guard++) {
     if (st.b.some(x => x == null)) { fall(st.b, st.night ? () => nightGlass(st) : st.next ? x => { const g = st.next[x]; st.next[x] = draw(st); return g; } : () => draw(st)); step(st, 'fall', { b: st.b.slice() }); }
-    const gs = groups(st.b); if (!gs.length || over(st)) break;
+    const gs = groups(st.b); if (over(st)) break; if (!gs.length) { if (drift(st)) continue; break; }
     for (const g of gs) {
       const orb = g.length >= 5 && !st.night, at = orb ? g.find(i => near5?.includes(i)) ?? g[Math.floor(g.length / 2)] : -1; if (g.length >= 4) extra = true;
       take(st, who, g, g.length, true); if (orb) { st.b[at] = ORB; st.f[who].n.orbs++; step(st, 'orb', { i: at }); }
@@ -218,6 +218,13 @@ function settle(st, who, near5) {
   }
   if (!over(st)) while (!moves(st.b).length) { st.b = stirred(st.b); step(st, 'stir', { b: st.b.slice() }); }
   return extra;
+}
+// a row holds one moon at most: one that lands beside another drifts up or down its own column to the nearest row without one
+function drift(st) {
+  const rows = r => st.b.slice(r * W, r * W + W).filter(g => g === MOON).length, free = [...Array(H).keys()].filter(r => !rows(r)); let best = null;
+  st.b.forEach((g, i) => { if (g === MOON && rows(Y(i)) > 1) for (const r of free) if (!best || Math.abs(r - Y(i)) < best.d) best = { i, j: r * W + X(i), d: Math.abs(r - Y(i)) }; });
+  if (!best) return false;
+  st.b = swapped(st.b, best.i, best.j); step(st, 'drift', { i: best.i, j: best.j }); return true;
 }
 // fresh glass, with everything odd left where it was
 function stirred(b) { for (;;) { const c = fresh(); b.forEach((g, i) => { if (g > ORB) c[i] = g; }); if (!groups(c).length) return c; } }
@@ -310,7 +317,7 @@ function burn(st, who) {
 // was cleared is multiplied by the ghost lanterns still standing. The haul becomes one broadside, up to a limit, and gold after that.
 const nightGlass = st => { const r = Math.random(); return r < .028 ? LANTERN + lightOf() : r > 1 - .0035 && st.night.drops < NIGHT.most ? MOON : rnd(7); };
 const lightOf = () => { const r = Math.random(); return r < .3 ? 0 : r < .52 ? 1 : r < .68 ? 2 : r < .82 ? 3 : r < .91 ? 4 : r < .965 ? 5 : r < .99 ? 6 : 7; };
-const nightBoard = st => { for (;;) { const b = fresh().map(g => { const x = nightGlass(st); return x > ORB ? x : g; }); if (!groups(b).length && moves(b).length > 3) return b; } };
+const nightBoard = st => { for (;;) { const b = fresh().map(g => { const x = nightGlass(st); return x > ORB ? x : g; }); if (!groups(b).length && moves(b).length > 3 && !b.some((g, i) => g === MOON && b.indexOf(MOON, Y(i) * W) !== i)) return b; } };
 const moons = b => b.filter(g => g === MOON).length;
 const nextUp = (st, who) => { const n = st.p.length; do who = (who + 1) % n; while (st.f[who].hp <= 0); return who; };
 function dusk(st) {
