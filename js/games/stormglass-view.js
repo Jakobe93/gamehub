@@ -15,7 +15,9 @@ const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-red
 const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 1350, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200, gun: 420, saved: 600 };
 const ms = e => e.k === 'cast' ? waitOf(e.id) : e.k === 'uncork' ? waitOf('uncork') : TIME[e.k];   // an attack shot runs on under what follows it
 const pace = st => st.ev.length > 40 ? .62 : st.ev.length > 22 ? .8 : 1;   // long chains play faster
-export const playTime = st => still() ? 0 : st.ev.reduce((a, e) => a + ms(e), 0) * pace(st);
+const SLOW = 1.6, slow = (st, e, foe) => foe && !['cast', 'uncork', 'tide'].includes(e.k) ? Math.max(1.25, SLOW * pace(st)) : pace(st);   // the monster's go plays slower, so you can follow it
+const foeActs = (st, e, was) => ['turnto', 'cast', 'uncork', 'stuck'].includes(e.k) ? !!st.f[e.who]?.foe : was;
+export const playTime = st => { let foe = false, t = 0; if (still()) return 0; for (const e of st.ev) { foe = foeActs(st, e, foe); t += ms(e) * slow(st, e, foe); } return t; };
 
 const DIR = 'assets/stormglass/', wait = ms => new Promise(r => setTimeout(r, ms));
 const CAST = { swing: 'anchor', burn: 'fire', oilskin: 'shield', flare: 'bolt', harpoon: 'anchor', broadside: 'cannon', haul: 'tangle', blubber: 'heal', spring: 'water', undertow: 'water', mend: 'heal', bind: 'tangle', pick: 'coins', blades: 'slide', smoke: 'fire', melt: 'fire', crush: 'cannon', crust: 'shield', toll: 'bell', drag: 'tangle', lure: 'bell', bite: 'anchor', arc: 'bolt', surge: 'water', shed: 'tangle', jab: 'anchor', whistle: 'level', steam: 'fire', spill: 'water', blunder: 'cannon', round: 'heal', parrot: 'parrot', pistol: 'cannon', flask: 'heal' };
@@ -72,10 +74,10 @@ class Fight {
   draw() {
     const { st } = this; for (const [S, i, left] of [[this.L, this.who, true], [this.R, this.right, false]]) this.panel(S, i, left);
     const mine = this.myTurn, t = tideIn(st), rows = waterRows(st), n = st.f[st.turn]?.name;
-    this.bar.replaceChildren(h('b', { class: 'status' + (mine ? ' me' : '') }, st.done || st.end ? 'The fight is over' : this.busy ? (this.act || '') : mine ? (this.ctx.local && st.p.filter(p => !p.bot).length > 1 ? `${n}'s turn` : 'Your turn') : `${n}'s turn`),
+    this.bar.replaceChildren(...[h('b', { class: 'status' + (mine ? ' me' : '') }, st.done || st.end ? 'The fight is over' : this.busy ? (this.act || '') : mine ? (this.ctx.local && st.p.filter(p => !p.bot).length > 1 ? `${n}'s turn` : 'Your turn') : `${n}'s turn`),
       st.tide && !st.tide[1] && !rows ? h('span', null, 'No tide here') : h('span', { class: rows ? 'in' : '' }, rows && !t && st.spring <= 0 ? 'The tide stays in' : st.spring > 0 ? 'Spring tide: double underwater' : rows ? `High tide: ${t} turn${t > 1 ? 's' : ''} left` : `Tide in ${t} turn${t > 1 ? 's' : ''}`),
       st.voy && !st.end && captain(st) === this.ctx.seat ? h('button', { class: 'sg-leave', title: 'Leave the fight', 'aria-label': 'Leave the fight', onclick: () => this.leave() }, h('i', null, '⚑'), h('b', null, 'Leave')) : null,
-      noteBtn(h, this.quiet, () => this.hush()));
+      noteBtn(h, this.quiet, () => this.hush())].filter(Boolean));
     const eyes = st.next && !st.end && st.f[Math.max(0, this.ctx.seat)]?.k?.eyes; this.next.classList.toggle('on', !!eyes); if (eyes) this.next.replaceChildren(...st.next.map(g => spr(g)));
     this.root.classList.toggle('mine', mine);
   }
@@ -101,7 +103,7 @@ class Fight {
       const ok = can(f, s, v.m), all = s.cost.reduce((a, b) => a + b, 0), got = s.cost.reduce((a, n, c) => a + Math.min(n, v.m[c]), 0), used = s.once && f.used?.includes(s.id);
       const go = ok && (mine || f.foe), fresh = mine && ok && !was?.has(s.id); if (mine && ok) lit.add(s.id);
       const b = h('button', { class: 'sg-sp' + (go ? ' ok' : ok ? ' soon' : '') + (fresh ? ' fresh' : '') + (this.tell === s.id ? ' on' : ''), style: `--got:${used ? 0 : all ? got / all * 100 : 100}%`, 'aria-label': `${s.name}: ${textOf(f, s)}${mine ? ok ? ' Ready.' : '' : ''}`, onclick: () => this.tapSpell(s, i, ok) },
-        s.once ? gi(s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, used ? 'Used' : 'Free') : costEl(s.cost, v.m), h('u'));
+        s.once ? gi({ longshot: 'pistol', cask: 'flask' }[s.id] || s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, used ? 'Used' : 'Free') : costEl(s.cost, v.m), h('u'));
       return b;
     }));
     if (!left || f.foe) return;
@@ -126,7 +128,7 @@ class Fight {
     const left = this.leftOf(this.st) === i, list = (left ? this.L : this.R).sp, el = list.children[KIT(this.st.f[i]).spells.findIndex(x => x.id === s.id)], tip = this.tip;
     const r = this.root.getBoundingClientRect(), b = el.getBoundingClientRect(), up = b.width < list.clientWidth / 2, p = el.querySelector('p');
     tip.classList.remove('brief'); tip.classList.toggle('up', up); tip.classList.toggle('back', !up && !left);
-    tip.classList.toggle('brief', !up && tip.children.length > 2 && p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1);
+    tip.classList.toggle('brief', !up && tip.children.length > 2 && p.clientHeight > 0 && p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1);
     const bar = list.getBoundingClientRect(); tip.style.height = up ? '' : b.height + 'px';
     tip.style.left = (up ? bar.left - r.left : left ? b.right - r.left - 16 : b.left - r.left - tip.offsetWidth + 16) + 'px'; tip.style.width = up ? bar.width + 'px' : '';
     tip.style.top = (up ? bar.top - r.top - tip.offsetHeight + 4 : b.top - r.top) + 'px';
@@ -152,7 +154,7 @@ class Fight {
     const cast = () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); };
     const say = f.foe ? null : used ? h('span', { class: 'muted' }, 'Already used') : need.length ? h('span', { class: 'need' }, 'Need', need.map(([n, c]) => h('b', null, String(n), spr(c)))) : !mine ? h('span', { class: 'need' }, 'Ready on your turn')
       : s.pick ? this.said ? btn('Cast', () => { this.tell = null; this.tapSpell(s, i, true); }, 'primary') : h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row' : 'Tap a colour') : btn('Cast', cast, 'primary');
-    this.tip.replaceChildren(h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), ...(say ? [say] : []), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost')); this.said = [ok, mine, ...need].join();
+    this.tip.replaceChildren(...(say ? [say] : []), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost'), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))));   // Cast comes first, so it is always in the same place this.said = [ok, mine, ...need].join();
   }
   // Left open, the plate keeps up with the fight.
   refresh() {
@@ -204,11 +206,11 @@ class Fight {
 
   // ---------- playback ----------
   async play(st, before) {
-    const k = pace(st); this.combo = 0; if (st.mode === 'hunt' && before) this.who = before.turn; else this.who = this.leftOf(st); this.actor = before?.turn ?? null;
+    let foe = false; this.combo = 0; if (st.mode === 'hunt' && before) this.who = before.turn; else this.who = this.leftOf(st); this.actor = before?.turn ?? null;
     if (!before || before.phase === 'pick') { this.shown = snap(st); this.sync(st.b); this.draw(); await wait(200); }
     for (const e of st.ev) {
       if (!this.root.isConnected) return;
-      const t = ms(e) * k; this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7], gold: a[8] })); this.draw(); await wait(t);
+      foe = foeActs(st, e, foe); const t = ms(e) * slow(st, e, foe); this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7], gold: a[8] })); this.draw(); await wait(t);
     }
     this.actor = null; this.act = '';
   }

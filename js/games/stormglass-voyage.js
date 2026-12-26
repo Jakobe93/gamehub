@@ -3,7 +3,7 @@
 import { rnd } from '../engine.js';
 
 export const SEAS = [
-  { id: 'lantern', name: 'Lantern Shallows', x: 14, y: 17, captain: 'The Rum Baron', face: 'baron', bottle: 'Rum Storm', text: 'The Baron keeps the Rum Storm behind his bar, and seven of his friends between you and it.' },
+  { id: 'lantern', name: 'Lantern Shallows', x: 14, y: 17, captain: 'The Rum Baron', face: 'baron', bottle: 'Rum Storm', text: 'The Baron keeps the Rum Storm behind his bar, and six of his friends between you and it.' },
   { id: 'forts', name: 'The Overgrown Forts', x: 23, y: 66, captain: 'Captain Marigold Vane', face: 'vane', bottle: 'Jungle Storm', text: 'She holds the Jungle Storm, and every fort between here and her has its guns run out.' },
   { id: 'wrecks', name: 'The Quiet Wrecks', x: 47, y: 34 }, { id: 'cinder', name: 'Cinder Reach', x: 76, y: 19 }, { id: 'eye', name: 'The Eye', x: 88, y: 64 },
 ];
@@ -43,8 +43,53 @@ export const GEAR = {
 };
 export const EXTRA = {
   pistol: { id: 'pistol', name: 'Coral Pistol', cost: [0, 0, 0, 0], text: '12 damage. Once a fight, and you keep your turn.', once: true, free: true, icon: 4 },
+  longshot: { id: 'longshot', name: 'Long Barrel', cost: [0, 0, 0, 0], text: '20 damage. Once a fight.', once: true, icon: 4 },
+  cask: { id: 'cask', name: 'Rum Cask', cost: [0, 0, 0, 0], text: 'Heal 26. Once a fight.', once: true, icon: 2 },
   flask: { id: 'flask', name: 'Rum Flask', cost: [0, 0, 0, 0], text: 'Heal 15. Once a fight, and you keep your turn.', once: true, free: true, icon: 2 },
 };
+// ---------- refits: salvage changes what a piece of gear does, always with a catch ----------
+const bell = c => [0, 1, 2, 3].map(i => i === c ? 4 : 0), dry = n => [n, n, n, n];
+export const REFITS = {
+  cutlass: { saw: { name: 'Saw-toothed', text: 'Anchor matches hit for 4 more, but floats give you no shield.', cost: { brass: 10, silk: 2 }, k: { anchor: 4, nofloat: true } }, silk: { name: 'Silk-wrapped', text: 'Anchor matches also fill Kelp by 2. No extra damage.', cost: { silk: 5 }, k: { akelp: 2 } } },
+  pistol: { long: { name: 'Long barrel', text: 'Once a fight: 20 damage, but it uses your turn.', cost: { brass: 10, timber: 4 }, k: { extra: ['longshot'] } } },
+  whip: { barb: { name: 'Barbed', text: 'Storm matches hit for 5 more, but you start with 4 less Storm.', cost: { brass: 8, silk: 2 }, k: { whip: 5, start: [0, 0, 0, -4] } } },
+  coat: { lead: { name: 'Lead-lined', text: '30 more health, but you start with 2 less in every vial.', cost: { brass: 8, timber: 6 }, k: { hp: 30, start: dry(-2) } } },
+  cloak: { thick: { name: 'Double thick', text: 'Kelp matches also heal 4, but you have 10 less health.', cost: { silk: 5, timber: 4 }, k: { kelp: 4, hp: -10 } } },
+  plate: { heavy: { name: 'Overgrown', text: 'Start every fight with 26 shield, but 8 less health.', cost: { brass: 8, timber: 6 }, k: { sh: 26, hp: -8 } } },
+  slicker: { wax: { name: 'Waxed', text: 'Every hit on you does 2 less, but you have 14 less health.', cost: { silk: 6 }, k: { less: 2, hp: -14 } } },
+  bell: { lamp: { name: 'Tuned to Lamp', text: 'Start with 4 more Lamp.', cost: { brass: 5 }, k: { start: bell(0) } }, tide: { name: 'Tuned to Tide', text: 'Start with 4 more Tide.', cost: { brass: 5 }, k: { start: bell(1) } }, kelp: { name: 'Tuned to Kelp', text: 'Start with 4 more Kelp.', cost: { brass: 5 }, k: { start: bell(2) } } },
+  feather: { wing: { name: 'Whole wing', text: 'The first time you would go down, you hang on with 12 health. You have 8 less health.', cost: { silk: 5 }, k: { revive: 12, hp: -8 } } },
+  flask: { cask: { name: 'Whole cask', text: 'Once a fight: heal 26, but it uses your turn.', cost: { brass: 6, timber: 6 }, k: { extra: ['cask'] } } },
+};
+export const LOOKS = {
+  midnight: { part: 'sails', name: 'Midnight sails', text: 'Dark blue, for people who like being hard to find.', cost: { silk: 8 } }, scarlet: { part: 'sails', name: 'Scarlet sails', text: 'For people who don’t.', cost: { silk: 8 } },
+  tar: { part: 'hull', name: 'Tarred hull', text: 'Black all over. It hides the patches.', cost: { timber: 12 } }, claret: { part: 'hull', name: 'Claret hull', text: 'The colour of somebody else’s wine.', cost: { timber: 12, brass: 4 } },
+};
+// ---------- wrecks to dive, and errands for mates who stay behind ----------
+export const WRECKS = [
+  { id: 'agnes', name: 'The Unsinkable Agnes', kind: 'brass', x: 31.5, y: 30, moor: [38, 29], text: 'She was, for eleven days. The hold is still full and nobody has asked for it back.' },
+  { id: 'refusal', name: 'The Polite Refusal', kind: 'timber', x: 91, y: 66, moor: [93, 76], text: 'They asked the captain to turn round. He said he’d rather not.' },
+  { id: 'nightingale', name: 'The Nightingale', kind: 'silk', x: 57, y: 91, moor: [51, 91], text: 'She was carrying silk to a wedding. The wedding went ahead. Everybody was cold.' },
+];
+export const ERRANDS = {
+  scrap: { name: 'Sort the scrap yard', text: 'Brings back 6 to 9 brass.', pay: ['brass', 6, 9] }, wood: { name: 'Haul driftwood', text: 'Brings back 6 to 9 timber.', pay: ['timber', 6, 9] },
+  trade: { name: 'Trade with the silk divers', text: 'Brings back 3 or 4 sea silk.', pay: ['silk', 3, 4] }, chart: { name: 'Ask about wrecks', text: 'Finds a new wreck to dive.' },
+};
+export const AWAY = 2;   // fights a mate is gone for
+export const wrecksOf = v => Object.keys(v.stars).length ? WRECKS.filter(w => w.id === 'agnes' || v.wrecks.includes(w.id)) : [];
+export const diveReady = (v, id) => (v.dived[id] ?? -1) < v.fights;
+export const canPay = (v, cost) => Object.entries(cost).every(([k, n]) => v.salvage[k] >= n);
+export function spend(v, cost) { if (!canPay(v, cost)) return false; for (const k in cost) v.salvage[k] -= cost[k]; return true; }
+export function refit(v, gear, id) { const key = `${gear}:${id}`; if (!v.refits.includes(key)) { if (!REFITS[gear]?.[id] || !spend(v, REFITS[gear][id].cost)) return false; v.refits.push(key); } v.fit[gear] = id; return true; }
+export function paint(v, id) { if (!v.looks.includes(id)) { if (!spend(v, LOOKS[id].cost)) return false; v.looks.push(id); } v.look[LOOKS[id].part] = id; return true; }
+export const freeMates = v => v.mates.filter(m => m !== v.mate && !v.away[m]);
+export function send(v, mate, id) {
+  if (!freeMates(v).includes(mate) || !ERRANDS[id]) return false; const [k, a, b] = ERRANDS[id].pay || [], lost = WRECKS.filter(w => w.id !== 'agnes' && !v.wrecks.includes(w.id)); if (id === 'chart' && !lost.length) return false;
+  v.away[mate] = { id, due: v.fights + AWAY, got: k ? { [k]: a + rnd(b - a + 1) } : { wreck: lost[0].id } }; return true;
+}
+export function welcome(v, mate) { const a = v.away[mate]; if (!a || a.due > v.fights) return null; delete v.away[mate]; for (const k in a.got) if (k === 'wreck') { if (!v.wrecks.includes(a.got[k])) v.wrecks.push(a.got[k]); } else v.salvage[k] += a.got[k]; return a.got; }
+// what a piece of gear is called and does right now
+export const gearNow = (v, id) => { const r = REFITS[id]?.[v.fit[id]]; return { name: r ? `${GEAR[id].name}, ${r.name[0].toLowerCase()}${r.name.slice(1)}` : GEAR[id].name, text: r ? r.text : GEAR[id].text }; };
 export const SHIP = {
   cannon: { name: 'Cannons', text: n => n ? `${n * 3} damage as the fight starts` : 'Fire as the fight starts' },
   hull: { name: 'Hull', text: n => n ? `${n * 6} more health` : 'More health' },
@@ -72,22 +117,24 @@ export const TOP = 10, MAXPT = 8, HP_UP = 3;
 export const need = lv => 50 + 30 * (lv - 1);   // experience from this level to the next
 export function levelOf(xp) { let lv = 1; while (lv < TOP && xp >= need(lv)) xp -= need(lv++); return { lv, xp: lv === TOP ? 0 : xp, need: lv === TOP ? 0 : need(lv) }; }
 const HERO_IDS = ['lamplighter', 'harpooner', 'tidecaller', 'smuggler'], int = (v, a, b) => Math.min(b, Math.max(a, Math.floor(+v) || 0));
-export const fresh = () => ({ hero: '', xp: 0, pts: [0, 0, 0, 0], own: [], worn: {}, ship: { cannon: 0, hull: 0, sails: 0, lamp: 0 }, mates: [], mate: '', stars: {}, bottles: [], jobs: [], chart: false, wins: 0, stock: [], stockAt: -9, last: null });
+export const fresh = () => ({ hero: '', xp: 0, pts: [0, 0, 0, 0], own: [], worn: {}, ship: { cannon: 0, hull: 0, sails: 0, lamp: 0 }, mates: [], mate: '', stars: {}, bottles: [], jobs: [], chart: false, wins: 0, stock: [], stockAt: -9, last: null,
+  fights: 0, salvage: { brass: 0, timber: 0, silk: 0 }, refits: [], fit: {}, looks: [], look: {}, wrecks: [], dived: {}, away: {} });
 // a build is what a player brings to a fight; whatever arrives from another device is cut back to what the rules allow
 export function clean(b) {
   const o = b && typeof b === 'object' ? b : {}, lv = int(o.lv, 1, TOP); let left = lv;
   const pts = [0, 1, 2, 3].map(c => { const n = Math.min(left, int(o.pts?.[c], 0, MAXPT)); left -= n; return n; }), worn = {}, ship = {};
   for (const s in SLOTS) if (Object.hasOwn(GEAR, o.worn?.[s] ?? '') && GEAR[o.worn[s]].slot === s) worn[s] = o.worn[s];
   for (const s in SHIP) ship[s] = int(o.ship?.[s], 0, 5);
-  return { hero: HERO_IDS.includes(o.hero) ? o.hero : HERO_IDS[0], lv, pts, worn, ship, mate: Object.hasOwn(MATES, o.mate ?? '') ? o.mate : '' };
+  const fit = {}; for (const s in worn) if (Object.hasOwn(REFITS[worn[s]] || {}, o.fit?.[worn[s]] ?? '')) fit[worn[s]] = o.fit[worn[s]];
+  return { hero: HERO_IDS.includes(o.hero) ? o.hero : HERO_IDS[0], lv, pts, worn, fit, ship, mate: Object.hasOwn(MATES, o.mate ?? '') ? o.mate : '' };
 }
-export const buildOf = v => clean({ hero: v.hero, lv: levelOf(v.xp).lv, pts: v.pts, worn: v.worn, ship: v.ship, mate: v.mate });
+export const buildOf = v => clean({ hero: v.hero, lv: levelOf(v.xp).lv, pts: v.pts, worn: v.worn, fit: v.fit, ship: v.ship, mate: v.mate });
 // a hand hired for the day (a bot, or somebody else on this device): the captain's level, no gear
 export const handOf = (hero, lv) => clean({ hero, lv, pts: [0, 1, 2, 3].map(c => Math.floor((lv + 3 - c) / 4)) });
 // everything a build changes in a fight, added up
 export function modsOf(b) {
   const k = { hp: (b.lv - 1) * HP_UP + b.ship.hull * 6, start: b.pts.map(n => n + b.ship.lamp), more: b.pts.map(n => Math.floor(n / 3)), spell: Math.floor(b.lv / 3), cannon: b.ship.cannon * 3, extra: [], gold: 0 };
-  for (const m of [...Object.values(b.worn).map(id => GEAR[id].k), MATES[b.mate]?.k || {}]) for (const [n, v] of Object.entries(m)) k[n] = n === 'start' ? k.start.map((a, i) => a + v[i]) : Array.isArray(v) ? k[n].concat(v) : typeof v === 'number' ? (k[n] || 0) + v : v;
+  for (const m of [...Object.values(b.worn).map(id => REFITS[id]?.[b.fit?.[id]]?.k || GEAR[id].k), MATES[b.mate]?.k || {}]) for (const [n, v] of Object.entries(m)) k[n] = n === 'start' ? k.start.map((a, i) => a + v[i]) : Array.isArray(v) ? k[n].concat(v) : typeof v === 'number' ? (k[n] || 0) + v : v;
   return k;
 }
 export const openTo = (v, i) => { const s = STOPS[i]; return !!s && (s.hidden ? v.chart : i === 0 || !!v.stars[STOPS[i - 1].id]); };
@@ -116,7 +163,8 @@ export const priceOf = (v, what, id) => what === 'gear' ? v.own.includes(id) ? n
 export function reward(s, st, seat) {
   const v = s.v; if (v.last?.id === st.voy.id) return v.last;
   const stop = STOPS[st.voy.stop], f = st.f[seat], k = f.k, won = st.end.w.length > 0, first = won && !v.stars[stop.id], was = levelOf(v.xp), open = openTo(v, st.voy.stop);
-  const part = won ? first ? 1 : .4 : 0, r = { id: st.voy.id, stop: st.voy.stop, won, first, gear: '', jobs: [], bottle: false, from: was };
+  const part = won ? first ? 1 : .4 : 0, r = { id: st.voy.id, stop: st.voy.stop, won, first, gear: '', jobs: [], bottle: false, from: was, back: [] };
+  v.fights++; r.back = Object.keys(v.away).filter(m => v.away[m].due <= v.fights);
   r.stars = won ? f.hp >= f.max * .6 ? 3 : f.hp >= f.max * .3 ? 2 : 1 : 0;
   r.xp = Math.round(stop.xp * (part || .25) * (1 + v.ship.sails * .1)); r.gold = Math.round((stop.gold * part + f.gold) * (1 + k.gold));
   v.xp += r.xp; r.to = levelOf(v.xp);
@@ -132,5 +180,5 @@ export function reward(s, st, seat) {
 
 // ---------- the save ----------
 const KEY = 'gn.stormglass';
-export const loadSave = () => { let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { } const d = fresh(), v = s.v && typeof s.v === 'object' ? s.v : {}; return { ...s, gold: s.gold || 0, beat: s.beat || {}, v: { ...d, ...v, ship: { ...d.ship, ...v.ship } } }; };
+export const loadSave = () => { let s = {}; try { s = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { } const d = fresh(), v = s.v && typeof s.v === 'object' ? s.v : {}; return { ...s, gold: s.gold || 0, beat: s.beat || {}, v: { ...d, ...v, ship: { ...d.ship, ...v.ship }, salvage: { ...d.salvage, ...v.salvage } } }; };
 export const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };

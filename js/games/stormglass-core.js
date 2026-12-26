@@ -62,14 +62,14 @@ export const near = (a, b) => Math.abs(X(a) - X(b)) + Math.abs(Y(a) - Y(b)) === 
 // every group of three or more in a line; lines of one colour that touch count as one group
 export function groups(b) {
   const lines = [];
-  const run = (i, d, len) => { let s = i; for (let k = 1; k <= len; k++) { const j = i + k * d; if (k < len && b[j] === b[s]) continue; const n = (k < len ? j : i + len * d) - s; if (n / d >= 3 && b[s] != null && b[s] !== ORB) lines.push(Array.from({ length: n / d }, (_, q) => s + q * d)); s = j; } };
+  const run = (i, d, len) => { let s = i; for (let k = 1; k <= len; k++) { const j = i + k * d; if (k < len && b[j] === b[s]) continue; const n = (k < len ? j : i + len * d) - s; if (n / d >= 3 && b[s] != null && b[s] < ORB) lines.push(Array.from({ length: n / d }, (_, q) => s + q * d)); s = j; } };
   for (let y = 0; y < H; y++) run(y * W, 1, W);
   for (let x = 0; x < W; x++) run(x, W, H);
   const out = [];
   for (const l of lines) { const hit = out.filter(g => b[g[0]] === b[l[0]] && g.some(c => l.includes(c))); const m = [...new Set([...l, ...hit.flat()])]; for (const g of hit) out.splice(out.indexOf(g), 1); out.push(m); }
   return out;
 }
-const swapped = (b, x, y) => { const c = b.slice(); [c[x], c[y]] = [c[y], c[x]]; return c; };
+export const swapped = (b, x, y) => { const c = b.slice(); [c[x], c[y]] = [c[y], c[x]]; return c; };
 export function moves(b) {
   const out = [];
   for (let i = 0; i < N; i++) for (const j of [X(i) < W - 1 ? i + 1 : -1, i + W < N ? i + W : -1]) {
@@ -79,7 +79,7 @@ export function moves(b) {
   return out;
 }
 export function fresh() { for (;;) { const b = Array.from({ length: N }, () => rnd(7)); for (let i = 0; i < N; i++) while (X(i) > 1 && b[i] === b[i - 1] && b[i] === b[i - 2] || Y(i) > 1 && b[i] === b[i - W] && b[i] === b[i - 2 * W]) b[i] = rnd(7); if (moves(b).length > 3) return b; } }
-function fall(b, fill = () => rnd(7)) { for (let x = 0; x < W; x++) { let w = H - 1; for (let y = H - 1; y >= 0; y--) { const v = b[y * W + x]; if (v != null) { b[y * W + x] = null; b[w-- * W + x] = v; } } for (; w >= 0; w--) b[w * W + x] = fill(x); } }
+export function fall(b, fill = () => rnd(7)) { for (let x = 0; x < W; x++) { let w = H - 1; for (let y = H - 1; y >= 0; y--) { const v = b[y * W + x]; if (v != null) { b[y * W + x] = null; b[w-- * W + x] = v; } } for (; w >= 0; w--) b[w * W + x] = fill(x); } }
 
 // ---------- setting up ----------
 const tideOf = st => st.tide || [LOW, HIGH, ROWS];
@@ -109,7 +109,7 @@ function sail(st, stop) {
   const n = st.p.length, lv = st.voy.crew[captain(st)].lv, builds = st.p.map((p, i) => st.voy.crew[i] || handOf(st.voy.hands[i], lv));
   Object.assign(st, { b: fresh(), t: 0, spring: 0, turn: captain(st), ev: [], done: null, end: null, phase: 'fight', foe: s.foe, uncorked: false, next: Array.from({ length: W }, () => rnd(7)), ai: s.ai, twist: { mist: s.mist, burn: s.burn, coins: s.coins, boss: s.boss }, tide: s.tide || null, intro: true });
   Object.assign(st.voy, { stop, id: Date.now() + rnd(1000), roll: Math.random() });
-  st.f = st.p.map((p, i) => { const b = builds[i], k = modsOf(b), f = fighter(p.name, b.hero, HEROES[b.hero].hp + k.hp); f.k = k; f.lv = b.lv; f.m = k.start.map(v => Math.min(CAP, v)); if (b.hero === 'tidecaller') f.m[TIDE] = Math.min(CAP, f.m[TIDE] + 5); f.sh = k.sh || 0; f.smoke = !!k.smoke; return f; });
+  st.f = st.p.map((p, i) => { const b = builds[i], k = modsOf(b), f = fighter(p.name, b.hero, HEROES[b.hero].hp + k.hp); f.k = k; f.lv = b.lv; f.m = k.start.map(v => Math.max(0, Math.min(CAP, v))); if (b.hero === 'tidecaller') f.m[TIDE] = Math.min(CAP, f.m[TIDE] + 5); f.sh = k.sh || 0; f.smoke = !!k.smoke; return f; });
   const foe = fighter(s.title || FOES[s.foe].name, s.foe, crewHp(s.hp, n), true); foe.pow = s.pow * (1 + .12 * (n - 1)); st.f.push(foe); st.aim = rnd(n);
   if (st.f.some(f => f.k.clock)) { const [low, high, rows] = st.tide || [LOW, HIGH, ROWS]; if (low && high) st.tide = [Math.max(1, low - 1), high + 1, rows]; }
   if (st.f.some(f => f.k.orb)) st.b[(H - 1 - ROWS) * W + 3] = ORB;
@@ -136,7 +136,7 @@ function hurt(st, who, to, n, { pierce, name } = {}) {
   const f = st.f[to]; if (f.hp <= 0 || n <= 0) return;
   n = Math.round((n + (st.boost || 0)) * (st.f[who].pow || 1)); if (f.k.less) n = Math.max(1, n - f.k.less);
   if (f.smoke) { f.smoke = false; step(st, 'miss', { who, to }); return; }
-  const block = pierce ? 0 : Math.min(f.sh, n); f.sh -= block; let d = Math.min(f.hp, n - block); const saved = d >= f.hp && f.k.revive; if (saved) { d = f.hp - 1; f.k.revive = false; } f.hp -= d; st.f[who].dealt += d;
+  const block = pierce ? 0 : Math.min(f.sh, n); f.sh -= block; let d = Math.min(f.hp, n - block); const saved = d >= f.hp && f.k.revive; if (saved) { d = f.hp - Math.min(f.hp, f.k.revive === true ? 1 : f.k.revive); f.k.revive = false; } f.hp -= d; st.f[who].dealt += d;
   step(st, 'hit', { who, to, n: n - block, block, name }); if (saved) step(st, 'saved', { to });
   if (f.hp <= 0) { step(st, 'down', { to }); say(st, `${f.name} goes down.`); }
 }
@@ -151,7 +151,8 @@ function take(st, who, cells, big) {
   const T = st.twist || {}, K = f.k; let under = 0; for (const [, g, w] of at) { n[g] += 1 + w; under += w; } f.n.wet += under;
   for (let c = 0; c < 4; c++) gain(f, c, n[c] + (n[c] >= 3 && K.more?.[c] || 0));
   if (n[COIN]) { f.gold += n[COIN] * 2 * (T.coins || 1); const up = Math.floor(n[COIN] / 3); for (let c = 0; c < 4; c++) gain(f, c, up); }
-  f.sh = Math.min(30, f.sh + n[FLOAT]);
+  if (!K.nofloat) f.sh = Math.min(30, f.sh + n[FLOAT]);
+  if (K.akelp && n[ANCHOR] >= 3) gain(f, KELP, K.akelp);
   for (const i of cells) st.b[i] = null;
   step(st, 'clear', { who, cells: at, big });
   const to = target(st, who), hits = f.kind === 'harpooner' && n[ANCHOR] >= 3 ? 2 : 0;
@@ -195,7 +196,7 @@ function cast(st, who, id, a = {}) {
     crush: () => hurt(st, who, to, 12), crust: () => { f.sh = Math.min(30, f.sh + 14); step(st, 'shield', { who, n: 14 }); }, toll: () => { hurt(st, who, to, 9); for (let c = 0; c < 4; c++) gain(st.f[to], c, -3); step(st, 'drain', { to }); }, drag: () => bind(st, to),
     lure: () => steal(st, who, to, 6), bite: () => { hurt(st, who, to, 11); heal(st, who, 8); }, arc: () => hurt(st, who, to, 15, { pierce: true }), surge: () => { st.spring = 2; step(st, 'tide', { rows: waterRows(st) }); }, shed: () => heal(st, who, 14),
     jab: () => hurt(st, who, to, 9), whistle: () => { f.sh = Math.min(30, f.sh + 10); step(st, 'shield', { who, n: 10 }); }, steam: () => hurt(st, who, to, 10), spill: () => change(st, TIDE, LAMP),
-    blunder: () => hurt(st, who, to, 13), round: () => heal(st, who, 10), parrot: () => steal(st, who, to, 5), pistol: () => hurt(st, who, to, 12), flask: () => heal(st, who, 15),
+    blunder: () => hurt(st, who, to, 13), round: () => heal(st, who, 10), parrot: () => steal(st, who, to, 5), pistol: () => hurt(st, who, to, 12), flask: () => heal(st, who, 15), longshot: () => hurt(st, who, to, 20), cask: () => heal(st, who, 26),
   };
   st.boost = s.once ? 0 : f.k.spell || 0; D[id](); st.boost = 0;
   const extra = settle(st, who);
@@ -244,18 +245,19 @@ function pass(st, who) {
   }
   st.turn = st.mode === 'duel' ? who : st.f.findIndex(f => f.hp > 0);
 }
+const STREAK = 3;   // the most extra turns a monster gets in a row
 function monster(st) {
   const me = foeAt(st);
   if (st.twist?.boss && !st.uncorked && st.f[me].hp <= st.f[me].max / 2) {   // the Baron pulls the cork
     st.uncorked = true; st.spring = 4; gain(st.f[me], STORM, 6); step(st, 'uncork', { who: me }); step(st, 'tide', { rows: waterRows(st) });
     st.p.forEach((_, i) => hurt(st, me, i, 7, { pierce: true })); if (over(st)) { end(st); return true; }
   }
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k <= STREAK; k++) {
     if (st.f[st.aim].hp <= 0) st.aim = living(st);
     step(st, 'turnto', { who: me }); const a = think(st, me, st.ai || SEA[st.sea][1]);
     const again = a.type === 'cast' ? cast(st, me, a.id, a) : swap(st, me, a.i, a.j);
     if (over(st)) { end(st); return true; }
-    if (!again) break; step(st, 'again', { who: me });
+    if (!again || k === STREAK) break; step(st, 'again', { who: me });
   }
   st.aim = living(st); return false;
 }

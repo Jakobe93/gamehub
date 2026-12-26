@@ -11,7 +11,7 @@ import { createLauncher, askName, notePlay, cover, banner, cardId, nameOf, span 
 
 // Painted textures the stylesheet uses (made with ElevenLabs). Set from here so the single-file download can carry them inline.
 for (const [v, p] of [['--img-felt', 'assets/table/felt.jpg'], ['--img-mj-felt', 'assets/mahjong/felt.jpg'], ['--img-rosewood', 'assets/mahjong/rosewood.jpg'],
-  ...['tray', 'tavern', 'desk', 'saloon', 'liarcards', 'pieces', 'trivia', 'stage', 'garden'].map(n => ['--img-' + n, `assets/looks/${n}.webp`]), ['--img-sgglass', 'assets/stormglass/glass.webp'], ['--img-sgdeck', 'assets/stormglass/deck.webp'], ...['gear', 'v_world', 'v_sea', 'v_port', 'v_deck2', 'h_frame', 'h_name', 'h_bar', 'h_plank', 'h_lit', 'h_vial', 'h_wood', ...['page', 'sign', 'signlit', 'red', 'green', 'tag', 'ring', 'tray', 'pin', 'iron', 'boss', 'star', 'nostar', 'lit', 'unlit', 'seal', 'scrap', 'table', 'rod', 'rodlow'].map(n => 'p_' + n)].map(n => ['--img-sg' + n.replace('v_', '').replace('_', ''), `assets/stormglass/${n}.webp`]),
+  ...['tray', 'tavern', 'desk', 'saloon', 'liarcards', 'pieces', 'trivia', 'stage', 'garden'].map(n => ['--img-' + n, `assets/looks/${n}.webp`]), ['--img-sgglass', 'assets/stormglass/glass.webp'], ['--img-sgdeck', 'assets/stormglass/deck.webp'], ...['gear', 'v_world', 'v_sea', 'v_port', 'v_deck2', 'v_wreck', 'h_frame', 'h_name', 'h_bar', 'h_plank', 'h_lit', 'h_vial', 'h_wood', ...['page', 'sign', 'signlit', 'red', 'green', 'tag', 'ring', 'tray', 'pin', 'iron', 'boss', 'star', 'nostar', 'lit', 'unlit', 'seal', 'scrap', 'table', 'rod', 'rodlow'].map(n => 'p_' + n)].map(n => ['--img-sg' + n.replace('v_', '').replace('_', ''), `assets/stormglass/${n}.webp`]),
   ...['bg_crypt', 'bg_fallen', 'i_skill', 'k_frame', 'k_btn', 'k_btn2', 'k_ring', 'k_socket', 'k_plaque', 'k_rule'].map(n => ['--img-dg' + n.split('_')[1], `assets/dreadgate/${n}.webp`]),
   ['--img-mj-back', 'assets/mahjong/back.jpg'], ['--img-maple', 'assets/boards/maple.jpg'], ['--img-walnut', 'assets/boards/walnut.jpg'],
   ['--img-marble-w', 'assets/boards/marble-white.jpg'], ['--img-marble-g', 'assets/boards/marble-green.jpg'],
@@ -27,8 +27,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.66.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 51; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.67.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 52; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -459,7 +459,7 @@ function topBar(game) {
   return h('div', { class: 'topbar' },
     h('button', { class: 'btn small', onclick: () => {
       if (S.mode === 'client') { modal('Leave the game?', 'You can rejoin with the same code.', [['Stay', null], ['Leave', home, 'danger']]); return; }
-      modal('End this game?', S.mode === 'local' ? 'You go back to the game\'s setup.' : 'Everyone goes back to the room.', [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
+      modal('End this game?', `${S.live?.view?.voy ? 'Your voyage is saved: levels, gold, gear and stars. A fight you are in the middle of is not. ' : ''}${S.mode === 'local' ? 'You go back to the game\'s setup.' : 'Everyone goes back to the room.'}`, [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
     } }, S.mode === 'client' ? 'Leave' : 'Lobby'),
     h('div', { class: 'title' }, iconEl(game.meta.id), game.meta.name),
     h('div', { class: 'row' }, h('button', { class: 'btn small ico', title: 'Sound', onclick: e => { setMuted(!isMuted()); e.currentTarget.replaceChildren(uiIcon(isMuted() ? 'mute' : 'sound')); if (!isMuted()) sfx('turn'); } }, uiIcon(isMuted() ? 'mute' : 'sound')),
