@@ -27,8 +27,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.65.1'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 50; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.66.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 51; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -464,7 +464,7 @@ function topBar(game) {
     h('div', { class: 'title' }, iconEl(game.meta.id), game.meta.name),
     h('div', { class: 'row' }, h('button', { class: 'btn small ico', title: 'Sound', onclick: e => { setMuted(!isMuted()); e.currentTarget.replaceChildren(uiIcon(isMuted() ? 'mute' : 'sound')); if (!isMuted()) sfx('turn'); } }, uiIcon(isMuted() ? 'mute' : 'sound')),
       S.mode !== 'local' ? h('button', { class: 'btn small', onclick: reactMenu }, 'React') : null,
-      h('button', { class: 'btn small', onclick: () => modal(game.meta.name, game.meta.rules) }, '?')));
+      h('button', { class: 'btn small', onclick: () => game.guide ? game.guide() : modal(game.meta.name, game.meta.rules) }, '?')));
 }
 
 // ---------- quick reactions (online) ----------

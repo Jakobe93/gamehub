@@ -118,8 +118,10 @@ function sail(st, stop) {
 }
 function voyage(st, seat, a) {
   if (a.type === 'ready') { if (st.phase === 'sail' || st.end) st.voy.crew[seat] = clean(a.build); return true; }
-  if (!['sail', 'back', 'hand'].includes(a.type)) { if (st.phase === 'sail') fail('Still in port'); return false; }
-  if (seat !== captain(st)) fail('Only the captain can do that'); if (st.phase === 'fight' && !st.end) fail('Finish the fight first');
+  if (!['sail', 'back', 'hand', 'leave'].includes(a.type)) { if (st.phase === 'sail') fail('Still in port'); return false; }
+  if (seat !== captain(st)) fail('Only the captain can do that');
+  if (a.type === 'leave') { if (st.phase !== 'fight' || st.end) fail('There is no fight to leave'); Object.assign(st, { phase: 'sail', end: null, f: [], ev: [] }); return true; }   // nobody is paid: that only happens at the end of a fight
+  if (st.phase === 'fight' && !st.end) fail('Finish the fight first');
   if (a.type === 'sail') sail(st, a.stop);
   else if (a.type === 'back') Object.assign(st, { phase: 'sail', end: null, f: [], ev: [] });
   else if (Object.hasOwn(HEROES, a.hero ?? '') && st.p[a.seat]) st.voy.hands[a.seat] = a.hero;
@@ -129,7 +131,7 @@ const foeAt = st => st.p.length;
 export const target = (st, who) => st.mode === 'duel' ? 1 - who : who === foeAt(st) ? st.aim : foeAt(st);
 
 // ---------- things that happen ----------
-const step = (st, k, d = {}) => st.ev.push({ k, ...d, f: st.f.map(f => [f.hp, f.sh, ...f.m, f.bound ? 1 : 0, f.smoke ? 1 : 0]) });
+const step = (st, k, d = {}) => st.ev.push({ k, ...d, f: st.f.map(f => [f.hp, f.sh, ...f.m, f.bound ? 1 : 0, f.smoke ? 1 : 0, f.gold]) });
 function hurt(st, who, to, n, { pierce, name } = {}) {
   const f = st.f[to]; if (f.hp <= 0 || n <= 0) return;
   n = Math.round((n + (st.boost || 0)) * (st.f[who].pow || 1)); if (f.k.less) n = Math.max(1, n - f.k.less);

@@ -1,6 +1,7 @@
 // Stormglass: a match-three duel at sea. Rules in stormglass-core.js, the screen in stormglass-view.js.
 import { act, setup, think, captain, HEROES, FOES } from './stormglass-core.js';
 import { render, playTime } from './stormglass-view.js';
+import { guide } from './stormglass-guide.js';
 import { rnd } from '../engine.js';
 
 const bot = (st, seat) => {
@@ -26,5 +27,6 @@ export default {
   act,
   bot: (st, seat) => st.phase === 'pick' ? bot(st, seat) : new Promise(res => setTimeout(() => res(bot(st, seat)), Math.min(25000, playTime(st)))),   // let the last turn play out first
   botSync: bot,
+  guide: () => guide(),
   render,
 };

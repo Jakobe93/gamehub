@@ -3,11 +3,12 @@ import { h, btn } from '../ui.js';
 import { asset } from '../assets.js';
 import { buzz } from '../sfx.js';
 import { Water } from './stormglass-water.js';
-import { W, H, N, CAP, GLASS, HEROES, KIT, can, textOf, groups, moves, near, waterRows, tideIn } from './stormglass-core.js';
+import { captain, W, H, N, CAP, GLASS, HEROES, KIT, can, textOf, groups, moves, near, waterRows, tideIn } from './stormglass-core.js';
 import { snd, preload, Loops, fightLoops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 import { STOPS, loadSave, store } from './stormglass-voyage.js';
 import { prepare, has, cutIn, waitOf, endCut } from './stormglass-cut.js';
 import { panel, renderVoyage, result, gi } from './stormglass-port.js';
+import { firstGuide } from './stormglass-guide.js';
 export { loadSave };
 
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -19,7 +20,8 @@ export const playTime = st => still() ? 0 : st.ev.reduce((a, e) => a + ms(e), 0)
 const DIR = 'assets/stormglass/', wait = ms => new Promise(r => setTimeout(r, ms));
 const CAST = { swing: 'anchor', burn: 'fire', oilskin: 'shield', flare: 'bolt', harpoon: 'anchor', broadside: 'cannon', haul: 'tangle', blubber: 'heal', spring: 'water', undertow: 'water', mend: 'heal', bind: 'tangle', pick: 'coins', blades: 'slide', smoke: 'fire', melt: 'fire', crush: 'cannon', crust: 'shield', toll: 'bell', drag: 'tangle', lure: 'bell', bite: 'anchor', arc: 'bolt', surge: 'water', shed: 'tangle', jab: 'anchor', whistle: 'level', steam: 'fire', spill: 'water', blunder: 'cannon', round: 'heal', parrot: 'parrot', pistol: 'cannon', flask: 'heal' };
 const spr = (g, cls = '') => h('i', { class: `sg-g g${g} ${cls}` });
-const costEl = c => h('span', { class: 'sg-cost' }, c.map((n, i) => n ? h('span', null, spr(i), String(n)) : null));
+const costEl = (c, m) => h('span', { class: 'sg-cost' }, c.map((n, i) => n ? h('span', { class: m && m[i] < n ? 'no' : '' }, spr(i), String(n)) : null));
+const short = (c, m) => c.map((n, i) => [Math.max(0, n - m[i]), i]).filter(x => x[0]);
 const SEAS = ['calm', 'rough', 'wild'];
 function keep(st, seat) {
   const s = loadSave(); s.gold += st.f[seat]?.gold || 0;
@@ -51,12 +53,12 @@ class Fight {
     this.root = h('div', { class: 'sg' }, ['l', 'r'].flatMap(s => [h('div', { class: `sg-low ${s}` }), h('div', { class: `sg-pan ${s}` })]), this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.next, this.board), this.R.head, this.R.fig, this.R.met, this.R.sp, this.tip);
   }
   update(st, ctx) {
-    const first = this.evn == null; this.ctx = ctx; if (first && !still()) for (const f of st.f) prepare(f.kind, [...KIT(f).spells.map(s => s.id), ...(f.kind === 'baron' ? ['uncork'] : [])]); this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
+    const first = this.evn == null; this.ctx = ctx; if (first && !st.done && !st.end) setTimeout(() => this.root.isConnected && firstGuide(), 400); if (first && !still()) for (const f of st.f) prepare(f.kind, [...KIT(f).spells.map(s => s.id), ...(f.kind === 'baron' ? ['uncork'] : [])]); this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
     if (!first && st.evn === this.evn) { this.st = st; if (!this.busy) this.settle(); return; }
     const before = this.st; this.evn = st.evn; this.st = st;
     if (first && !st.intro || still()) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
     if (first) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.rows(waterRows(st)); setTimeout(() => this.root.isConnected && snd('v-' + st.f.at(-1).kind, .6), 900); }
-    this.clearAsk(); this.busy++; this.draw();
+    if (!this.tell || this.aim || this.tellOf !== this.leftOf(st) || st.f[this.tellOf]?.foe) this.clearAsk(); this.busy++; this.draw();
     this.queue = this.queue.then(() => this.play(st, before)).catch(e => console.error(e)).then(() => { this.busy--; if (!this.busy) { this.shown = snap(this.st); this.sync(this.st.b); this.settle(); } });
   }
   hush() { this.quiet = !this.quiet; setMusic(!this.quiet); this.draw(); }
@@ -72,6 +74,7 @@ class Fight {
     const mine = this.myTurn, t = tideIn(st), rows = waterRows(st), n = st.f[st.turn]?.name;
     this.bar.replaceChildren(h('b', { class: 'status' + (mine ? ' me' : '') }, st.done || st.end ? 'The fight is over' : this.busy ? (this.act || '') : mine ? (this.ctx.local && st.p.filter(p => !p.bot).length > 1 ? `${n}'s turn` : 'Your turn') : `${n}'s turn`),
       st.tide && !st.tide[1] && !rows ? h('span', null, 'No tide here') : h('span', { class: rows ? 'in' : '' }, rows && !t && st.spring <= 0 ? 'The tide stays in' : st.spring > 0 ? 'Spring tide: double underwater' : rows ? `High tide: ${t} turn${t > 1 ? 's' : ''} left` : `Tide in ${t} turn${t > 1 ? 's' : ''}`),
+      st.voy && !st.end && captain(st) === this.ctx.seat ? h('button', { class: 'sg-leave', title: 'Leave the fight', 'aria-label': 'Leave the fight', onclick: () => this.leave() }, h('i', null, '⚑'), h('b', null, 'Leave')) : null,
       noteBtn(h, this.quiet, () => this.hush()));
     const eyes = st.next && !st.end && st.f[Math.max(0, this.ctx.seat)]?.k?.eyes; this.next.classList.toggle('on', !!eyes); if (eyes) this.next.replaceChildren(...st.next.map(g => spr(g)));
     this.root.classList.toggle('mine', mine);
@@ -88,16 +91,38 @@ class Fight {
       S.fig.replaceChildren(h('div', { class: 'sg-body' + (left !== !f.foe ? ' flip' : '') }, S.img)); S.fig.onclick = () => this.about(i);
     }
     S.img.classList.toggle('dead', v.hp <= 0); S.fig.classList.toggle('turn', !this.busy && !st.done && st.turn === i || this.actor === i);
-    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: `--v:${m / CAP * 100}%` })))));
-    const mine = this.myTurn && i === st.turn;
-    S.sp.replaceChildren(...kit.spells.map(s => { const ok = can(f, s, v.m), b = h('button', { class: 'sg-sp' + (ok ? ' ok' : '') + (this.tell === s.id && mine ? ' on' : ''), 'aria-label': `${s.name}: ${textOf(f, s)}`, onclick: () => this.tapSpell(s, i, ok) }, s.once ? gi(s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, f.used?.includes(s.id) ? 'Used' : 'Free') : costEl(s.cost)); return b; }));
+    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: `--v:${m / CAP * 100}%` })))), ...(f.foe ? [] : [this.purse(S, v.gold)]));
+    this.plates(S, i, left, f, v, kit);
+  }
+  // Your plates: a line that fills as you collect the glass, gold when you can cast, plain while you wait for your turn.
+  plates(S, i, left, f, v, kit) {
+    const mine = this.myTurn && i === this.st.turn, lit = mine ? new Set() : null, was = this.lit;
+    S.sp.replaceChildren(...kit.spells.map(s => {
+      const ok = can(f, s, v.m), all = s.cost.reduce((a, b) => a + b, 0), got = s.cost.reduce((a, n, c) => a + Math.min(n, v.m[c]), 0), used = s.once && f.used?.includes(s.id);
+      const go = ok && (mine || f.foe), fresh = mine && ok && !was?.has(s.id); if (mine && ok) lit.add(s.id);
+      const b = h('button', { class: 'sg-sp' + (go ? ' ok' : ok ? ' soon' : '') + (fresh ? ' fresh' : '') + (this.tell === s.id ? ' on' : ''), style: `--got:${used ? 0 : all ? got / all * 100 : 100}%`, 'aria-label': `${s.name}: ${textOf(f, s)}${mine ? ok ? ' Ready.' : '' : ''}`, onclick: () => this.tapSpell(s, i, ok) },
+        s.once ? gi(s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, used ? 'Used' : 'Free') : costEl(s.cost, v.m), h('u'));
+      return b;
+    }));
+    if (!left || f.foe) return;
+    if (mine) { const more = this.had && [...lit].some(id => !this.had.has(id)); if (more && !was) snd('orb', .3, 1.7); this.had = lit; }
+    this.lit = lit; if (this.tell && this.tellOf === i) this.refresh();
+  }
+  purse(S, gold) {
+    const el = h('div', { class: 'sg-purse', title: 'Gold picked up in this fight', 'aria-label': `${gold} gold picked up in this fight` }, gi('chest'), h('b', null, String(gold)));
+    if (S.gold != null && gold > S.gold && !still()) el.animate([{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], { duration: 360, easing: 'ease-out' }); S.gold = gold; return el;
+  }
+  leave() {
+    const { st, ctx } = this, got = st.f[ctx.seat]?.gold || 0, hub = ctx.store.hub ||= { at: 'sea', tab: 'market', sel: -1 }, stop = st.voy.stop;
+    panel('Leave the fight?', h('div', null, h('p', null, 'You’ll sail back to the map with no experience and no gold from this fight.'), got ? h('p', null, `You’d leave ${got} gold behind.`) : null),
+      [['Keep fighting', null], ['Leave', () => { hub.at = 'sea'; hub.sel = stop; hub.peek = false; snd('sail', .6); ctx.send({ type: 'leave' }); }, 'primary']]);
   }
   about(i) { const f = this.st.f[i], k = KIT(f); panel(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), costEl(s.cost))))); }
 
   // ---------- your move ----------
   clearAsk() { this.foldAway(); this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
   // An ability's own plate slides out longer, like a drawer: to the side, or up from behind the row of buttons on a phone.
-  popOut(i, s) {
+  popOut(i, s, quiet) {
     const left = this.leftOf(this.st) === i, list = (left ? this.L : this.R).sp, el = list.children[KIT(this.st.f[i]).spells.findIndex(x => x.id === s.id)], tip = this.tip;
     const r = this.root.getBoundingClientRect(), b = el.getBoundingClientRect(), up = b.width < list.clientWidth / 2, p = el.querySelector('p');
     tip.classList.remove('brief'); tip.classList.toggle('up', up); tip.classList.toggle('back', !up && !left);
@@ -108,7 +133,7 @@ class Fight {
     this.shut = up ? [{ transform: 'translateY(100%)', clipPath: 'inset(-14px -14px 100% -14px)' }, { transform: 'none', clipPath: 'inset(-14px -14px 0% -14px)' }]
       : left ? [{ transform: 'translateX(-100%)', clipPath: 'inset(-14px -14px -14px 100%)' }, { transform: 'none', clipPath: 'inset(-14px -14px -14px 0%)' }]
         : [{ transform: 'translateX(100%)', clipPath: 'inset(-14px 100% -14px -14px)' }, { transform: 'none', clipPath: 'inset(-14px 0% -14px -14px)' }];
-    if (!still()) { tip.animate(this.shut, { duration: 340, easing: 'cubic-bezier(.16, 1, .3, 1)' }); el.animate([{ filter: 'brightness(1.7)' }, { filter: 'none' }], { duration: 420 }); }
+    if (!still() && !quiet) { tip.animate(this.shut, { duration: 340, easing: 'cubic-bezier(.16, 1, .3, 1)' }); el.animate([{ filter: 'brightness(1.7)' }, { filter: 'none' }], { duration: 420 }); }
   }
   foldAway() {
     if (!this.tip.classList.contains('on') || still()) return;
@@ -116,12 +141,24 @@ class Fight {
     old.animate(this.shut, { duration: 170, easing: 'ease-out', direction: 'reverse' }).onfinish = () => old.remove();
   }
   tapSpell(s, i, ok) {
-    const mine = this.myTurn && i === this.st.turn; if (this.tell === s.id) { this.clearAsk(); this.draw(); return; }
-    this.clearAsk(); this.tell = s.id; this.draw();
-    const go = mine && ok, no = !go ? null : s.pick ? h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row' : 'Tap a colour') : btn('Cast', () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); }, 'primary');
-    this.tip.replaceChildren(h('div', null, h('b', null, s.name), h('p', null, textOf(this.st.f[i], s))), no || h('span', { class: 'muted' }, mine ? s.once ? 'Already used' : 'Not enough glass yet' : ''), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost')); this.tip.classList.add('on');
-    if (go && s.pick) { this.aim = s; this.board.classList.add(s.pick); this.tip.classList.add('aim'); }
+    if (this.tell === s.id && this.tellOf === i) { this.clearAsk(); this.draw(); return; }
+    this.clearAsk(); this.tell = s.id; this.tellOf = i; this.said = ''; this.draw();
+    const mine = this.myTurn && i === this.st.turn; this.fill(s, i); this.tip.classList.add('on');
+    if (mine && ok && s.pick) { this.aim = s; this.board.classList.add(s.pick); this.tip.classList.add('aim'); }
     this.popOut(i, s);
+  }
+  fill(s, i) {
+    const f = this.st.f[i], m = this.shown[i].m, mine = this.myTurn && i === this.st.turn, need = short(s.cost, m), used = s.once && f.used?.includes(s.id), ok = !need.length && !used;
+    const cast = () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); };
+    const say = f.foe ? null : used ? h('span', { class: 'muted' }, 'Already used') : need.length ? h('span', { class: 'need' }, 'Need', need.map(([n, c]) => h('b', null, String(n), spr(c)))) : !mine ? h('span', { class: 'need' }, 'Ready on your turn')
+      : s.pick ? this.said ? btn('Cast', () => { this.tell = null; this.tapSpell(s, i, true); }, 'primary') : h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row' : 'Tap a colour') : btn('Cast', cast, 'primary');
+    this.tip.replaceChildren(h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), ...(say ? [say] : []), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost')); this.said = [ok, mine, ...need].join();
+  }
+  // Left open, the plate keeps up with the fight.
+  refresh() {
+    const i = this.tellOf, s = KIT(this.st.f[i]).spells.find(x => x.id === this.tell); if (!s || !this.said || this.aim || !this.tip.classList.contains('on')) return;
+    const f = this.st.f[i], need = short(s.cost, this.shown[i].m), now = [!need.length && !(s.once && f.used?.includes(s.id)), this.myTurn && i === this.st.turn, ...need].join(); if (now === this.said) return;
+    this.fill(s, i); this.popOut(i, s, true);
   }
   at(e) { const r = this.board.getBoundingClientRect(), b = this.board.clientLeft, x = Math.floor((e.clientX - r.left - b) / this.board.clientWidth * W), y = Math.floor((e.clientY - r.top - b) / this.board.clientHeight * H); return x < 0 || y < 0 || x >= W || y >= H ? -1 : y * W + x; }
   pickSel(i) { this.cells[this.sel]?.classList.remove('sel'); this.sel = i; this.cells[i]?.classList.add('sel'); }
@@ -171,7 +208,7 @@ class Fight {
     if (!before || before.phase === 'pick') { this.shown = snap(st); this.sync(st.b); this.draw(); await wait(200); }
     for (const e of st.ev) {
       if (!this.root.isConnected) return;
-      const t = ms(e) * k; this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7] })); this.draw(); await wait(t);
+      const t = ms(e) * k; this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7], gold: a[8] })); this.draw(); await wait(t);
     }
     this.actor = null; this.act = '';
   }
@@ -182,7 +219,7 @@ class Fight {
       case 'swap': { const { i, j } = e, a = this.cells[i], b = this.cells[j]; this.cells[i] = b; this.cells[j] = a; for (const [c, to, from] of [[a, j, i], [b, i, j]]) if (c) { place(c, to); c.animate([{ transform: tr(from) }, { transform: tr(to) }], { duration: ms, easing: 'ease-in-out' }); } snd('slide', .5); break; }
       case 'clear': {
         const S = this.sideOf(e.who) || this.L; this.combo++; let anchor = false;
-        for (const [i, g] of e.cells) { const c = this.cells[i]; if (!c) continue; this.cells[i] = null; if (g < 4) this.fly(c, S.met.children[g], g, ms * 1.35); else if (g === 4) { anchor = true; this.fly(c, (this.sideOf(this.other(e.who)) || this.R).fig, g, ms * 1.1); } else this.fly(c, S.head, g, ms * 1.35); c.classList.add('gone'); setTimeout(() => c.remove(), ms); }
+        for (const [i, g] of e.cells) { const c = this.cells[i]; if (!c) continue; this.cells[i] = null; if (g < 4) this.fly(c, S.met.children[g], g, ms * 1.35); else if (g === 4) { anchor = true; this.fly(c, (this.sideOf(this.other(e.who)) || this.R).fig, g, ms * 1.1); } else this.fly(c, g === 5 && S.met.querySelector('.sg-purse') || S.head, g, ms * 1.35); c.classList.add('gone'); setTimeout(() => c.remove(), ms); }
         const wet = e.cells.filter(c => c[2]); wet.forEach(([i]) => this.water.splash(i % W + .5, H - Math.floor(i / W) - .5, .7)); if (wet.length) snd('water', .28, 1.2);
         snd(`glass${1 + this.combo % 2}`, .55, Math.min(1.7, .9 + this.combo * .1)); if (e.cells.some(c => c[1] === 5)) snd('coins', .4); if (anchor) this.pose(e.who, 'lunge');
         if (this.combo > 2) this.shout(`${this.combo} in a row`); else if (e.big >= 5 && e.big !== 7) this.shout('Storm orb!', 'orb'); break; }
@@ -225,7 +262,7 @@ class Fight {
   }
 }
 const tr = i => `translate(${i % W * 100}%, ${Math.floor(i / W) * 100}%)`, place = (el, i) => { el.style.transform = tr(i); el.style.setProperty('--x', i % W); };
-const snap = st => st.f.map(f => ({ hp: f.hp, sh: f.sh, m: f.m.slice(), bound: f.bound, smoke: f.smoke }));
+const snap = st => st.f.map(f => ({ hp: f.hp, sh: f.sh, m: f.m.slice(), bound: f.bound, smoke: f.smoke, gold: f.gold }));
 
 export function render(el, st, ctx) {
   if (st.phase === 'pick') return picker(el, st, ctx);
