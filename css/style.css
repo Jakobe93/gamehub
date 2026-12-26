@@ -1868,3 +1868,5 @@ select.inp { appearance: auto; }
 @media (min-width: 861px) and (max-width: 1060px) { .sg .sg-sp b { font-size: 12.5px; line-height: .95; white-space: normal; max-width: 62px; } .sg .sg-bar .status { font-size: 18px; } }
 @media (max-width: 860px) and (max-height: 760px) { .dv-sack { height: 58px; } .dv .sv-end { gap: 6px; } .dv .sv-end h2 { font-size: 25px; margin: 0; } .dv .sv-end .btn { min-height: 42px; } .dv .sv-pay { gap: 3px; } } @media (max-height: 520px) { .dv-sack { display: none; } }
 .sh-pic { width: 46px; height: 46px; object-fit: contain; justify-self: center; }
+.sv-short { display: grid; justify-items: center; gap: 2px; flex: none; } .sv-short small { color: #ff9d86; font: 700 15px/1.1 'Alegreya Sans', sans-serif; white-space: nowrap; } .sv .sv-short .btn.sv-buy[disabled] { opacity: 1; filter: brightness(.78) saturate(.7); color: #2b1a0c; }
+.sv-pays { display: flex; align-items: center; gap: 5px; margin-top: 3px; color: #9be29b; font: 800 17px/1 'Alegreya Sans', sans-serif; } .sv-pays .sv-i { width: 27px; height: 27px; }

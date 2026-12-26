@@ -120,7 +120,12 @@ function sea(root, X) {
 }
 
 // ---------- the port ----------
-const price = (X, what, id, label) => { const c = priceOf(X.v, what, id); return c == null ? h('span', { class: 'sv-owned' }, label || 'Owned') : btn([gi('chest'), num(c)], () => { if (buy(X.s, what, id)) X.save(what === 'ship' ? 'shield' : 'coins'); }, 'sv-buy', X.s.gold < c); };
+const price = (X, what, id, label) => {
+  const c = priceOf(X.v, what, id);
+  if (c == null) return h('span', { class: 'sv-owned' }, label || 'Owned');
+  const short = c - X.s.gold, tag = btn([gi('chest'), num(c)], () => { if (buy(X.s, what, id)) X.save(what === 'ship' ? 'shield' : 'coins'); }, 'sv-buy', short > 0);
+  return short > 0 ? h('div', { class: 'sv-short' }, tag, h('small', null, `Need ${num(short)} more`)) : tag;
+};
 const row = (icon, name, text, end, extra) => h('div', { class: 'sv-row' }, icon, h('div', null, h('b', null, name), h('p', null, text), extra), end);
 const subs = (ui, key, tabs, X, dot) => { ui[key] ||= Object.keys(tabs)[0]; return h('div', { class: 'sv-subs' }, Object.entries(tabs).map(([k, t]) => h('button', { class: (ui[key] === k ? 'on' : '') + (dot === k ? ' dot' : ''), 'aria-pressed': String(ui[key] === k), onclick: () => { ui[key] = k; ui.got = ''; snd('slide', .3); X.ctx.rerender(); } }, t))); };
 const fitted = () => h('span', { class: 'sv-owned' }, 'Fitted');
@@ -151,7 +156,7 @@ function port(root, X) {
     market: () => [h('p', { class: 'muted' }, v.stock.length ? `New stock after ${Math.max(1, wins)} more win${wins > 1 ? 's' : ''}.` : 'You have bought the lot. The shelves are bare.'), v.stock.map(id => row(gi(id), GEAR[id].name, GEAR[id].text, price(X, 'gear', id), h('small', null, SLOTS[GEAR[id].slot]))), row(gi('chart'), 'Torn Chart', 'Shows a hidden stop in Lantern Shallows.', price(X, 'chart'))],
     wright: () => [subs(ui, 'yard', { ship: 'The ship', refit: 'Refits', paint: 'Paint' }, X), ui.yard === 'refit' ? refits(X) : ui.yard === 'paint' ? paints(X) : [h('p', { class: 'muted' }, 'She’s called the Second Chance. Be nice about the patches.'), Object.entries(SHIP).map(([id, x]) => row(gi(id), x.name, x.text(v.ship[id]), price(X, 'ship', id, 'Finished'), pips(v.ship[id], 5)))]],
     tavern: () => [subs(ui, 'pub', { mates: 'Mates', errands: 'Errands' }, X, Object.values(v.away).some(a => a.due <= v.fights) ? 'errands' : ''), ui.pub === 'errands' ? errands(X) : [h('p', { class: 'muted' }, 'One mate sails with you at a time.'), Object.entries(MATES).map(([id, m]) => row(null, `${m.name}, ${m.job.toLowerCase()}`, m.text, v.mates.includes(id) ? v.mate === id ? h('span', { class: 'sv-owned' }, 'Aboard') : v.away[id] ? h('span', { class: 'sv-owned' }, 'On an errand') : btn('Bring aboard', () => { v.mate = id; X.save('level'); }, 'small') : price(X, 'mate', id), h('small', null, m.line))),
-      h('h4', null, 'Heard at the bar'), jobsNow(v).map(j => h('div', { class: 'sv-row job' }, h('div', null, h('small', null, j.line), h('b', null, j.text)), h('span', { class: 'sv-tag' }, gi('chest'), String(j.gold)))), v.jobs.length === JOBS.length ? h('p', { class: 'muted' }, 'Nobody has any more jobs for you.') : null]],
+      h('h4', null, 'Heard at the bar'), v.jobs.length === JOBS.length ? null : h('p', { class: 'muted' }, 'Do one of these in a fight and you get paid.'), jobsNow(v).map(j => h('div', { class: 'sv-row job' }, h('div', null, h('small', null, j.line), h('b', null, j.text), h('span', { class: 'sv-pays' }, 'You earn', gi('chest'), num(j.gold))))), v.jobs.length === JOBS.length ? h('p', { class: 'muted' }, 'Nobody has any more jobs for you.') : null]],
   };
   root.append(h('div', { class: 'sv-town' }), top(X, 'Gannet Quay', ['Map', 'map']),
     h('div', { class: 'sv-tabs' }, Object.entries(T).map(([k, [n, t]]) => h('button', { class: `t-${k}` + (ui.tab === k ? ' on' : ''), 'aria-pressed': String(ui.tab === k), onclick: () => { ui.tab = k; X.ctx.rerender(); } }, h('b', null, n), h('small', null, t)))),
