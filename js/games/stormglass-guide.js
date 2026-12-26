@@ -4,6 +4,7 @@ import { panel, gi } from './stormglass-port.js';
 import { loadSave, store } from './stormglass-voyage.js';
 import { snd } from './stormglass-sound.js';
 import { asset } from '../assets.js';
+import { piece } from './stormglass-odd.js';
 
 const glass = (g, cls = '') => h('i', { class: `sg-g g${g} ${cls}` });
 const sea = (rows, cls = '') => h('div', { class: 'sh-sea ' + cls, style: `--n:${rows[0].length}`, 'aria-hidden': 'true' }, rows.flat().map(c => h('span', { class: c[1] || '' }, glass(c[0]))));
@@ -19,6 +20,10 @@ const PAGES = [
     h('p', null, 'The pieces have to touch: a line, an L or a T all count, and so do chains that fall into place.'), h('p', null, 'Swap a storm orb with any piece to collect every piece of that kind. Using one doesn’t give you another turn by itself.')]],
   ['Watch the tide', () => [sea([[[2], [6], [4], [0]], [[1, 'wet'], [1, 'wet'], [1, 'wet'], [3, 'wet']]], 'tide'),
     h('p', null, 'The sea comes in and out over the bottom rows. Everything you match underwater counts double.'), h('p', null, 'The countdown at the top counts your enemy’s turns too. Extra damage from sailors and gear isn’t doubled.')]],
+  ['Odd pieces', () => [line(piece(12), 'Powder anchors', 'match as anchors, hit harder, and hand you the eight pieces around them. Once the fuse is lit the damage climbs every turn, and after 15 it goes off on whoever’s turn it is.'),
+    line(piece(14), 'Cursed doubloons', 'match with anything and make it pay five times over, up to 30 damage. Each one costs you 8 health.')]],
+  ['Midnight Tide', () => [line(piece(15), 'Moons', 'can’t be matched. Four on the board, and you get eight drops: a new board each time, with one swap.'), line(piece(24), 'Ghost lanterns', 'multiply every piece that drop cleared. Three more moons give you three more drops.'),
+    h('p', null, 'Your haul loads one broadside, up to about a third of your enemy’s health. The rest turns into gold.')]],
   ['Sail the voyage', () => [line(gi('chest'), 'Win fights', 'for gold, experience and gear. Finish with 60% of your health for three stars, 30% for two.'), line(gi('anchor'), 'Stop in port', 'to buy gear, fit out your ship and hire a mate.'), line(gi('chart'), 'Captain and ship', 'is where you spend your level points and wear your gear.'),
     line(h('span', { class: 'sh-flag' }, '⚑'), 'Losing badly?', 'Lose, and you keep the gold you picked up and learn a little. Tap Leave, and you get nothing.')]],
   ['Between fights', () => [line(h('img', { src: asset('assets/stormglass/d_bell.webp'), alt: '', class: 'sh-pic' }), 'Dive a wreck', 'for brass, timber and sea silk. The bell needs a fight between dives.'), line(h('img', { src: asset('assets/stormglass/d_timber.webp'), alt: '', class: 'sh-pic' }), 'Send a mate on an errand', 'if they’re not sailing with you. Ask in the Leaky Barrel.'), line(gi('cutlass'), 'Refit your gear', 'at the shipwright. Every refit has a catch, and you can always swap back.')]],

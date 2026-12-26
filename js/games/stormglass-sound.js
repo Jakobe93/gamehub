@@ -10,7 +10,7 @@ export const setMusic = on => store({ ...loadSave(), music: on });
 
 // every stop has its own tune and its own background; a single hunt borrows them from where that monster lives
 const TUNE = { fort: 'music', sands: 'm-jig', lookout: 'm-baron' };
-export const fightLoops = (st, vol) => { const s = st.voy ? STOPS[st.voy.stop] : st.mode === 'hunt' ? STOPS.find(x => x.foe === st.foe) : null; return { [s ? 'at-' + s.id : 'sea']: .28, [s ? TUNE[s.id] || 'm-' + s.id : 'music']: vol }; };
+export const fightLoops = (st, vol) => { if (st.night) return { sea: .3, 'm-lantern': vol }; const s = st.voy ? STOPS[st.voy.stop] : st.mode === 'hunt' ? STOPS.find(x => x.foe === st.foe) : null; return { [s ? 'at-' + s.id : 'sea']: .28, [s ? TUNE[s.id] || 'm-' + s.id : 'music']: vol }; };
 
 // keeps the loops a screen wants running, and stops them once `here` says the screen is gone
 export class Loops {
