@@ -13,7 +13,7 @@ export const ORB = 7;
 export const POWDER = 10, LIT = 11, HOT = 13, COINX = 14, MOON = 15, LANTERN = 20, LIGHT = [2, 3, 4, 5, 8, 10, 15, 25];
 export const FUSE = { 10: 8, 11: 5, 12: 10, 13: 15 }, CURSE = 8, FIVE = 5, DOUBLE_CAP = 30;
 export const isPowder = g => g >= POWDER && g <= HOT, kindOf = g => g <= ORB ? g : isPowder(g) ? ANCHOR : -1;
-export const NIGHT = { need: 4, drops: 8, more: 3, most: 14, cap: .35, per: 8, gold: 6 };   // Midnight Tide: moons to start it, drops, extra drops for three more moons, the broadside's share of the enemy's health, haul for 1 damage, haul for 1 gold
+export const NIGHT = { need: 4, drops: 8, more: 3, most: 14, cap: .25, per: 10, gold: 6 };   // Midnight Tide: moons to start it, drops, extra drops for three more moons, the broadside's share of the enemy's health, haul for 1 damage, haul for 1 gold
 const LATE = 70;   // a duel longer than this is ended by the storm: 3 damage at the start of every turn
 const LOW = 3, HIGH = 4, ROWS = 3;   // turns the water stays out, turns it stays in, and how many rows it covers
 
@@ -331,7 +331,7 @@ function drop(st, who) {
 function dawn(st) {
   const n = st.night, { dmg, gold } = nightPay(n); st.f.forEach(f => { if (!f.foe) f.gold += gold; }); st.turn = n.who;
   say(st, `Midnight Tide: a haul of ${n.haul}, ${dmg} damage and ${gold} gold.`); step(st, 'broadside', { who: n.who, haul: n.haul, best: n.best, gold, dmg }); st.night = null; st.b = n.back.map(g => g === MOON ? null : g);
-  hurt(st, n.who, foeAt(st), dmg, { pierce: true, flat: true }); step(st, 'dawn', { b: st.b.slice() });
+  hurt(st, n.who, foeAt(st), dmg, { flat: true }); step(st, 'dawn', { b: st.b.slice() });
   if (!over(st)) settle(st, n.who); if (over(st)) end(st);
 }
 const STREAK = 3;   // the most extra turns a monster gets in a row
