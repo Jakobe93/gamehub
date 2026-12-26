@@ -96,32 +96,29 @@ class Fight {
 
   // ---------- your move ----------
   clearAsk() { this.foldAway(); this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
-  // The card slides out beside the ability. In a row of small buttons (phones), or when you must see the whole board to aim, it opens above it.
+  // An ability's own plate slides out longer, like a drawer: to the side, or up from behind the row of buttons on a phone.
   popOut(i, s) {
     const left = this.leftOf(this.st) === i, list = (left ? this.L : this.R).sp, el = list.children[KIT(this.st.f[i]).spells.findIndex(x => x.id === s.id)], tip = this.tip;
-    const r = this.root.getBoundingClientRect(), b = el.getBoundingClientRect(), row = b.width < list.clientWidth / 2, up = row || !!this.aim, over = row && r.width < 700 && this.aim ? this.board.getBoundingClientRect().top - 8 : b.top;   // aiming on a phone: over the fighters, clear of the board
-    tip.classList.toggle('up', up); tip.classList.toggle('back', !up && !left);
-    const w = tip.offsetWidth, t = tip.offsetHeight, keep = (v, max) => Math.max(4, Math.min(v, max - 4));
-    tip.style.left = keep(up ? (b.left + b.right - w) / 2 - r.left : left ? b.right - r.left - 8 : b.left - r.left - w + 8, r.width - w) + 'px';
-    tip.style.top = keep(up ? over - r.top - t : (b.top + b.bottom - t) / 2 - r.top, r.height - t) + 'px';
-    if (!still()) this.unfold(el, up, left);
-  }
-  // The ability kicks outward and its page snaps open like a folded chart, then the words and buttons land on it.
-  unfold(el, up, left) {
-    const ax = up ? 'Y' : 'X', dir = up || !left ? -1 : 1, tip = this.tip; tip.style.transformOrigin = up ? '50% 100%' : left ? '0 50%' : '100% 50%';
-    el.animate([{ transform: 'none' }, { transform: `translate${ax}(${9 * dir}px) scale(1.03)`, offset: .3 }, { transform: 'none' }], { duration: 340, easing: 'ease-out' });
-    tip.animate([{ transform: `scale${ax}(.04) rotate(${-3 * dir}deg)` }, { transform: `scale${ax}(1.07) rotate(${dir}deg)`, offset: .55 }, { transform: `scale${ax}(.975)`, offset: .78 }, { transform: 'none' }], { duration: 460, easing: 'ease-out' });
-    [...tip.children].forEach((c, k) => c.animate([{ opacity: 0, transform: k ? 'scale(1.35)' : `translate${ax}(${-12 * dir}px)` }, { opacity: 1, transform: 'none' }], { duration: 200, delay: 190 + k * 80, fill: 'backwards', easing: 'ease-out' }));
+    const r = this.root.getBoundingClientRect(), b = el.getBoundingClientRect(), up = b.width < list.clientWidth / 2, p = el.querySelector('p');
+    tip.classList.remove('brief'); tip.classList.toggle('up', up); tip.classList.toggle('back', !up && !left);
+    tip.classList.toggle('brief', !up && tip.children.length > 2 && p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1);
+    const bar = list.getBoundingClientRect(); tip.style.height = up ? '' : b.height + 'px';
+    tip.style.left = (up ? bar.left - r.left : left ? b.right - r.left - 16 : b.left - r.left - tip.offsetWidth + 16) + 'px'; tip.style.width = up ? bar.width + 'px' : '';
+    tip.style.top = (up ? bar.top - r.top - tip.offsetHeight + 4 : b.top - r.top) + 'px';
+    this.shut = up ? [{ transform: 'translateY(100%)', clipPath: 'inset(-14px -14px 100% -14px)' }, { transform: 'none', clipPath: 'inset(-14px -14px 0% -14px)' }]
+      : left ? [{ transform: 'translateX(-100%)', clipPath: 'inset(-14px -14px -14px 100%)' }, { transform: 'none', clipPath: 'inset(-14px -14px -14px 0%)' }]
+        : [{ transform: 'translateX(100%)', clipPath: 'inset(-14px 100% -14px -14px)' }, { transform: 'none', clipPath: 'inset(-14px 0% -14px -14px)' }];
+    if (!still()) { tip.animate(this.shut, { duration: 340, easing: 'cubic-bezier(.16, 1, .3, 1)' }); el.animate([{ filter: 'brightness(1.7)' }, { filter: 'none' }], { duration: 420 }); }
   }
   foldAway() {
     if (!this.tip.classList.contains('on') || still()) return;
-    const old = this.tip.cloneNode(true), up = old.classList.contains('up'); old.style.pointerEvents = 'none'; old.setAttribute('aria-hidden', 'true'); old.inert = true; this.root.append(old);
-    old.animate([{ transform: 'none' }, { transform: `scale${up ? 'Y' : 'X'}(.04)` }], { duration: 170, easing: 'ease-in' }).onfinish = () => old.remove();
+    const old = this.tip.cloneNode(true); old.style.pointerEvents = 'none'; old.setAttribute('aria-hidden', 'true'); old.inert = true; this.root.append(old);
+    old.animate(this.shut, { duration: 170, easing: 'ease-out', direction: 'reverse' }).onfinish = () => old.remove();
   }
   tapSpell(s, i, ok) {
     const mine = this.myTurn && i === this.st.turn; if (this.tell === s.id) { this.clearAsk(); this.draw(); return; }
     this.clearAsk(); this.tell = s.id; this.draw();
-    const go = mine && ok, no = !go ? null : s.pick ? h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row on the board' : 'Tap a colour on the board') : btn('Cast', () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); }, 'primary');
+    const go = mine && ok, no = !go ? null : s.pick ? h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row' : 'Tap a colour') : btn('Cast', () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); }, 'primary');
     this.tip.replaceChildren(h('div', null, h('b', null, s.name), h('p', null, textOf(this.st.f[i], s))), no || h('span', { class: 'muted' }, mine ? s.once ? 'Already used' : 'Not enough glass yet' : ''), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost')); this.tip.classList.add('on');
     if (go && s.pick) { this.aim = s; this.board.classList.add(s.pick); this.tip.classList.add('aim'); }
     this.popOut(i, s);
