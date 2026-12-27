@@ -8,12 +8,12 @@ export const W = 7, H = 8, N = W * H, CAP = 20;
 export const GLASS = ['Lamp', 'Tide', 'Kelp', 'Storm', 'Anchor', 'Coin', 'Float', 'Storm orb'];
 const LAMP = 0, TIDE = 1, KELP = 2, STORM = 3, ANCHOR = 4, COIN = 5, FLOAT = 6;
 export const ORB = 7;
-// odd things on the board, met one at a time along the voyage. Powder anchors match as anchors: 10 is unlit, 11 to 13 are a fuse
-// burning down. The doubloon matches as anything. A moon, and a ghost lantern (20 and up), match nothing.
-export const POWDER = 10, LIT = 11, HOT = 13, COINX = 14, MOON = 15, LANTERN = 20, LIGHT = [2, 3, 4, 5, 8, 10, 15, 25];
-export const FUSE = { 10: 8, 11: 5, 12: 10, 13: 15 }, CURSE = 8, FIVE = 5, DOUBLE_CAP = 30;
+// odd things on the board, met one at a time along the voyage. Powder anchors match as anchors: 10 to 25 are the numbers 0 to 15 on
+// them. The doubloon matches as anything. A moon, and a ghost lantern (30 and up), match nothing.
+export const POWDER = 10, HOT = 25, COINX = 26, MOON = 27, LANTERN = 30, LIGHT = [2, 3, 4, 5, 8, 10, 15, 25];
+export const CURSE = 8, FIVE = 5, DOUBLE_CAP = 30;
 export const isPowder = g => g >= POWDER && g <= HOT, kindOf = g => g <= ORB ? g : isPowder(g) ? ANCHOR : -1;
-export const NIGHT = { need: 4, drops: 8, more: 3, most: 14, cap: .25, per: 10, gold: 6 };   // Midnight Tide: moons to start it, drops, extra drops for three more moons, the broadside's share of the enemy's health, haul for 1 damage, haul for 1 gold
+export const NIGHT = { need: 4, drops: 8, more: 3, most: 14, per: 60 };   // Midnight Tide: moons to start it, drops, extra drops for three more moons, haul for one piece of salvage
 const LATE = 70;   // a duel longer than this is ended by the storm: 3 damage at the start of every turn
 const LOW = 3, HIGH = 4, ROWS = 3;   // turns the water stays out, turns it stays in, and how many rows it covers
 
@@ -101,13 +101,15 @@ export function blast(b, cells) {
   for (const i of out) if (isPowder(b[i])) for (let y = Math.max(0, Y(i) - 1); y <= Math.min(H - 1, Y(i) + 1); y++) for (let x = Math.max(0, X(i) - 1); x <= Math.min(W - 1, X(i) + 1); x++) { const k = y * W + x; if (b[k] != null && (b[k] < ORB || isPowder(b[k]))) out.add(k); }
   return [...out];
 }
+// where the powder anchors at 15 land, once everything has fallen: only the ones with a gap somewhere under them
+const landing = b => b.flatMap((g, i) => { if (g !== HOT) return []; let d = 0; for (let k = i + W; k < N; k += W) d += b[k] == null; return d ? [i + d * W] : []; });
 // what falls in from above: glass, and now and then something odd
 const ODDS = { powder: 1 / 75, coin: 1 / 240, moon: 1 / 60 };
 function draw(st) {
   const o = st.odd; if (!o) return rnd(7);
   const has = f => st.b.some(f) || st.next?.some(f), r = Math.random();
   if (o.moon && r < ODDS.moon / st.p.length ** .6) return MOON;
-  if (o.powder && r > 1 - ODDS.powder && !has(isPowder)) return o.fuse ? LIT : POWDER;
+  if (o.powder && r > 1 - ODDS.powder && !has(isPowder)) return POWDER;
   if (o.coin && r > .5 && r < .5 + ODDS.coin && !has(g => g === COINX)) return COINX;
   return rnd(7);
 }
@@ -128,8 +130,8 @@ export function pick(st, seat, hero) {
   if (st.picks.some(x => !x)) return;
   st.f = st.p.map((p, i) => { const f = fighter(p.name, st.picks[i], HEROES[st.picks[i]].hp); if (f.kind === 'tidecaller') f.m[TIDE] = 5; return f; });
   if (st.mode === 'hunt') { const k = SEA[st.sea][0], n = st.p.length; st.f.push(fighter(FOES[st.foe].name, st.foe, Math.round(FOES[st.foe].hp * k * (1 + .7 * (n - 1))), true)); st.f.at(-1).pow = 1 + .38 * (n - 1);   // a bigger crew meets a monster that hits harder
-    st.aim = rnd(n); st.odd = { powder: 1, fuse: 1, coin: 1, moon: 1 }; }
-  else { st.turn = rnd(2); st.odd = { powder: 1, fuse: 1, coin: 1 }; }   // no moons in a duel: the round would leave somebody waiting
+    st.aim = rnd(n); st.odd = { powder: 1, coin: 1 }; }
+  else { st.turn = rnd(2); st.odd = { powder: 1, coin: 1 }; }
   st.phase = 'fight'; st.ev = []; st.evn++;
   say(st, st.mode === 'hunt' ? `${st.f.at(-1).name} climbs aboard.` : `${st.f[st.turn].name} goes first.`);
 }
@@ -163,9 +165,9 @@ export const target = (st, who) => st.mode === 'duel' ? 1 - who : who === foeAt(
 
 // ---------- things that happen ----------
 const step = (st, k, d = {}) => st.ev.push({ k, ...d, f: st.f.map(f => [f.hp, f.sh, ...f.m, f.bound ? 1 : 0, f.smoke ? 1 : 0, f.gold]), ...(st.night && { night: { ...st.night, back: 0 } }) });
-function hurt(st, who, to, n, { pierce, name, flat, cap } = {}) {
+function hurt(st, who, to, n, { pierce, name, plus = 0, cap } = {}) {
   const f = st.f[to]; if (f.hp <= 0 || n <= 0) return;
-  n = flat ? n : Math.round((n + (st.boost || 0)) * (st.f[who].pow || 1)); if (cap) n = Math.min(cap, n); if (f.k.less) n = Math.max(1, n - f.k.less);
+  n = Math.round((n + (st.boost || 0)) * (st.f[who].pow || 1)) + plus; if (cap) n = Math.min(cap, n); if (f.k.less) n = Math.max(1, n - f.k.less);
   if (f.smoke) { f.smoke = false; step(st, 'miss', { who, to }); return; }
   const block = pierce ? 0 : Math.min(f.sh, n); f.sh -= block; let d = Math.min(f.hp, n - block); const saved = d >= f.hp && f.k.revive; if (saved) { d = f.hp - Math.min(f.hp, f.k.revive === true ? 1 : f.k.revive); f.k.revive = false; } f.hp -= d; st.f[who].dealt += d;
   step(st, 'hit', { who, to, n: n - block, block, name }); if (saved) step(st, 'saved', { to });
@@ -180,11 +182,11 @@ const bind = (st, to) => { const f = st.f[to]; if (f.safe) { step(st, 'free', { 
 function count(st, cells, match) {
   const { b } = st; cells = cells.filter(i => b[i] != null);   // a blast may have taken some of them already
   const n = Array(8).fill(0), all = blast(b, cells), dub = match && cells.some(i => b[i] === COINX), main = new Set(dub ? cells : []); let under = 0, boom = 0;
-  for (const i of all) { const g = b[i], c = kindOf(g), w = wet(st, i) ? 1 : 0; if (isPowder(g)) boom += FUSE[g]; if (main.has(i) || c < 0) continue; n[c] += 1 + w; under += w; }
+  for (const i of all) { const g = b[i], c = kindOf(g), w = wet(st, i) ? 1 : 0; if (isPowder(g)) boom += g - POWDER; if (main.has(i) || c < 0) continue; n[c] += 1 + w; under += w; }
   if (dub) { const c = kindOf(b[cells.find(i => b[i] !== COINX)] ?? COIN); n[c] += cells.length * FIVE; }
   return { n, all, under, boom, dub };
 }
-function take(st, who, cells, big, match) {
+function take(st, who, cells, big, match, fell) {
   if (st.night) return haul(st, cells);
   const f = st.f[who], { n, all, under, boom, dub } = count(st, cells, match), at = all.map(i => [i, st.b[i], wet(st, i) ? 1 : 0]), T = st.twist || {}, K = f.k; f.n.wet += under;
   for (let c = 0; c < 4; c++) gain(f, c, n[c] + (n[c] >= 3 && K.more?.[c] || 0));
@@ -192,10 +194,10 @@ function take(st, who, cells, big, match) {
   if (!K.nofloat) f.sh = Math.min(30, f.sh + n[FLOAT]);
   if (K.akelp && n[ANCHOR] >= 3) gain(f, KELP, K.akelp);
   for (const i of all) st.b[i] = null;
-  step(st, 'clear', { who, cells: at, big, boom, dub });
+  step(st, 'clear', { who, cells: at, big, boom: at.some(c => isPowder(c[1])), dub, fell });
   if (dub) { const c = Math.min(CURSE, f.hp - 1); f.hp -= c; step(st, 'curse', { who, n: c }); }
   const to = target(st, who), hits = f.kind === 'harpooner' && n[ANCHOR] >= 3 ? 2 : 0;
-  if (n[ANCHOR] || boom) hurt(st, who, to, n[ANCHOR] * 2 + boom + hits + (n[ANCHOR] >= 3 && K.anchor || 0), { pierce: K.axe, cap: dub ? DOUBLE_CAP : 0 });
+  if (n[ANCHOR] || boom) hurt(st, who, to, n[ANCHOR] * 2 + hits + (n[ANCHOR] >= 3 && K.anchor || 0), { plus: boom, pierce: K.axe, cap: dub ? DOUBLE_CAP : 0 });
   if (f.kind === 'lamplighter' && n[LAMP] >= 3) hurt(st, who, to, 2);
   if (f.kind === 'tidecaller' && n[TIDE] >= 3) hurt(st, who, to, 4);
   if (f.kind === 'smuggler' && n[COIN] >= 3) steal(st, who, to, 1);
@@ -207,8 +209,10 @@ const over = st => st.mode === 'duel' ? st.f.some(f => f.hp <= 0) : st.f.at(-1).
 function settle(st, who, near5) {
   let extra = false;
   for (let guard = 0; guard < 40; guard++) {
+    const hot = landing(st.b);
     if (st.b.some(x => x == null)) { fall(st.b, st.night ? () => nightGlass(st) : st.next ? x => { const g = st.next[x]; st.next[x] = draw(st); return g; } : () => draw(st)); step(st, 'fall', { b: st.b.slice() }); }
-    const gs = groups(st.b); if (over(st)) break; if (!gs.length) { if (drift(st)) continue; break; }
+    if (over(st)) break; if (hot.length) { take(st, who, hot, 0, false, true); continue; }   // whoever made it drop fires it
+    const gs = groups(st.b); if (!gs.length) { if (drift(st)) continue; break; }
     for (const g of gs) {
       const orb = g.length >= 5 && !st.night, at = orb ? g.find(i => near5?.includes(i)) ?? g[Math.floor(g.length / 2)] : -1; if (g.length >= 4) extra = true;
       take(st, who, g, g.length, true); if (orb) { st.b[at] = ORB; st.f[who].n.orbs++; step(st, 'orb', { i: at }); }
@@ -294,7 +298,7 @@ function pass(st, who) {
     if (st.mode === 'duel') who = 1 - who;
     else if (who !== foe) { st.from = who; who = foe; }
     else { who = st.from; do who = (who + 1) % crew; while (st.f[who].hp <= 0); }
-    if (burn(st, who)) { if (over(st)) return end(st); }
+    burn(st);
     const f = st.f[who];
     if (st.mode === 'duel' && st.t > LATE) { f.sh = 0; f.hp = Math.max(0, f.hp - 3); step(st, 'storm', { to: who, n: 3 }); if (f.hp <= 0) { step(st, 'down', { to: who }); return end(st); } }
     if (f.bound) { f.bound = false; f.safe = 2; step(st, 'stuck', { who }); say(st, `${f.name} is tangled and loses a turn.`); continue; }
@@ -303,32 +307,28 @@ function pass(st, who) {
   }
   st.turn = st.mode === 'duel' ? who : st.f.findIndex(f => f.hp > 0);
 }
-// a lit fuse burns down a step every turn; at the end of it, it goes off on whoever's turn it has just become
-function burn(st, who) {
-  const at = st.b.flatMap((g, i) => g >= LIT && g <= HOT ? [i] : []); if (!at.length) return false;
-  const off = at.filter(i => st.b[i] === HOT); for (const i of at) if (st.b[i] < HOT) { st.b[i]++; step(st, 'fuse', { i, g: st.b[i] }); }
-  if (!off.length) return false;
-  const all = blast(st.b, off), cells = all.map(i => [i, st.b[i], 0]); for (const i of all) st.b[i] = null; step(st, 'clear', { who, cells, big: 0, boom: FUSE[HOT], lost: true });
-  hurt(st, target(st, who), who, FUSE[HOT], { flat: true }); if (!over(st)) settle(st, who); return true;
-}
+// a powder anchor counts up by one every turn, and stops at 15
+function burn(st) { st.b.forEach((g, i) => { if (isPowder(g) && g < HOT) { st.b[i]++; step(st, 'fuse', { i, g: st.b[i] }); } }); }
 
 // ---------- Midnight Tide ----------
 // Four moons on the board, and the fight stops. Eight drops: each is a new board and one swap, everything falls and matches, and what
-// was cleared is multiplied by the ghost lanterns still standing. The haul becomes one broadside, up to a limit, and gold after that.
+// was cleared is multiplied by the ghost lanterns still standing. The haul brings up salvage for the
+// ship and does nothing to the fight, so it is for the voyage only.
 const nightGlass = st => { const r = Math.random(); return r < .028 ? LANTERN + lightOf() : r > 1 - .0035 && st.night.drops < NIGHT.most ? MOON : rnd(7); };
 const lightOf = () => { const r = Math.random(); return r < .3 ? 0 : r < .52 ? 1 : r < .68 ? 2 : r < .82 ? 3 : r < .91 ? 4 : r < .965 ? 5 : r < .99 ? 6 : 7; };
 const nightBoard = st => { for (;;) { const b = fresh().map(g => { const x = nightGlass(st); return x > ORB ? x : g; }); if (!groups(b).length && moves(b).length > 3 && !b.some((g, i) => g === MOON && b.indexOf(MOON, Y(i) * W) !== i)) return b; } };
 const moons = b => b.filter(g => g === MOON).length;
 const nextUp = (st, who) => { const n = st.p.length; do who = (who + 1) % n; while (st.f[who].hp <= 0); return who; };
 function dusk(st) {
-  if (st.mode === 'duel' || moons(st.b) < NIGHT.need) return;
-  const foe = st.f.at(-1); st.night = { back: st.b, who: st.turn, drop: 1, drops: NIGHT.drops, haul: 0, best: 0, cleared: 0, moons: 0, cap: Math.round(foe.max * NIGHT.cap) };
+  if (!st.voy || moons(st.b) < NIGHT.need) return;
+  st.night = { back: st.b, who: st.turn, drop: 1, drops: NIGHT.drops, haul: 0, best: 0, cleared: 0, moons: 0 };
   st.b = nightBoard(st); step(st, 'dusk', { b: st.b.slice() }); say(st, 'The moon is up: Midnight Tide.');
 }
 // moons that turn up in the round itself: every third one gives three more drops
 function shine(st) { const n = st.night, k = moons(st.b); if (!k) return; const was = Math.floor(n.moons / 3); n.moons += k; if (Math.floor(n.moons / 3) > was && n.drops < NIGHT.most) { n.drops = Math.min(NIGHT.most, n.drops + NIGHT.more); step(st, 'more', { n: NIGHT.more }); } }
 function haul(st, cells) { cells = cells.filter(i => st.b[i] != null); const at = cells.map(i => [i, st.b[i], 0]); for (const i of cells) st.b[i] = null; st.night.cleared += cells.length; step(st, 'clear', { who: st.turn, cells: at, big: 0 }); }
-export const nightPay = n => { const dmg = Math.min(n.cap, Math.floor(n.haul / NIGHT.per)); return { dmg, gold: Math.floor(Math.max(0, n.haul - n.cap * NIGHT.per) / NIGHT.gold) }; };
+// every 60 of the haul brings up another piece of salvage, eight at most
+export const nightPay = n => { const out = { brass: 0, timber: 0, silk: 0 }; for (const k of 'brass timber silk timber brass silk brass timber'.split(' ').slice(0, Math.floor(n.haul / NIGHT.per))) out[k]++; return out; };
 function drop(st, who) {
   shine(st); const n = st.night; let x = 0; st.b.forEach((g, i) => { if (g >= LANTERN) { x += LIGHT[g - LANTERN]; step(st, 'lantern', { i, x }); } });
   const pay = n.cleared * (x || 1); n.haul += pay; n.best = Math.max(n.best, pay); step(st, 'pay', { x, pay }); n.cleared = 0;
@@ -336,10 +336,9 @@ function drop(st, who) {
   n.drop++; st.turn = nextUp(st, who); st.b = nightBoard(st); step(st, 'deal', { b: st.b.slice(), who: st.turn });
 }
 function dawn(st) {
-  const n = st.night, { dmg, gold } = nightPay(n); st.f.forEach(f => { if (!f.foe) f.gold += gold; }); st.turn = n.who;
-  say(st, `Midnight Tide: a haul of ${n.haul}, ${dmg} damage and ${gold} gold.`); step(st, 'broadside', { who: n.who, haul: n.haul, best: n.best, gold, dmg }); st.night = null; st.b = n.back.map(g => g === MOON ? null : g);
-  hurt(st, n.who, foeAt(st), dmg, { flat: true }); step(st, 'dawn', { b: st.b.slice() });
-  if (!over(st)) settle(st, n.who); if (over(st)) end(st);
+  const n = st.night, loot = nightPay(n); for (const f of st.f) if (!f.foe) for (const k in loot) { f.loot ||= {}; f.loot[k] = (f.loot[k] || 0) + loot[k]; }
+  st.turn = n.who; say(st, `Midnight Tide: a haul of ${n.haul}.`); step(st, 'loot', { who: n.who, haul: n.haul, best: n.best, loot }); st.night = null; st.b = n.back.map(g => g === MOON ? null : g);
+  step(st, 'dawn', { b: st.b.slice() }); settle(st, n.who); if (over(st)) end(st);
 }
 const STREAK = 3;   // the most extra turns a monster gets in a row
 function monster(st) {
@@ -377,7 +376,7 @@ function peek(st, who, i, j) {
   let b = st.b.slice(), s = 0, extra = false, hole = -100;
   const pay = (cells, match) => { const c = count({ ...st, b }, cells, match); s += worth(st, who, c.n) + c.boom * 1.35 - (c.dub ? CURSE : 0); for (const i of c.all) b[i] = null; };
   const orb = b[i] === ORB || b[j] === ORB; b = swapped(b, i, j); if (orb) pay(orbCells(b, i, j));
-  for (let k = 0; k < 6; k++) { fall(b, () => hole--); const gs = groups(b); if (!gs.length) break; for (const g of gs) { if (g.length >= 4) extra = true; pay(g, true); } }
+  for (let k = 0; k < 6; k++) { const hot = landing(b); fall(b, () => hole--); if (hot.length) { pay(hot); continue; } const gs = groups(b); if (!gs.length) break; for (const g of gs) { if (g.length >= 4) extra = true; pay(g, true); } }
   return { s: s + (extra ? 9 : 0), b, extra };
 }
 function spellWorth(st, who, s) {

@@ -188,7 +188,7 @@ export function result(st, ctx) {
   const f = st.f[ctx.seat], bar = h('i', { style: { width: `${up || !r.to.need ? 0 : r.from.xp / r.from.need * 100}%` } }); setTimeout(() => { bar.style.width = `${r.to.need ? r.to.xp / r.to.need * 100 : 100}%`; }, 500);
   return h('div', { class: 'sg-end sv-end' }, h('h2', null, r.bottle ? 'The Rum Storm is yours' : r.won ? `${stop.name} is yours` : 'Washed ashore'),
     r.bottle ? h('div', { class: 'sv-prize' }, gi('bottle'), h('p', null, '“Fine. Take it. It gives the rum a funny taste anyway. Marigold has the next one, and she won’t offer you a drink first.”')) : r.won ? stars(r.stars) : h('p', null, 'You keep what you picked up, and you learned something. Mostly about swimming.'),
-    h('div', { class: 'sv-pay' }, r.gold ? h('span', { class: 'sv-tag' }, gi('chest'), `${num(r.gold)} gold`) : null, h('span', { class: 'sv-tag' }, `${r.xp} experience`), h('span', { class: 'sv-tag' }, `${f.dealt} damage`)),
+    h('div', { class: 'sv-pay' }, r.gold ? h('span', { class: 'sv-tag' }, gi('chest'), `${num(r.gold)} gold`) : null, h('span', { class: 'sv-tag' }, `${r.xp} experience`), h('span', { class: 'sv-tag' }, `${f.dealt} damage`), Object.keys(KINDS).map(k => r.loot?.[k] ? h('span', { class: 'sv-tag' }, salv(k), `${r.loot[k]} ${KINDS[k].toLowerCase()}`) : null)),
     h('div', { class: 'sv-xp' }, bar, h('span', null, r.to.need ? `Level ${r.to.lv}: ${r.to.xp} of ${r.to.need}` : `Level ${r.to.lv}`)),
     up ? h('p', { class: 'sv-up' }, h('b', null, `You reached level ${r.to.lv}.`), ` ${up * HP_UP} more health, and ${up} point${up > 1 ? 's' : ''} to spend on your captain.`) : null,
     r.gear ? row(gi(r.gear), GEAR[r.gear].name, GEAR[r.gear].text, h('span', { class: 'sv-owned' }, 'New')) : null,

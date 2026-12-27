@@ -1,26 +1,27 @@
 // The odd pieces and Midnight Tide on the screen: how they look, what the first one of each tells you, and the round's panels and shots.
 // The rules are in stormglass-core.js.
 import { h, btn } from '../ui.js';
-import { W, H, POWDER, COINX, MOON, LANTERN, LIGHT, FUSE, CURSE, NIGHT, ORB, isPowder, nightPay } from './stormglass-core.js';
+import { W, H, POWDER, COINX, MOON, LANTERN, LIGHT, HOT, CURSE, NIGHT, ORB, isPowder, nightPay } from './stormglass-core.js';
 import { loadSave, store } from './stormglass-voyage.js';
-import { panel, gi } from './stormglass-port.js';
+import { KINDS } from './stormglass-dive.js';
+import { panel, salv } from './stormglass-port.js';
 import { snd } from './stormglass-sound.js';
 
 // any piece of the board, plain or odd
 export function piece(g, cls = '') {
   if (g <= ORB) return h('i', { class: `sg-g g${g} ${cls}` });
-  const lamp = g >= LANTERN, tag = isPowder(g) ? FUSE[g] : g === COINX ? 'x5' : lamp ? 'x' + LIGHT[g - LANTERN] : '';
-  return h('i', { class: `sg-g sg-o o${lamp ? 6 : g - POWDER} ${cls}` }, lamp ? h('i', { class: 'sg-g sg-o o7' }) : null, tag ? h('em', null, String(tag)) : null);
+  const lamp = g >= LANTERN, tag = isPowder(g) ? g - POWDER : g === COINX ? 'x5' : lamp ? 'x' + LIGHT[g - LANTERN] : '';
+  return h('i', { class: `sg-g sg-o o${lamp ? 6 : g === MOON ? 5 : g === COINX ? 4 : Math.floor((g - POWDER) / 5)} ${cls}` }, lamp ? h('i', { class: 'sg-g sg-o o7' }) : null, tag !== '' ? h('em', null, String(tag)) : null);
 }
 
 // ---------- the first time you meet one ----------
 const TIPS = {
-  powder: ['Powder anchor', `It matches with other anchors and hits for ${FUSE[POWDER]} more. You also collect the eight pieces around it.`],
-  fuse: ['The fuse is lit', 'The number is its damage. It climbs every turn: 5, 10, 15. Leave it any longer and it goes off on whoever’s turn it is.'],
+  count: ['Powder anchor', 'The number is its damage. It goes up by 1 every turn and stops at 15. Match it with other anchors to blow it up, and you collect the eight pieces around it too.'],
+  ripe: ['Ready to blow', 'At 15, a drop sets it off. Clear something underneath it, and it hits your enemy when it lands. They can do the same to you.'],
   coin: ['Cursed doubloon', `It matches with anything, and that match pays five times as much. It also costs you ${CURSE} health.`],
   moon: ['A fallen moon', `Nothing matches it. Get ${NIGHT.need === 4 ? 'four' : NIGHT.need} of them on the board, and the fight stops for Midnight Tide. There’s only ever one in a row.`],
 };
-const TELL = [['powder', g => g === POWDER], ['fuse', g => isPowder(g) && g > POWDER], ['coin', g => g === COINX], ['moon', g => g === MOON]];
+const TELL = [['count', isPowder], ['ripe', g => g === HOT], ['coin', g => g === COINX], ['moon', g => g === MOON]];
 export function firstOdd(b) {
   const s = loadSave(), hit = TELL.find(([k, f]) => !s.seen?.[k] && b.some(f)); if (!hit) return;
   store({ ...s, seen: { ...s.seen, [hit[0]]: true } }); const [name, text] = TIPS[hit[0]]; panel(name, h('div', { class: 'so-tip' }, piece(b.find(hit[1])), h('p', null, text)), [['Got it', null, 'primary']]);
@@ -43,8 +44,9 @@ export const sockets = n => h('span', { class: 'so-moons', title: 'Moons on the 
 const box = (name, cls, ...x) => h('div', { class: 'so-box ' + cls }, h('h4', null, name), ...x);
 export const nightLeft = n => box('Drops left', 'pips', h('div', { role: 'img', 'aria-label': String(n.drops - n.drop) }, Array.from({ length: n.drops }, (_, i) => piece(MOON, i <= n.drops - n.drop ? '' : 'dark'))));
 export const nightHaul = (n, x) => [box('This drop', 'sum', h('p', null, n.cleared ? `${n.cleared} pieces` : '', x ? h('b', null, ` x ${x}`) : null)), box('Your haul', 'tot', h('p', null, String(n.haul)))];
-export const nightGun = n => { const { dmg } = nightPay(n); return box('The broadside', 'gun', h('div', { class: 'so-fill' }, h('i', { style: `width:${dmg / n.cap * 100}%` }), h('span', null, `${dmg} of ${n.cap} damage`))); };
-export const nightGold = n => [h('p', { class: 'so-note' }, `It loads up to ${n.cap}. After that, your haul turns into gold.`), h('p', { class: 'so-gold' }, gi('chest'), `+${nightPay(n).gold} gold`)];
+const catchOf = loot => h('div', { class: 'so-catch' }, Object.keys(KINDS).map(k => h('span', { title: KINDS[k] }, salv(k), h('b', null, String(loot[k])))));
+export const nightLoot = n => { const loot = nightPay(n), full = Object.values(loot).reduce((a, b) => a + b) > 7; return box('Your salvage', 'gun', catchOf(loot), h('div', { class: 'so-fill' }, h('i', { style: `width:${full ? 100 : n.haul % NIGHT.per / NIGHT.per * 100}%` }), h('span', null, full ? 'The hold is full' : 'Next piece'))); };
+export const nightNote = () => [h('p', { class: 'so-note' }, 'Salvage pays for refits and paint in port. You keep it, win or lose.')];
 
 // the four moons leave the board, meet in the middle and become one
 export function moonrise(board, cells, drops) {
@@ -65,7 +67,7 @@ export function moonrise(board, cells, drops) {
 export const nightOver = (root, e) => new Promise(done => {
   const go = () => { clearTimeout(t); el.remove(); done(); }, t = setTimeout(go, 9000);
   const el = h('div', { class: 'sg-end sv-end so-end' }, h('h2', null, 'The tide goes out'), h('p', { class: 'so-tot' }, String(e.haul)), h('p', null, `Your best drop paid ${e.best}.`),
-    h('p', { class: 'so-line' }, h('i', { class: 'sg-g g4' }), `${e.dmg} damage`), e.gold ? h('p', { class: 'so-line' }, gi('chest'), `${e.gold} gold to keep`) : null, btn('Back to the fight', go, 'primary big'));
+    catchOf(e.loot), h('p', null, 'Salvage for your ship. It’s yours, win or lose.'), btn('Back to the fight', go, 'primary big'));
   root.append(el); el.animate([{ opacity: 0, transform: 'scale(.85)' }, { opacity: 1, transform: 'scale(1.03)', offset: .7 }, { opacity: 1, transform: 'none' }], 320); snd('win', .5);
 });
 export const centre = i => [(i % W + .5) / W * 100, (Math.floor(i / W) + .5) / H * 100];
