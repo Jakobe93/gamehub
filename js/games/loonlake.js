@@ -9,6 +9,9 @@ export default {
 <b>Four in a line,</b> or an L, a T or a plus, makes a rainbow trout. Swap it with a lure to reel in every one of that kind. Swap two trout together to clear the lot.<br><br>
 <b>Lily pads</b> can’t be swapped. Match lures right beside them. <b>Ice</b> cracks when the lure on top is matched, and thick ice takes two. <b>Old boots</b> have to sink to the bottom of the board.<br><br>
 <b>Waves</b> roll over Lake Superior. The marked row slides one step along when its count reaches zero, and whatever goes over one side comes back on the other.<br><br>
+<b>Frozen Lake:</b> the marked squares freeze solid. A frozen lure can’t be swapped, but it still counts in a match. Match it, or match right beside it, to set it free.<br><br>
+<b>Lake of the Woods:</b> a pelican is after the marked square. She takes the lure in it, and up to three more like it that you had already brought in, so leave her one you don’t need.<br><br>
+<b>Loch Ness:</b> something eats the marked column. Nothing it eats counts for you.<br><br>
 <b>The Daily Catch</b> is one level a day, with the same lures for everybody. You get one go, it costs no worm, and a win earns you one.<br><br>
 <b>Worms:</b> a level costs one, and you get it back when you win. You have five, and one comes back every 30 minutes. Your worms, stars and best scores are kept on this device.` },
   setup,

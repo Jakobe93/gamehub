@@ -1,14 +1,14 @@
 // Reel Lakes (the files keep the name it started with): the rules, with no drawing. Every action records what happened in st.ev, step by step, and the screen plays
-// it back. A cell of st.b holds a lure (0 to 5), a rainbow trout, a lily pad, a boot, or HOLE; st.ice counts the ice under it.
+// it back. A cell of st.b holds a lure (0 to 5), a rainbow trout, a lily pad, a boot, a frozen lure or HOLE; st.ice counts the ice under it.
 import { rnd, fail } from '../engine.js';
 import { MORE } from './loonlake-levels.js';
 
-export const W = 8, H = 8, N = W * H, TROUT = 6, LILY = 7, BOOT = 8, HOLE = -1;
+export const W = 8, H = 8, N = W * H, TROUT = 6, LILY = 7, BOOT = 8, FROZEN = 10, HOLE = -1;   // a frozen lure is FROZEN + which lure it is
 export const LURES = ['bobber', 'minnow', 'frog', 'spoon', 'squid', 'craw'];
 const PTS = 20, SPARE = 150;   // points for a piece, and for every move left over
 
-// map: . lure, o lily pad, b boot, 1 and 2 ice (a lure on top), # no water here. goal: lures to collect, by number, and lily, ice, boot.
-// kinds: how many of the six lures turn up. stars: the scores for two and three. wave: a wave hits every that many moves
+// map: . lure, o lily pad, b boot, 1 and 2 ice (a lure on top), f a frozen lure, # no water here. goal: lures to collect, by number, and lily, ice, boot.
+// kinds: how many of the six lures turn up. stars: the scores for two and three. wave: the lake's own trouble comes every that many moves
 const open = Array(H).fill('........');
 const FIRST = [
   { moves: 9, kinds: 4, goal: { 0: 24 }, map: open, stars: [4750, 6500] },
@@ -57,12 +57,15 @@ const FIRST = [
 const read = t => t.trim().split('\n').map(l => { const [moves, kinds, goal, wave, stars, map] = l.split('|'); return { moves: +moves, kinds: +kinds, goal: Object.fromEntries(goal.split(',').map(g => { const [k, n] = g.split(':'); return [k, +n]; })), wave: +wave, stars: stars.split(',').map(Number), map: map.match(/.{8}/g) }; });
 export const LAKES = [
   { id: 'loon', name: 'Loon Lake', place: 'Shuniah, Ontario', from: 0 },
-  { id: 'sup', name: 'Lake Superior', place: 'Thunder Bay, Ontario', from: 20 },
-].map(l => ({ ...l, levels: [...FIRST.slice(l.from, l.from + 20), ...read(MORE[l.id])] }));
+  { id: 'sup', name: 'Lake Superior', place: 'Thunder Bay, Ontario', from: 20, rule: 'wave' },
+  { id: 'ice', name: 'Frozen Lake', place: 'Lake Nipigon, Ontario', rule: 'frost' },
+  { id: 'woods', name: 'Lake of the Woods', place: 'Kenora, Ontario', rule: 'pelican' },
+  { id: 'ness', name: 'Loch Ness', place: 'Inverness, Scotland', rule: 'ness' },
+].map(l => ({ ...l, levels: [...l.from == null ? [] : FIRST.slice(l.from, l.from + 20), ...read(MORE[l.id])] }));
 export const TOTAL = LAKES.reduce((n, l) => n + l.levels.length, 0), DAYS = read(MORE.day);
-// What a level is called in the save. The first twenty of a lake have the numbers they always had (0 to 39), the rest are
-// loon20, sup20 and on, so adding levels never moves a star. day0 is the Daily Catch of 30 December 2026.
-export const keyOf = (lake, i) => i < 20 ? lake.from + i : lake.id + i;
+// What a level is called in the save. The first twenty of the first two lakes have the numbers they always had (0 to 39),
+// the rest are loon20, ice0 and on, so adding levels never moves a star. day0 is the Daily Catch of 30 December 2026.
+export const keyOf = (lake, i) => lake.from != null && i < 20 ? lake.from + i : lake.id + i;
 export function find(lv) {
   if (Number.isInteger(lv)) { const lake = LAKES.find(l => lv >= l.from && lv < l.from + 20); return lake && { lake, i: lv - lake.from, L: lake.levels[lv - lake.from] }; }
   const [, id, n] = /^([a-z]+)(\d+)$/.exec(lv) || []; if (id === 'day') { const L = DAYS[n % DAYS.length]; return { lake: LAKES[L.wave ? 1 : 0], i: +n, L, day: true }; }
@@ -71,7 +74,8 @@ export function find(lv) {
 
 const col = i => i % W, row = i => i / W | 0, near = i => [[col(i) > 0, i - 1], [col(i) < W - 1, i + 1], [i >= W, i - W], [i < N - W, i + W]].filter(x => x[0]).map(x => x[1]);
 export const beside = (a, b) => a !== b && Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(b)) === 1;
-const movable = g => g >= 0 && g !== LILY;
+const movable = g => g >= 0 && g !== LILY && g < FROZEN;
+export const kindOf = g => g >= FROZEN ? g - FROZEN : g;
 
 export function setup(p) { return { p, lv: null, run: 0, ev: [], evn: 0 }; }
 
@@ -87,29 +91,49 @@ function start(st, lv) {
     for (let i = 0; i < N; i++) {
       const c = cells[i]; if (c === '1' || c === '2') st.ice[i] = +c;
       if (c === '#' || c === 'o' || c === 'b') { st.b[i] = { '#': HOLE, o: LILY, b: BOOT }[c]; continue; }
-      do st.b[i] = roll(st, L.kinds); while (col(i) > 1 && st.b[i - 1] === st.b[i] && st.b[i - 2] === st.b[i] || row(i) > 1 && st.b[i - W] === st.b[i] && st.b[i - 2 * W] === st.b[i]);
+      do st.b[i] = roll(st, L.kinds); while (col(i) > 1 && kindOf(st.b[i - 1]) === st.b[i] && kindOf(st.b[i - 2]) === st.b[i] || row(i) > 1 && kindOf(st.b[i - W]) === st.b[i] && kindOf(st.b[i - 2 * W]) === st.b[i]);
+      if (c === 'f') st.b[i] += FROZEN;
     }
   } while (!movesOf(st.b).length);
-  st.wave = L.wave ? swell(st) : null;
+  st.next = L.wave ? coming(st) : null;
 }
-// the next wave: which row it will shove one step along, which way, and in how many moves
-function swell(st) {
-  const rows = [...Array(H).keys()].filter(y => !st.b.slice(y * W, y * W + W).includes(HOLE));
-  return { row: rows[roll(st, rows.length)], dir: roll(st, 2) ? 1 : -1, in: find(st.lv).L.wave };
+// Each lake has its own trouble. It is marked on the board first, with the moves left until it comes, so it can be used:
+// a wave shoves a row one step along, the cold freezes two squares, a pelican steals from one, and what lives in Loch Ness
+// eats a column
+const lures = st => [...st.b.keys()].filter(i => st.b[i] >= 0 && st.b[i] < 6), any = (st, a) => a[roll(st, a.length)];
+function coming(st) {
+  const { lake, L } = find(st.lv), k = lake.rule, at = { k, in: L.wave };
+  if (k === 'wave') { const rows = [...Array(H).keys()].filter(y => !st.b.slice(y * W, y * W + W).includes(HOLE)); return { ...at, row: any(st, rows), dir: roll(st, 2) ? 1 : -1 }; }
+  if (k === 'frost') { const a = any(st, lures(st)); return { ...at, cells: [a, any(st, lures(st).filter(i => i !== a))] }; }
+  if (k === 'pelican') { const want = lures(st).filter(i => st.left[st.b[i]]); return { ...at, i: any(st, want.length ? want : lures(st)) }; }
+  const x = roll(st, W); return { ...at, col: x };
 }
-function shove(st) {
-  const { row: y, dir } = st.wave, was = st.b.slice(y * W, y * W + W);
-  was.forEach((g, x) => { st.b[y * W + (x + dir + W) % W] = g; });   // what goes over one side comes back on the other
-  step(st, 'wave', { row: y, dir }); settle(st); st.wave = swell(st);
+function trouble(st) {
+  const e = st.next, { goal } = find(st.lv).L;
+  if (e.k === 'wave') {
+    const { row: y, dir } = e, was = st.b.slice(y * W, y * W + W);
+    was.forEach((g, x) => { st.b[y * W + (x + dir + W) % W] = g; });   // what goes over one side comes back on the other
+    step(st, 'wave', { row: y, dir });
+  } else if (e.k === 'frost') {
+    const cells = e.cells.filter(i => st.b[i] >= 0 && st.b[i] < 6); for (const i of cells) st.b[i] += FROZEN;
+    step(st, 'freeze', { cells });
+  } else if (e.k === 'pelican') {
+    // she takes the lure in the square, and up to three you already had of the same kind
+    const g = st.b[e.i]; if (g >= 0 && g < 6) { const back = goal[g] ? Math.min(3, goal[g] - st.left[g]) : 0; if (back) st.left[g] += back; st.b[e.i] = null; step(st, 'steal', { i: e.i, g, back }); fall(st); }
+  } else {
+    const cells = [...Array(H).keys()].map(y => y * W + e.col).filter(i => { const g = kindOf(st.b[i]); return g >= 0 && g <= TROUT; }), took = cells.map(i => [i, kindOf(st.b[i])]);
+    for (const i of cells) st.b[i] = null; step(st, 'gulp', { col: e.col, cells: took }); fall(st);
+  }
+  settle(st); st.next = coming(st);
 }
 
 // lines of three or more of one lure
 export function linesOf(b) {
   const out = [];
   for (const [step, across] of [[1, true], [W, false]]) for (let i = 0; i < N; i++) {
-    const g = b[i]; if (g < 0 || g > 5) continue;
-    const same = j => j < N && b[j] === g && (!across || row(j) === row(i));
-    if (across ? col(i) && b[i - 1] === g : i >= W && b[i - W] === g) continue;
+    const g = kindOf(b[i]); if (g < 0 || g > 5) continue;
+    const same = j => j < N && kindOf(b[j]) === g && (!across || row(j) === row(i));
+    if (across ? col(i) && kindOf(b[i - 1]) === g : i >= W && kindOf(b[i - W]) === g) continue;
     const l = [i]; while (same(l.at(-1) + step)) l.push(l.at(-1) + step);
     if (l.length > 2) out.push(l);
   }
@@ -126,18 +150,18 @@ export function movesOf(b) { const out = []; for (let i = 0; i < N; i++) for (co
 const step = (st, k, x) => st.ev.push({ k, ...x, score: st.score, left: { ...st.left } });
 const count = (st, k, n = 1) => { if (st.left[k]) st.left[k] = Math.max(0, st.left[k] - n); };
 
-// take these lures off the board: ice under them cracks, lily pads beside them go
+// take these lures off the board: ice under them cracks, lily pads beside them go, frozen lures beside them thaw
 function clear(st, cells, made, chain, by) {
-  const pads = new Set(), ice = [], gone = [...new Set(cells)];
+  const pads = new Set(), thaw = new Set(), ice = [], gone = [...new Set(cells)];
   for (const i of gone) {
-    if (st.b[i] < 6) count(st, st.b[i]);
+    if (kindOf(st.b[i]) < 6) count(st, kindOf(st.b[i]));
     if (st.ice[i]) { st.ice[i]--; ice.push(i); count(st, 'ice'); }
-    for (const j of near(i)) if (st.b[j] === LILY) pads.add(j);
+    for (const j of near(i)) if (st.b[j] === LILY) pads.add(j); else if (st.b[j] >= FROZEN && !gone.includes(j)) thaw.add(j);
   }
-  const took = gone.map(i => [i, st.b[i]]); for (const i of gone) st.b[i] = null; for (const j of pads) { st.b[j] = null; count(st, 'lily'); }
+  const took = gone.map(i => [i, kindOf(st.b[i])]); for (const j of thaw) st.b[j] -= FROZEN; for (const i of gone) st.b[i] = null; for (const j of pads) { st.b[j] = null; count(st, 'lily'); }
   for (const i of made) st.b[i] = TROUT;
   const pts = (gone.length + pads.size + ice.length) * PTS * chain; st.score += pts;
-  step(st, 'clear', { cells: took, pads: [...pads], ice, made, chain, pts, by });
+  step(st, 'clear', { cells: took, pads: [...pads], thaw: [...thaw], ice, made, chain, pts, by });
 }
 function fall(st) {
   const down = [], fresh = [], { L } = find(st.lv);
@@ -190,11 +214,11 @@ export function act(st, seat, a) {
   st.ev = []; st.evn++; st.moves--;
   const [p, q] = [st.b[x], st.b[y]]; st.b = swapped(st.b, x, y); step(st, 'swap', { x, y });
   if (p === TROUT || q === TROUT) {
-    const all = i => st.b[i] >= 0 && st.b[i] < 6, kind = p === TROUT ? q : p, fish = p === TROUT ? y : x;
-    clear(st, p === q ? [x, y, ...st.b.keys()].filter(i => i === x || i === y || all(i)) : [fish, ...[...st.b.keys()].filter(i => st.b[i] === kind)], [], 1, fish); fall(st);
+    const all = i => { const g = kindOf(st.b[i]); return g >= 0 && g < 6; }, kind = p === TROUT ? q : p, fish = p === TROUT ? y : x;
+    clear(st, p === q ? [x, y, ...st.b.keys()].filter(i => i === x || i === y || all(i)) : [fish, ...[...st.b.keys()].filter(i => kindOf(st.b[i]) === kind)], [], 1, fish); fall(st);
   }
   settle(st, [y, x]);
-  if (st.wave && st.moves && !won(st) && !--st.wave.in) shove(st);
+  if (st.next && st.moves && !won(st) && !--st.next.in) trouble(st);
   if (won(st) || !st.moves) {
     const w = won(st), spare = w ? st.moves * SPARE : 0; st.score += spare; st.end = { won: w, spare: st.moves, stars: w ? starsFor(st.lv, st.score) : 0 }; st.leave = '';
     step(st, 'end', { won: w, spare });
@@ -204,12 +228,12 @@ export function act(st, seat, a) {
 
 // how good a swap looks: used by the hint and by the bots that test the levels
 export function worth(st, x, y) {
-  const p = st.b[x], q = st.b[y], left = st.left, need = i => (left[st.b[i]] ? 3 : 1) + (st.ice[i] ? 4 : 0) + near(i).filter(j => st.b[j] === LILY).length * (left.lily ? 3 : .5);
+  const p = st.b[x], q = st.b[y], left = st.left, need = i => (left[kindOf(st.b[i])] ? 3 : 1) + (st.ice[i] ? 4 : 0) + near(i).filter(j => st.b[j] === LILY).length * (left.lily ? 3 : .5);
   if (p === TROUT && q === TROUT) return 200;
-  if (p === TROUT || q === TROUT) { const kind = p === TROUT ? q : p; return [...st.b.keys()].filter(i => st.b[i] === kind).reduce((a, i) => a + need(i), 0); }
+  if (p === TROUT || q === TROUT) { const kind = p === TROUT ? q : p; return [...st.b.keys()].filter(i => kindOf(st.b[i]) === kind).reduce((a, i) => a + need(i), 0); }
   const s = { ...st, b: swapped(st.b, x, y) }, lines = linesOf(s.b);
   let v = 0; if (lines.length > 1 && new Set(lines.flat()).size < lines.flat().length) v += 12;
-  for (const l of lines) { v += l.length > 3 ? 12 : 0; for (const i of l) { v += (left[s.b[i]] ? 3 : 1) + (st.ice[i] ? 4 : 0) + near(i).filter(j => s.b[j] === LILY).length * (left.lily ? 3 : .5); if (left.boot) for (let j = i - W; j >= 0; j -= W) if (s.b[j] === BOOT) v += 4; } }
+  for (const l of lines) { v += l.length > 3 ? 12 : 0; for (const i of l) { v += (left[kindOf(s.b[i])] ? 3 : 1) + (st.ice[i] ? 4 : 0) + near(i).filter(j => s.b[j] === LILY).length * (left.lily ? 3 : .5); if (left.boot) for (let j = i - W; j >= 0; j -= W) if (s.b[j] === BOOT) v += 4; } }
   return v + Math.max(row(x), row(y)) * .15;
 }
 export function best(st, slip = 0) { let m = null, v = -1; for (const [x, y] of movesOf(st.b)) { const w = worth(st, x, y) + Math.random() * (.5 + slip); if (w > v) { v = w; m = { type: 'swap', x, y }; } } return m; }
