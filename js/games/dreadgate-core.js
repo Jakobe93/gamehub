@@ -734,7 +734,7 @@ export function upgrade(st, seat, id, form) {
 }
 function sell(st, seat, id) {
   const i = st.T.findIndex(x => x.id === id), t = st.T[i]; if (!t || t.o !== seat) return;
-  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.X = st.X.filter(x => (x.tw.of_ || x.tw) !== t || x.k !== 'th'); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
+  st.P[seat].gold += Math.floor(t.worth * (st.first ? 1 : SELL)); for (const u of t.u) u.dead = true; st.T.splice(i, 1); st.X = st.X.filter(x => (x.tw?.of_ || x.tw) !== t || x.k !== 'th'); st.tv++; st.ev.push(['sell', t.x, t.y]); relink(st);
 }
 function auras(st) {
   // in the fog a tower only sees far while a hero is near it
