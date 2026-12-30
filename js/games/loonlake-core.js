@@ -109,7 +109,14 @@ function settle(st, at) {
   for (let chain = 1; ; chain++) {
     const lines = linesOf(st.b);
     if (lines.length) {
-      const made = []; for (const l of lines) if (l.length > 3) made.push(l.find(i => at?.includes(i) && !made.includes(i)) ?? l[l.length >> 1]);
+      const made = [], cross = l => l.find(i => lines.some(m => m !== l && m.includes(i)));
+      for (const l of lines) if (l.length > 3) made.push(l.find(i => at?.includes(i) && !made.includes(i)) ?? l[l.length >> 1]);
+      // threes that cross (an L, a T or a plus) make one too, on the lure you moved or where they meet
+      for (const l of lines) {
+        if (l.length > 3 || cross(l) == null) continue;
+        const shape = [l, ...lines.filter(m => m !== l && m.some(i => l.includes(i)))].flat();
+        if (!made.some(i => shape.includes(i))) made.push(shape.find(i => at?.includes(i)) ?? cross(l));
+      }
       clear(st, lines.flat(), [...new Set(made)], chain);
     } else if (!sunk(st)) break;
     fall(st); at = null;
@@ -149,7 +156,8 @@ export function worth(st, x, y) {
   if (p === TROUT && q === TROUT) return 200;
   if (p === TROUT || q === TROUT) { const kind = p === TROUT ? q : p; return [...st.b.keys()].filter(i => st.b[i] === kind).reduce((a, i) => a + need(i), 0); }
   const s = { ...st, b: swapped(st.b, x, y) }, lines = linesOf(s.b);
-  let v = 0; for (const l of lines) { v += l.length > 3 ? 12 : 0; for (const i of l) { v += (left[s.b[i]] ? 3 : 1) + (st.ice[i] ? 4 : 0) + near(i).filter(j => s.b[j] === LILY).length * (left.lily ? 3 : .5); if (left.boot) for (let j = i - W; j >= 0; j -= W) if (s.b[j] === BOOT) v += 4; } }
+  let v = 0; if (lines.length > 1 && new Set(lines.flat()).size < lines.flat().length) v += 12;
+  for (const l of lines) { v += l.length > 3 ? 12 : 0; for (const i of l) { v += (left[s.b[i]] ? 3 : 1) + (st.ice[i] ? 4 : 0) + near(i).filter(j => s.b[j] === LILY).length * (left.lily ? 3 : .5); if (left.boot) for (let j = i - W; j >= 0; j -= W) if (s.b[j] === BOOT) v += 4; } }
   return v + Math.max(row(x), row(y)) * .15;
 }
 export function best(st, slip = 0) { let m = null, v = -1; for (const [x, y] of movesOf(st.b)) { const w = worth(st, x, y) + Math.random() * (.5 + slip); if (w > v) { v = w; m = { type: 'swap', x, y }; } } return m; }

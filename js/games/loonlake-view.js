@@ -18,7 +18,7 @@ const goalEls = left => Object.entries(left).map(([k, n]) => h('div', { class: '
 const starRow = n => h('span', { class: 'loon-stars', 'aria-label': `${n} of 3 stars` }, [1, 2, 3].map(i => h('i', { class: i <= n ? 'on' : '' }, '★')));
 
 const TIPS = {
-  0: 'Swap two lures that sit side by side. Three in a row and they’re off the hook!', 1: 'Line up four and you get a rainbow trout. Swap it with a lure to reel in every one of that kind.', 2: 'Lily pads don’t budge. Match lures right beside them and they float away.',
+  0: 'Swap two lures that sit side by side. Three in a row and they’re off the hook!', 1: 'Line up four, or make an L, a T or a plus, and you get a rainbow trout. Swap it with a lure to reel in every one of that kind.', 2: 'Lily pads don’t budge. Match lures right beside them and they float away.',
   4: 'Somebody lost their boots. Clear the lures under a boot until it sinks to the bottom.', 5: 'Match lures on top of the ice to crack it.', 9: 'Thick ice takes two cracks. Swap two trout together and the whole lake jumps.',
 };
 const ASIDE = ['Nice evening for it.', 'Don’t mind me, I’m just floating.', 'Fours make trout. Trout make friends.', 'The big ones hide in the corners.', 'Moves left over at the end are worth points.', 'I had a cousin on this lake. Great diver.'];
