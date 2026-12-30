@@ -89,7 +89,7 @@ export function mountDreadgate(el, ctx) {
   function layout() {
     const r = wrap.getBoundingClientRect(), wide = r.width > r.height * 1.05; wrap.classList.toggle('wide', wide); wrap.classList.toggle('tall', r.height > 780);
     const availW = wide ? r.width - 572 : r.width, availH = wide ? r.height - 50 : r.height - 46 - Math.max(172, Math.min(230, r.height * 0.27));
-    const fw = Math.max(200, Math.min(availW, availH * W / H)); field.style.width = fw + 'px'; field.style.height = fw * H / W + 'px'; wrap.style.setProperty('--pw', Math.max(270, Math.min(460, r.width - fw - 300)) + 'px'); shop = null; seen.panel = '';
+    const fw = Math.max(200, Math.min(availW, availH * W / H)); field.style.width = fw + 'px'; field.style.height = fw * H / W + 'px'; const room = Math.max(270, Math.min(460, r.width - fw - 300)); wrap.style.setProperty('--pw', room + 'px'); wrap.classList.toggle('snug', wide && (room < 340 || r.height <= 780)); shop = null; seen.panel = '';
     DPR = Math.min(2, devicePixelRatio || 1); const pw = Math.min(1300, Math.round(fw * DPR)); cv.width = pw; cv.height = Math.round(pw * H / W); S = pw / W; dark.width = Math.ceil(W / 5); dark.height = Math.ceil(H / 5); baseKey = '';
   }
   const ro = new ResizeObserver(layout); ro.observe(wrap); layout();
@@ -469,7 +469,13 @@ export function mountDreadgate(el, ctx) {
   let aimAt = null;
   const rel = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
   const toMap = e => { const [x, y] = rel(e); return [Z.x + x * W / Z.k, Z.y + y * H / Z.k]; };
-  const setSel = s => { sel = s; lay = null; pickK = null; pickF = ''; rally = 0; seen.panel = ''; drawPanel(); };
+  const setSel = s => { sel = s; lay = null; pickK = null; pickF = ''; rally = 0; seen.panel = ''; drawPanel(); lift(); };
+  // where the panel lies over the foot of the map, the map moves up until the chosen plot shows
+  function lift() {
+    const at = sel && cur?.E && !wrap.classList.contains('wide') ? plots(cur.map)[sel.plot ?? tw(sel.t)?.[1]] : null;
+    const foot = at ? field.offsetTop + (at[1] + 34 - Z.y) * Z.k / H * field.clientHeight : 0; field.style.translate = at && foot > panel.offsetTop ? `0 ${Math.round(panel.offsetTop - foot)}px` : '';
+  }
+  const lifted = new ResizeObserver(lift); lifted.observe(panel);
   const live = () => cur && cur.ph !== 'over' && cur.ph !== 'heroes';
   const nearChest = (x, y) => { for (let i = 0; i < cur.L.length; i += 4) if (Math.hypot(cur.L[i + 1] - x, cur.L[i + 2] - 16 - y) < 40) return [cur.L[i + 1], cur.L[i + 2]]; };
   function tapAt(x, y) {
@@ -492,6 +498,7 @@ export function mountDreadgate(el, ctx) {
   const pts = new Map(); let gest = null, holdT = 0;
   const endHold = () => { clearTimeout(holdT); holdT = 0; };
   cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // or the same tap also presses what the panel puts under the finger
   cv.addEventListener('pointerdown', e => {
     if (!live()) return; e.preventDefault(); if (e.button === 2) { ping(...toMap(e)); return; } if (e.button) return;
     try { cv.setPointerCapture(e.pointerId); } catch { } pts.set(e.pointerId, [e.clientX, e.clientY]); endHold();
@@ -621,8 +628,9 @@ export function mountDreadgate(el, ctx) {
       const look = h('div', { class: 'dg-look' }), name = h('b'), go = h('button', { class: 'dg-b go', onclick: () => pickK && buildIt(pickK) }), cards = {};
       const list = h('div', { class: 'dg-shop' }, TOWER_IDS.map(x => cards[x] = h('button', { 'aria-label': TOWERS[x].name, onpointerenter: e => { if (e.pointerType === 'mouse') { shop.over = x; showLook(); } }, onclick: () => { if (x === ban) say(`No ${TOWERS[x].name} today`); else if (pickK === x && cur.me.g >= cost(x)) buildIt(x); else { pickK = x; seen.panel = ''; drawPanel(); } } }, icon(TSPR(x, 1), 'tw'), h('span', { class: 'nm' }, x === 'bolt' ? 'Bolt' : TOWERS[x].name.split(' ').pop()), h('small'))));
       list.addEventListener('pointerleave', () => { shop.over = ''; showLook(); });
+      // the text changes size as you point at one tower after another: it goes where that never moves the towers
       shop = { plot: sel.plot, list, look, name, go, cards, over: '', now: null };
-      put(panel, h('div', { class: 'dg-ph' }, name, wide ? null : go, close), ...(wide ? [look, list, go] : [list, look]));
+      put(panel, h('div', { class: 'dg-ph' }, name, wide ? null : go, close), ...(wide ? [list, look, go] : [look, list]));
     }
     for (const x of TOWER_IDS) { const b = shop.cards[x]; b.className = (pickK === x ? 'on' : '') + (g0 < cost(x) || x === ban ? ' poor' : '') + (mateFor(sel.plot, x) ? ' lk' : ''); b.lastChild.textContent = cost(x); }
     shop.now = null; showLook();
@@ -904,5 +912,5 @@ export function mountDreadgate(el, ctx) {
     if (s.pa) aim = false; events(s.ev); drawTop(); drawPause(); drawSide(); drawPanel(); drawOver();
   }
   raf = requestAnimationFrame(frame);
-  return { update, destroy() { alive = false; if (dirty) store(save); eyes.disconnect(); cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); clearInterval(tuner); endHold(); music?.stop(); }, _dbg: () => ({ cur, towers, S, Z, music }) };
+  return { update, destroy() { alive = false; if (dirty) store(save); eyes.disconnect(); cancelAnimationFrame(raf); ro.disconnect(); lifted.disconnect(); window.removeEventListener('keydown', kd); document.removeEventListener('visibilitychange', away); clearTimeout(noteT); clearInterval(tuner); endHold(); music?.stop(); }, _dbg: () => ({ cur, towers, S, Z, music }) };
 }
