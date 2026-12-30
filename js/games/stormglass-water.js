@@ -1,6 +1,7 @@
 // The tide on the Stormglass board: a row of springs for the surface, drawn as sea water over the glass (WebGL2).
 // It is drawn behind the glass, and once more, faintly, in front of it: strong while a wave passes, light while you play.
-// Heights are in board rows. Without WebGL2 the canvas stays empty and the CSS behind it shows a plain tint.
+// The WebGL canvas is never on the page: both layers are plain copies of it made in the same frame, so they cannot get out of
+// step. Heights are in board rows. Without WebGL2 the canvas stays empty and the CSS behind it shows a plain tint.
 const N = 72, W = 7, H = 8, MAX = 220;
 
 const HEAD = '#version 300 es\nprecision highp float;';
@@ -17,7 +18,7 @@ void main() {
   float s = top + live * (.045 * sin(p.x * 2.3 + t * 1.7) + .03 * sin(p.x * 5.1 - t * 2.4)), d = s - p.y;
   float back = top + live * (.13 + .06 * sin(p.x * 1.7 - t * 1.2 + 2.) + .035 * sin(p.x * 4.3 + t * 1.9)) + foam * .12;
   vec4 c = vec4(0.);
-  if (p.y < back && live > 0.) { float e = back - p.y; c = vec4(.12, .56, .66, 1.) * .5 * live; c += vec4(.7, .95, 1., .8) * smoothstep(.06, .0, abs(e - .03)) * .32 * live; }
+  if (p.y < back && live > 0.) { float e = back - p.y; c = vec4(.12, .56, .66, 1.) * .5 * live; c += vec4(.7, .95, 1., .8) * (1. - smoothstep(0., .06, abs(e - .03))) * .32 * live; }
   if (d > 0.) {
     float deep = clamp(d / 4.5, 0., 1.);
     vec2 bend = vec2(noise(p * 1.3 + t * .35), noise(p * 1.3 + 9. - t * .3)) - .5;
@@ -35,26 +36,27 @@ void main() {
   if (d > -.12 - foam * .25 && v < 1.2 && live > 0.) {
     vec2 q = vec2(p.x * 3.1 - t * .5, p.y * 3.6 + t * .2); vec2 l = cells(q + noise(q) * .8, t * 1.6), l2 = cells(q * 2.3, t * 2.2);
     float lace = 1. - smoothstep(.05, .30, l.y - l.x), fine = 1. - smoothstep(.04, .34, l2.y - l2.x);
-    float body = max(max(lace, fine * .75), smoothstep(.45, .0, v)) * smoothstep(1.15, .1, v) * smoothstep(-.10 - foam * .25 * noise(p * 6. + t * 3.), .015, d) * live;
-    vec3 white = mix(vec3(.72, .93, .97), vec3(1.), smoothstep(.5, 0., v)); c = mix(c, vec4(white, 1.), clamp(body, 0., 1.) * mix(.78, .95, min(1., foam * 2.)));
+    float body = max(max(lace, fine * .75), 1. - smoothstep(0., .45, v)) * (1. - smoothstep(.1, 1.15, v)) * smoothstep(-.10 - foam * .25 * noise(p * 6. + t * 3.), .015, d) * live;
+    vec3 white = mix(vec3(.72, .93, .97), vec3(1.), 1. - smoothstep(0., .5, v)); c = mix(c, vec4(white, 1.), clamp(body, 0., 1.) * mix(.78, .95, min(1., foam * 2.)));
   }
-  o = vec4(min(c.rgb, vec3(c.a + .35)), c.a);
+  c.rgb = min(c.rgb, vec3(min(1., c.a + .35))); o = vec4(c.rgb, max(c.a, max(c.r, max(c.g, c.b))));   // never brighter than its alpha: screens disagree on what that looks like
 }`;
 // drops above the water, bubbles below it
 const DVERT = `${HEAD} in vec4 a; uniform float px; out float k; void main() { k = a.w; gl_PointSize = max(1.5, a.z * px); gl_Position = vec4(a.x / ${W}. * 2. - 1., a.y / ${H}. * 2. - 1., 0., 1.); }`;
-const DFRAG = `${HEAD} in float k; out vec4 o; void main() { vec2 q = gl_PointCoord * 2. - 1.; float r = length(q); if (r > 1.) discard; float a = abs(k); if (k > 0.) { float m = smoothstep(1., .35, r) * a; o = vec4(vec3(.86, .97, 1.) * m, m); } else { float ring = smoothstep(.55, .85, r) * smoothstep(1., .9, r) + smoothstep(.35, .0, length(q - vec2(-.35, -.4))); o = vec4(vec3(.85, 1., 1.) * ring * a, ring * a * .8); } }`;
+const DFRAG = `${HEAD} in float k; out vec4 o; void main() { vec2 q = gl_PointCoord * 2. - 1.; float r = length(q); if (r > 1.) discard; float a = abs(k); if (k > 0.) { float m = (1. - smoothstep(.35, 1., r)) * a; o = vec4(vec3(.86, .97, 1.) * m, m); } else { float ring = smoothstep(.55, .85, r) * (1. - smoothstep(.9, 1., r)) + 1. - smoothstep(0., .35, length(q - vec2(-.35, -.4))); ring = min(1., ring * a); o = vec4(vec3(.85, 1., 1.) * ring, ring); } }`;
 
+const layer = () => { const c = document.createElement('canvas'); c.className = 'sg-water'; return c; };
 const ease = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
 export class Water {
   constructor(still) {
-    this.still = still; this.el = document.createElement('canvas'); this.el.className = 'sg-water'; this.front = document.createElement('canvas'); this.front.className = 'sg-water'; this.pen = this.front.getContext('2d'); this.curl = 0; this.cover = .26;
+    this.still = still; this.sheet = document.createElement('canvas'); this.el = layer(); this.front = layer(); this.curl = 0; this.cover = .26;
     this.h = new Float32Array(N); this.v = new Float32Array(N); this.foam = new Float32Array(N); this.bits = []; this.rows = 0; this.from = 0; this.move = -1; this.t = 0;
-    this.el.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gl = null; }); this.el.addEventListener('webglcontextrestored', () => { this.init(); this.wake(); });
+    this.sheet.addEventListener('webglcontextlost', e => { e.preventDefault(); this.gl = null; }); this.sheet.addEventListener('webglcontextrestored', () => { this.init(); this.wake(); });
     this.init();
   }
   init() {
-    const gl = this.gl = this.el.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true, powerPreference: 'low-power' }); this.el.classList.toggle('flat', !gl); if (!gl) return;
+    const gl = this.gl = this.sheet.getContext('webgl2', { premultipliedAlpha: true, antialias: false, alpha: true }); this.el.classList.toggle('flat', !gl); if (!gl) return;
     const prog = (v, f) => { const p = gl.createProgram(); for (const [k, src] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const s = gl.createShader(k); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); } gl.bindAttribLocation(p, 0, 'a'); gl.linkProgram(p); return p; };
     this.sea = prog(VERT, FRAG); this.drops = prog(DVERT, DFRAG); this.u = Object.fromEntries(['t', 'curl', 'h', 'f'].map(n => [n, gl.getUniformLocation(this.sea, n)])); this.px = gl.getUniformLocation(this.drops, 'px');
     this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
@@ -104,11 +106,14 @@ export class Water {
     });
   }
   draw() {
-    const { gl, el } = this; if (!gl) return; const k = Math.min(1.5, devicePixelRatio || 1), w = Math.round(el.clientWidth * k), hh = Math.round(el.clientHeight * k); if (!w) return; if (el.width !== w || el.height !== hh) { el.width = w; el.height = hh; }
+    const { gl, el, sheet } = this; if (!gl) return; const k = Math.min(1.5, devicePixelRatio || 1), w = Math.round(el.clientWidth * k), hh = Math.round(el.clientHeight * k); if (!w) return; if (sheet.width !== w || sheet.height !== hh) { sheet.width = w; sheet.height = hh; }
     gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(this.sea); gl.uniform1f(this.u.t, this.t); gl.uniform1f(this.u.curl, this.curl); gl.uniform1fv(this.u.h, this.h); gl.uniform1fv(this.u.f, this.foam); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (this.bits.length) this.dot(w);
-    const f = this.front; if (f.width !== w || f.height !== hh) { f.width = w; f.height = hh; } else this.pen.clearRect(0, 0, w, hh); this.pen.globalAlpha = this.cover; this.pen.drawImage(el, 0, 0);
+    for (const [c, a] of [[el, 1], [this.front, this.cover]]) {
+      const pen = c.getContext('2d'); if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
+      pen.globalCompositeOperation = 'copy'; pen.globalAlpha = a; pen.drawImage(sheet, 0, 0);
+    }
   }
   dot(w) {
     const { gl } = this; this.bits.forEach((b, i) => this.data.set([b.x, b.y, b.r, b.bubble ? -.75 : .95], i * 4));
