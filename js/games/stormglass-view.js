@@ -12,13 +12,15 @@ import { firstGuide } from './stormglass-guide.js';
 import { piece, firstOdd, boomAt, shake, centre, sockets, moonrise, nightLeft, nightHaul, nightLoot, nightNote, nightOver } from './stormglass-odd.js';
 export { loadSave };
 
+// "reduce motion" (Windows: animation effects off) drops the shaking, the flashes and the big attack shots. The turn itself always
+// plays out, or nobody could follow what happened.
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TIME = { swap: 190, clear: 330, fall: 300, orb: 180, hit: 430, miss: 420, down: 800, heal: 420, shield: 380, steal: 420, drain: 360, bind: 500, free: 400, smoke: 380, turn: 460, stir: 700, tide: 1350, turnto: 260, again: 420, stuck: 700, storm: 480, end: 200, gun: 420, saved: 600, fuse: 150, drift: 420, curse: 420, dusk: 4300, lantern: 330, pay: 1000, more: 900, deal: 760, loot: 500, dawn: 300 };
-const ms = e => e.k === 'cast' ? waitOf(e.id) : e.k === 'uncork' ? waitOf('uncork') : e.k === 'clear' && e.boom ? 760 : e.k === 'clear' && e.dub ? 620 : e.k === 'pay' && !e.pay ? 200 : TIME[e.k];   // an attack shot runs on under what follows it
+const ms = e => still() && ['cast', 'uncork'].includes(e.k) ? 900 : e.k === 'cast' ? waitOf(e.id) : e.k === 'uncork' ? waitOf('uncork') : e.k === 'clear' && e.boom ? 760 : e.k === 'clear' && e.dub ? 620 : e.k === 'pay' && !e.pay ? 200 : TIME[e.k];   // an attack shot runs on under what follows it
 const pace = st => st.night || st.ev.some(e => e.night) ? 1 : st.ev.length > 40 ? .62 : st.ev.length > 22 ? .8 : 1;   // long chains play faster
 const SLOW = 1.6, slow = (st, e, foe) => foe && !['cast', 'uncork', 'tide', 'dusk'].includes(e.k) ? Math.max(1.25, SLOW * pace(st)) : pace(st);   // the monster's go plays slower, so you can follow it
 const foeActs = (st, e, was) => ['turnto', 'cast', 'uncork', 'stuck'].includes(e.k) ? !!st.f[e.who]?.foe : was;
-export const playTime = st => { let foe = false, t = 0; if (still()) return 0; for (const e of st.ev) { foe = foeActs(st, e, foe); t += ms(e) * slow(st, e, foe); } return t; };
+export const playTime = st => { let foe = false, t = 0; for (const e of st.ev) { foe = foeActs(st, e, foe); t += ms(e) * slow(st, e, foe); } return t; };
 
 const DIR = 'assets/stormglass/', wait = ms => new Promise(r => setTimeout(r, ms));
 const CAST = { swing: 'anchor', burn: 'fire', oilskin: 'shield', flare: 'bolt', harpoon: 'anchor', broadside: 'cannon', haul: 'tangle', blubber: 'heal', spring: 'water', undertow: 'water', mend: 'heal', bind: 'tangle', pick: 'coins', blades: 'slide', smoke: 'fire', melt: 'fire', crush: 'cannon', crust: 'shield', toll: 'bell', drag: 'tangle', lure: 'bell', bite: 'anchor', arc: 'bolt', surge: 'water', shed: 'tangle', jab: 'anchor', whistle: 'level', steam: 'fire', spill: 'water', blunder: 'cannon', round: 'heal', parrot: 'parrot', pistol: 'cannon', flask: 'heal' };
@@ -59,7 +61,7 @@ class Fight {
     const first = this.evn == null; this.ctx = ctx; if (first && !st.done && !st.end) setTimeout(() => this.root.isConnected && firstGuide(), 400); if (first && !still()) for (const f of st.f) prepare(f.kind, [...KIT(f).spells.map(s => s.id), ...(f.kind === 'baron' ? ['uncork'] : [])]); this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
     if (!first && st.evn === this.evn) { this.st = st; if (!this.busy) this.settle(); return; }
     const before = this.st; this.evn = st.evn; this.st = st;
-    if (first && !st.intro || still()) { this.night = st.night; this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
+    if (first && !st.intro) { this.night = st.night; this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
     if (first) { this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.rows(waterRows(st)); setTimeout(() => this.root.isConnected && snd('v-' + st.f.at(-1).kind, .6), 900); }
     if (!this.tell || this.aim || this.tellOf !== this.leftOf(st) || st.f[this.tellOf]?.foe) this.clearAsk(); this.busy++; this.draw();
     this.queue = this.queue.then(() => this.play(st, before)).catch(e => console.error(e)).then(() => { this.busy--; if (!this.busy) { this.night = this.st.night; this.x = 0; this.shown = snap(this.st); this.sync(this.st.b); this.settle(); } });
@@ -242,10 +244,10 @@ class Fight {
       case 'deal': if (st.mode === 'hunt') this.who = e.who; this.empty(); setTimeout(() => this.root.isConnected && this.drop(e.b, 420), 260); break;
       case 'loot': this.over = e; this.who = e.who; this.night = { ...e.night, drop: e.night.drops + 1 }; snd('coins', .5); break;
       case 'dawn': this.sync(e.b); break;
-      case 'hit': { this.pose(e.to, 'hurt'); if (e.n) this.pop(e.to, `-${e.n}`, e.n >= 12 ? 'big' : ''); if (e.block) this.pop(e.to, `Blocked ${e.block}`, 'block'); snd(!e.n ? 'shield' : e.n >= 12 ? 'cannon' : 'anchor', e.n >= 12 ? .65 : .55); if (e.n >= 12) { this.root.animate([{ translate: '0 0' }, { translate: '5px -4px' }, { translate: '-5px 3px' }, { translate: '0 0' }], { duration: 220 }); if (e.to === this.ctx.seat) buzz(60); } break; }
-      case 'gun': this.shout('Fire!', 'cast'); snd('cannon', .6); this.root.animate([{ translate: '0 0' }, { translate: '-6px 3px' }, { translate: '4px -2px' }, { translate: '0 0' }], { duration: 260 }); break;
+      case 'hit': { this.pose(e.to, 'hurt'); if (e.n) this.pop(e.to, `-${e.n}`, e.n >= 12 ? 'big' : ''); if (e.block) this.pop(e.to, `Blocked ${e.block}`, 'block'); snd(!e.n ? 'shield' : e.n >= 12 ? 'cannon' : 'anchor', e.n >= 12 ? .65 : .55); if (e.n >= 12) { this.rock([{ translate: '0 0' }, { translate: '5px -4px' }, { translate: '-5px 3px' }, { translate: '0 0' }], { duration: 220 }); if (e.to === this.ctx.seat) buzz(60); } break; }
+      case 'gun': this.shout('Fire!', 'cast'); snd('cannon', .6); this.rock([{ translate: '0 0' }, { translate: '-6px 3px' }, { translate: '4px -2px' }, { translate: '0 0' }], { duration: 260 }); break;
       case 'saved': this.pop(e.to, 'Hanging on!', 'heal'); snd('level', .4); break;
-      case 'uncork': if (this.cut(e.who, 'uncork', 'The Rum Storm')) break; this.pose(e.who, 'cast'); this.shout('He pulls the cork!', 'orb'); snd('bolt', .6); this.root.animate([{ filter: 'brightness(2.6)' }, { filter: 'none' }, { filter: 'brightness(1.8)' }, { filter: 'none' }], { duration: 700 }); break;
+      case 'uncork': if (this.cut(e.who, 'uncork', 'The Rum Storm')) break; this.pose(e.who, 'cast'); this.shout('He pulls the cork!', 'orb'); snd('bolt', .6); this.rock([{ filter: 'brightness(2.6)' }, { filter: 'none' }, { filter: 'brightness(1.8)' }, { filter: 'none' }], { duration: 700 }); break;
       case 'miss': this.pop(e.to, 'Missed', 'block'); snd('slide', .4, .8); break;
       case 'heal': this.pop(e.who, `+${e.n}`, 'heal'); snd('heal', .5); break;
       case 'shield': this.pop(e.who, `+${e.n} shield`, 'block'); snd('shield', .5); break;
@@ -264,10 +266,11 @@ class Fight {
       case 'down': { const S = this.sideOf(e.to); S?.img.classList.add('dead'); snd(st.f[e.to].foe ? 'sink' : 'bell', .6); break; }
     }
   }
+  rock(...a) { if (!still()) this.root.animate(...a); }
   // a powder anchor goes off: each one where it stood
   boom(e) {
     for (const [i, g] of e.cells) if (isPowder(g)) { const [x, y] = centre(i); boomAt(this.board, x, y, 78); }
-    shake(this.root); snd('cannon', .7); buzz(50); if (e.fell) this.shout('Down it goes!', 'cast');
+    if (!still()) shake(this.root); snd('cannon', .7); buzz(50); if (e.fell) this.shout('Down it goes!', 'cast');
   }
   empty() { this.cells.forEach((c, i) => { if (!c) return; this.cells[i] = null; c.animate([{ transform: tr(i) }, { transform: tr(i + N) }], { delay: i % W * 14, duration: 280, easing: 'ease-in', fill: 'forwards' }).onfinish = () => c.remove(); }); }
   dusk(e) {

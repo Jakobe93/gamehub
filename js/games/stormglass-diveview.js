@@ -11,7 +11,7 @@ import { snd, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 
 const pic = (n, cls = '') => h('img', { src: asset(`assets/stormglass/d_${n}.webp`), class: cls, alt: '', draggable: 'false' });
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const wait = ms => new Promise(r => setTimeout(r, still() ? 0 : ms));
+const wait = ms => new Promise(r => setTimeout(r, ms));
 const at = i => `translate(${i % W * 100}%, ${Math.floor(i / W) * 100}%)`, place = (c, i) => { c.style.transform = at(i); c.style.setProperty('--x', i % W); };
 const TIPS = [['chest', 'Chests are heavy. They sink a row with every swap, and the bell winches them in from the bottom row.'], ['crust', 'Barnacles hold chests up. Match right next to them to break them.'], [1, 'Every swap costs a breath. Match Tide to get air back, or four of anything for a free swap.']];
 const tips = () => TIPS.map(([p, t]) => h('div', { class: 'dv-tip' }, typeof p === 'number' ? h('i', { class: 'sg-g g' + p }) : pic(p), h('span', null, t)));
@@ -81,18 +81,18 @@ class Dive {
     if (this.d.air <= 4 && !this.d.end) { snd('bell', .3, 1.2); buzz(40); }
     if (this.d.end) this.over();
   }
-  trade(pairs, ms) { for (const [i, j] of pairs) { const a = this.cells[i], b = this.cells[j]; this.cells[i] = b; this.cells[j] = a; for (const [c, to, from] of [[a, j, i], [b, i, j]]) if (c) { place(c, to); c.animate([{ transform: at(from) }, { transform: at(to) }], { duration: still() ? 0 : ms, easing: 'ease-in-out' }); } } }
+  trade(pairs, ms) { for (const [i, j] of pairs) { const a = this.cells[i], b = this.cells[j]; this.cells[i] = b; this.cells[j] = a; for (const [c, to, from] of [[a, j, i], [b, i, j]]) if (c) { place(c, to); c.animate([{ transform: at(from) }, { transform: at(to) }], { duration: ms, easing: 'ease-in-out' }); } } }
   gone(i, crack) { const c = this.cells[i]; if (!c) return; this.cells[i] = null; c.classList.add('gone'); if (crack) c.firstChild.animate([{ transform: 'none', filter: 'brightness(1.8)' }, { transform: 'rotate(9deg) scale(1.1)', offset: .4 }, { transform: 'rotate(-14deg) scale(.3)', opacity: 0 }], { duration: 300, fill: 'forwards' }); setTimeout(() => c.remove(), 300); }
   drop(b, ms) {
     for (let x = 0; x < W; x++) {
       const col = []; for (let y = H - 1; y >= 0; y--) { const c = this.cells[y * W + x]; if (c) col.push([c, y]); this.cells[y * W + x] = null; }
-      let up = 0; for (let y = H - 1, k = 0; y >= 0; y--, k++) { const i = y * W + x; let c, from; if (col[k]) [c, from] = col[k]; else { c = this.gem(i, b[i]); this.gems.append(c); from = -1 - up++; } this.cells[i] = c; place(c, i); if (y - from) c.animate([{ transform: `translate(${x * 100}%, ${from * 100}%)` }, { transform: at(i) }], { duration: still() ? 0 : ms * Math.min(1.15, .55 + (y - from) * .1), easing: 'cubic-bezier(.4,0,.7,1)' }); }
+      let up = 0; for (let y = H - 1, k = 0; y >= 0; y--, k++) { const i = y * W + x; let c, from; if (col[k]) [c, from] = col[k]; else { c = this.gem(i, b[i]); this.gems.append(c); from = -1 - up++; } this.cells[i] = c; place(c, i); if (y - from) c.animate([{ transform: `translate(${x * 100}%, ${from * 100}%)` }, { transform: at(i) }], { duration: ms * Math.min(1.15, .55 + (y - from) * .1), easing: 'cubic-bezier(.4,0,.7,1)' }); }
     }
   }
   // a chest goes up to the bell, and what was in it goes into the haul
   async winch(e) {
     const c = this.cells[e.i]; this.cells[e.i] = null; if (!c) return; const R = this.root.getBoundingClientRect(), a = c.getBoundingClientRect(), b = this.bell.getBoundingClientRect(), f = pic('chest', 'dv-fly'); Object.assign(f.style, { width: a.width + 'px', left: a.left - R.left + 'px', top: a.top - R.top + 'px' }); this.root.append(f); c.remove();
-    snd('coins', .5); snd('tangle', .3, .8); const go = f.animate([{ transform: 'none' }, { transform: 'translateY(-18px) scale(1.25)', offset: .25 }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height * .55 - a.top - a.height / 2}px) scale(.55)`, opacity: .9 }], { duration: still() ? 0 : 760, easing: 'ease-in-out', fill: 'forwards' }); await go.finished; f.remove();
+    snd('coins', .5); snd('tangle', .3, .8); const go = f.animate([{ transform: 'none' }, { transform: 'translateY(-18px) scale(1.25)', offset: .25 }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height * .55 - a.top - a.height / 2}px) scale(.55)`, opacity: .9 }], { duration: 760, easing: 'ease-in-out', fill: 'forwards' }); await go.finished; f.remove();
     for (const k in e.got) this.seen[k] += e.got[k]; this.draw(); for (const k in e.got) this.haul.querySelector(`[data-k=${k}]`)?.animate([{ scale: 1 }, { scale: 1.3 }, { scale: 1 }], 360); this.shout(Object.entries(e.got).map(([k, n]) => `+${n} ${KINDS[k].toLowerCase()}`).join(', ')); await wait(260);
   }
   shout(t, cls = '') { this.say.replaceChildren(h('b', { class: cls }, t)); this.say.firstChild.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.06)', offset: .25 }, { opacity: 1, transform: 'none', offset: .75 }, { opacity: 0 }], { duration: 900, fill: 'forwards' }); }
