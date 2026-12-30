@@ -27,8 +27,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.75.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 64; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.76.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 65; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -48,7 +48,7 @@ const closeView = () => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S
 const screen = (...kids) => { closeView(); unlock(); root.classList.remove('wide', 'rtmode', 'ingame', 'launch'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home: the launcher ----------
-const CREDITS = 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Fonts Rajdhani, Lilita One and Fredoka (OFL). Loon Lake\'s art made in Blender, its tune with ElevenLabs, its shoreline from Ontario\'s open data (contains information licensed under the Open Government Licence - Ontario). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.';
+const CREDITS = 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Fonts Rajdhani, Lilita One and Fredoka (OFL). Reel Lakes\' art made in Blender with trees and textures from Poly Haven (CC0), its tune with ElevenLabs, its shorelines from Ontario\'s open data (contains information licensed under the Open Government Licence - Ontario). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.';
 const start = (id, f) => askName(launchApp, () => { pendingGame = id || null; f(); });
 const launchApp = {
   root, me, build: BUILD, credits: CREDITS, screen,

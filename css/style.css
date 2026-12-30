@@ -1953,7 +1953,7 @@ select.inp { appearance: auto; }
 }
 @media (min-width: 561px) and (max-height: 520px) { .sg .sg-head .tags { left: 0; right: 0; } }
 
-/* ---------- Loon Lake ---------- */
+/* ---------- Reel Lakes ---------- */
 /* the game takes the whole window; its own pause button stands in for the bar at the top */
 #app:has(.loon) { display: flex; flex-direction: column; height: 100dvh; max-width: none; padding: 0; } #app:has(.loon) .topbar { display: none; }
 .game.g-loonlake { flex: 1; min-height: 300px; width: 100vw; max-width: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
@@ -1975,6 +1975,8 @@ select.inp { appearance: auto; }
 @keyframes loon-now { 50% { scale: 1.09; } }
 .loon-here { position: absolute; width: 84px; translate: -50% -50%; filter: drop-shadow(0 5px 4px #0005); animation: loon-bob 3s ease-in-out infinite; } .loon-here.mirror { scale: -1 1; } @keyframes loon-bob { 50% { rotate: 3deg; margin-top: 4px; } }
 .at-map .loon-name { position: absolute; z-index: 2; top: calc(66px + var(--st)); left: 0; right: 0; } .at-map .loon-name h2 { font-size: 39px; }
+.loon-pages { display: inline-flex; align-items: center; margin-top: 6px; border: 2px solid #ffe08a; border-radius: 22px; background: #082f55e0; pointer-events: auto; } .loon-pages span { min-width: 124px; font-size: 14px; font-weight: 700; } .loon-pages button { width: 44px; height: 40px; padding: 0 0 5px; border: 0; background: none; font: 700 27px/1 'Fredoka', sans-serif; } .loon-pages button:disabled { opacity: .3; cursor: default; }
+.loon-day { position: absolute; z-index: 2; left: 14px; bottom: calc(108px + var(--sb)); } .loon-day i { position: absolute; right: -6px; top: -6px; width: 18px; height: 18px; border: 3px solid #fff; border-radius: 50%; background: #e0341f; }
 .loon-small { position: absolute; z-index: 2; right: 14px; bottom: calc(108px + var(--sb)); padding: 8px 9px 7px; border: 3px solid #ffe08a; border-radius: 16px; background: #082f55e8; box-shadow: 0 4px 0 #0005; } .loon-small svg { display: block; overflow: visible; } .loon-small path { fill: #2cbdf0; stroke: #c9f3ff; stroke-width: 1.5; } .loon-small circle { fill: #ffe03a; } .loon-small .me { fill: #5fe04a; stroke: #fff; stroke-width: 2.5; }
 .loon-foot { position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(18px + var(--sb)); display: flex; justify-content: center; align-items: center; gap: 10px; pointer-events: none; } .loon-foot > * { pointer-events: auto; } .loon-foot .loon-btn { width: min(190px, 100cqw - 196px); height: 74px; font-size: min(17px, 4.3cqw); white-space: nowrap; }
 .loon-tile { display: grid; justify-items: center; align-content: center; width: 78px; height: 74px; padding: 0; border: 3px solid #ffe08a; border-radius: 18px; background: linear-gradient(#0d4a78, #082f55); box-shadow: 0 4px 0 #0005, inset 0 2px 0 #fff3; font-size: 13.5px; font-weight: 700; } .loon-tile:hover { filter: brightness(1.15); } .loon-tile :is(svg, img) { display: block; height: 38px; width: 48px; object-fit: contain; } .loon-tile path { fill: #1a98e8; stroke: #7fe0ff; stroke-width: 5; stroke-linejoin: round; }
@@ -2024,7 +2026,7 @@ select.inp { appearance: auto; }
 /* wider than it is tall: the sign on the left, the board in the middle, as on a computer */
 @container loon (min-aspect-ratio: 1) {
   .loon-back.wide { display: block; } .loon-back.tall { display: none; }
-  .loon-land { width: max(100cqw, 150cqh, 1000px); } .loon-small { display: none; } .at-map .loon-name { top: calc(10px + var(--st)); } .at-map .loon-name h2 { font-size: clamp(30px, 5.2cqh, 46px); } .loon-top > .worm { margin-right: auto; }
+  .loon-land { width: max(100cqw, 150cqh, 1000px); } .loon-small { display: none; } .loon-day { bottom: calc(18px + var(--sb)); } .at-map .loon-name { top: calc(10px + var(--st)); } .at-map .loon-name h2 { font-size: clamp(30px, 5.2cqh, 46px); } .loon-top > .worm { margin-right: auto; }
   .loon-foot { gap: 22px; } .loon .loon-foot .loon-btn { width: 262px; height: 82px; font-size: 20px; }
   .at-level > * { --bs: min(100cqh - 20px, 100cqw - 430px); --lw: calc((100cqw - var(--bs)) * .6); }
   .loon-board { top: 10px; left: var(--lw); margin: 0; }

@@ -13,7 +13,7 @@ checks and contracts do not apply. Hosted on GitHub Pages from `main` (root).
 - Player text reaches the page as text (`h()` text nodes / `textContent`), never `innerHTML`.
 - Variants of one game share a lobby card: `FAMILIES` in `js/games/index.js` (Checkers, Poker).
 - Original names only for trademarked games (Landlord, Frontier, Wordsmith, Five Dice, Sketchy, Spy Words,
-  Liar's Table, Nine Pots, Pop Shot, Dust Up, Blame the Goose, Loon Lake), no third-party logos or artwork.
+  Liar's Table, Nine Pots, Pop Shot, Dust Up, Blame the Goose, Reel Lakes), no third-party logos or artwork.
 
 ## Checks before a push
 

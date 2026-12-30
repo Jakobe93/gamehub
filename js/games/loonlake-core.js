@@ -1,23 +1,16 @@
-// Loon Lake: the rules, with no drawing. Every action records what happened in st.ev, step by step, and the screen plays
+// Reel Lakes (the files keep the name it started with): the rules, with no drawing. Every action records what happened in st.ev, step by step, and the screen plays
 // it back. A cell of st.b holds a lure (0 to 5), a rainbow trout, a lily pad, a boot, or HOLE; st.ice counts the ice under it.
 import { rnd, fail } from '../engine.js';
+import { MORE } from './loonlake-levels.js';
 
 export const W = 8, H = 8, N = W * H, TROUT = 6, LILY = 7, BOOT = 8, HOLE = -1;
 export const LURES = ['bobber', 'minnow', 'frog', 'spoon', 'squid', 'craw'];
 const PTS = 20, SPARE = 150;   // points for a piece, and for every move left over
 
-// Every lake's levels sit in one long list, so a level keeps its number, its stars and its best score when lakes are
-// added after it: new lakes go at the end.
-export const LAKES = [
-  { id: 'loon', name: 'Loon Lake', place: 'Shuniah, Ontario', at: 0, n: 20 },
-  { id: 'sup', name: 'Lake Superior', place: 'Thunder Bay, Ontario', at: 20, n: 20 },
-];
-export const lakeOf = lv => LAKES.find(l => lv < l.at + l.n);
-
 // map: . lure, o lily pad, b boot, 1 and 2 ice (a lure on top), # no water here. goal: lures to collect, by number, and lily, ice, boot.
 // kinds: how many of the six lures turn up. stars: the scores for two and three. wave: a wave hits every that many moves
 const open = Array(H).fill('........');
-export const LEVELS = [
+const FIRST = [
   { moves: 9, kinds: 4, goal: { 0: 24 }, map: open, stars: [4750, 6500] },
   { moves: 13, kinds: 5, goal: { 2: 21, 3: 21 }, map: open, stars: [4500, 5750] },
   { moves: 14, kinds: 5, goal: { lily: 8 }, map: ['........', '........', '........', '........', '........', '........', 'oo....oo', 'oo....oo'], stars: [4750, 6500] },
@@ -60,6 +53,21 @@ export const LEVELS = [
   { moves: 22, kinds: 6, goal: { 1: 30, boot: 4, lily: 10 }, map: ['.b.bb.b.', '........', '........', '..o..o..', '..o..o..', '..o..o..', '..oooo..', '........'], wave: 3, stars: [7000, 8750] },
   { moves: 19, kinds: 6, goal: { 0: 22, 1: 36, lily: 14 }, map: ['........', '........', 'oo....oo', '#o....o#', '#......#', 'ooo..ooo', '..o..o..', '........'], wave: 2, stars: [6250, 7000] },
 ];
+// the levels tools/lakes.mjs makes, one to a line: moves|kinds|goal|wave|stars|board
+const read = t => t.trim().split('\n').map(l => { const [moves, kinds, goal, wave, stars, map] = l.split('|'); return { moves: +moves, kinds: +kinds, goal: Object.fromEntries(goal.split(',').map(g => { const [k, n] = g.split(':'); return [k, +n]; })), wave: +wave, stars: stars.split(',').map(Number), map: map.match(/.{8}/g) }; });
+export const LAKES = [
+  { id: 'loon', name: 'Loon Lake', place: 'Shuniah, Ontario', from: 0 },
+  { id: 'sup', name: 'Lake Superior', place: 'Thunder Bay, Ontario', from: 20 },
+].map(l => ({ ...l, levels: [...FIRST.slice(l.from, l.from + 20), ...read(MORE[l.id])] }));
+export const TOTAL = LAKES.reduce((n, l) => n + l.levels.length, 0), DAYS = read(MORE.day);
+// What a level is called in the save. The first twenty of a lake have the numbers they always had (0 to 39), the rest are
+// loon20, sup20 and on, so adding levels never moves a star. day0 is the Daily Catch of 30 December 2026.
+export const keyOf = (lake, i) => i < 20 ? lake.from + i : lake.id + i;
+export function find(lv) {
+  if (Number.isInteger(lv)) { const lake = LAKES.find(l => lv >= l.from && lv < l.from + 20); return lake && { lake, i: lv - lake.from, L: lake.levels[lv - lake.from] }; }
+  const [, id, n] = /^([a-z]+)(\d+)$/.exec(lv) || []; if (id === 'day') { const L = DAYS[n % DAYS.length]; return { lake: LAKES[L.wave ? 1 : 0], i: +n, L, day: true }; }
+  const lake = LAKES.find(l => l.id === id); return lake?.levels[n] && { lake, i: +n, L: lake.levels[n] };
+}
 
 const col = i => i % W, row = i => i / W | 0, near = i => [[col(i) > 0, i - 1], [col(i) < W - 1, i + 1], [i >= W, i - W], [i < N - W, i + W]].filter(x => x[0]).map(x => x[1]);
 export const beside = (a, b) => a !== b && Math.abs(col(a) - col(b)) + Math.abs(row(a) - row(b)) === 1;
@@ -67,16 +75,19 @@ const movable = g => g >= 0 && g !== LILY;
 
 export function setup(p) { return { p, lv: null, run: 0, ev: [], evn: 0 }; }
 
+// The Daily Catch deals everybody the same lures: its dice are worked out from the day, and kept in the game
+const roll = (st, n) => { if (st.dice == null) return rnd(n); let t = st.dice = st.dice + 0x6d2b79f5 | 0; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) % n; };
+
 function start(st, lv) {
-  const L = LEVELS[lv]; if (!L) fail('No such level');
-  Object.assign(st, { lv, run: st.run + 1, moves: L.moves, score: 0, left: { ...L.goal }, end: null, seed: Math.random(), leave: 'You lose the worm you baited for this level. ', ev: [], evn: st.evn + 1, ice: Array(N).fill(0) });
+  const f = find(lv); if (!f) fail('No such level'); const { L } = f; st.dice = f.day ? Math.imul(f.i + 1, 0x9e3779b1) | 0 : null;
+  Object.assign(st, { lv, run: st.run + 1, moves: L.moves, score: 0, left: { ...L.goal }, end: null, seed: Math.random(), leave: f.day ? 'That was your one go at today’s Daily Catch. ' : 'You lose the worm you baited for this level. ', ev: [], evn: st.evn + 1, ice: Array(N).fill(0) });
   const cells = L.map.join('');
   do {
     st.b = [];
     for (let i = 0; i < N; i++) {
       const c = cells[i]; if (c === '1' || c === '2') st.ice[i] = +c;
       if (c === '#' || c === 'o' || c === 'b') { st.b[i] = { '#': HOLE, o: LILY, b: BOOT }[c]; continue; }
-      do st.b[i] = rnd(L.kinds); while (col(i) > 1 && st.b[i - 1] === st.b[i] && st.b[i - 2] === st.b[i] || row(i) > 1 && st.b[i - W] === st.b[i] && st.b[i - 2 * W] === st.b[i]);
+      do st.b[i] = roll(st, L.kinds); while (col(i) > 1 && st.b[i - 1] === st.b[i] && st.b[i - 2] === st.b[i] || row(i) > 1 && st.b[i - W] === st.b[i] && st.b[i - 2 * W] === st.b[i]);
     }
   } while (!movesOf(st.b).length);
   st.wave = L.wave ? swell(st) : null;
@@ -84,7 +95,7 @@ function start(st, lv) {
 // the next wave: which row it will shove one step along, which way, and in how many moves
 function swell(st) {
   const rows = [...Array(H).keys()].filter(y => !st.b.slice(y * W, y * W + W).includes(HOLE));
-  return { row: rows[rnd(rows.length)], dir: rnd(2) ? 1 : -1, in: LEVELS[st.lv].wave };
+  return { row: rows[roll(st, rows.length)], dir: roll(st, 2) ? 1 : -1, in: find(st.lv).L.wave };
 }
 function shove(st) {
   const { row: y, dir } = st.wave, was = st.b.slice(y * W, y * W + W);
@@ -129,11 +140,11 @@ function clear(st, cells, made, chain, by) {
   step(st, 'clear', { cells: took, pads: [...pads], ice, made, chain, pts, by });
 }
 function fall(st) {
-  const down = [], fresh = [], L = LEVELS[st.lv];
+  const down = [], fresh = [], { L } = find(st.lv);
   for (let x = 0; x < W; x++) {
     const rows = []; for (let y = H - 1; y >= 0; y--) if (st.b[y * W + x] !== HOLE) rows.push(y * W + x);
     const kept = rows.filter(i => st.b[i] != null), was = kept.map(i => st.b[i]);
-    rows.forEach((i, k) => { if (k < kept.length) { st.b[i] = was[k]; if (kept[k] !== i) down.push([kept[k], i]); } else { st.b[i] = rnd(L.kinds); fresh.push([i, st.b[i], k - kept.length]); } });
+    rows.forEach((i, k) => { if (k < kept.length) { st.b[i] = was[k]; if (kept[k] !== i) down.push([kept[k], i]); } else { st.b[i] = roll(st, L.kinds); fresh.push([i, st.b[i], k - kept.length]); } });
   }
   step(st, 'fall', { down, fresh });
 }
@@ -165,11 +176,11 @@ function settle(st, at) {
 const won = st => Object.values(st.left).every(n => !n);
 function mix(st) {
   const at = st.b.map((g, i) => g >= 0 && g < 7 ? i : -1).filter(i => i >= 0), all = at.map(i => st.b[i]);
-  do { for (let i = all.length - 1; i > 0; i--) { const j = rnd(i + 1); [all[i], all[j]] = [all[j], all[i]]; } at.forEach((i, k) => { st.b[i] = all[k]; }); } while (linesOf(st.b).length || !movesOf(st.b).length);
+  do { for (let i = all.length - 1; i > 0; i--) { const j = roll(st, i + 1); [all[i], all[j]] = [all[j], all[i]]; } at.forEach((i, k) => { st.b[i] = all[k]; }); } while (linesOf(st.b).length || !movesOf(st.b).length);
   step(st, 'mix', { b: st.b.slice() });
 }
 
-export const starsFor = (lv, score) => 1 + LEVELS[lv].stars.filter(n => score >= n).length;
+export const starsFor = (lv, score) => 1 + find(lv).L.stars.filter(n => score >= n).length;
 export function act(st, seat, a) {
   if (a.type === 'play') { start(st, a.lv); return; }
   if (a.type === 'map') { st.lv = null; st.end = null; st.leave = ''; st.ev = []; st.evn++; return; }
@@ -202,4 +213,4 @@ export function worth(st, x, y) {
   return v + Math.max(row(x), row(y)) * .15;
 }
 export function best(st, slip = 0) { let m = null, v = -1; for (const [x, y] of movesOf(st.b)) { const w = worth(st, x, y) + Math.random() * (.5 + slip); if (w > v) { v = w; m = { type: 'swap', x, y }; } } return m; }
-export const bot = st => st.lv == null ? { type: 'play', lv: rnd(LEVELS.length) } : best(st);
+export const bot = st => st.lv == null ? { type: 'play', lv: keyOf(LAKES[rnd(LAKES.length)], rnd(20)) } : best(st);

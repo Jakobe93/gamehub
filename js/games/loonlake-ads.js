@@ -1,4 +1,4 @@
-// Loon Lake: fake ads. Nothing in them is real or for sale. Watching one to the end is worth a worm.
+// Reel Lakes: fake ads. Nothing in them is real or for sale. Watching one to the end is worth a worm.
 import { h, modal } from '../ui.js';
 import { asset } from '../assets.js';
 import { playSound, preloadSounds } from '../sfx.js';
