@@ -900,11 +900,11 @@ function stepCrypt(st, t, dt) {
 const lookOf = t => t.form === 'a' ? 1 : t.form === 'b' ? 2 : [0, 3, 4][t.lv - 1];
 const RAISED = [[0.8, 1.1], [0.9, 1.3], [0.6, 1.3], [1.3, 0.9], [1.4, 0.4]];   // thrall, reaper, mage, brute, guard: kinds 5 to 9
 function mkUnit(st, t, q, x, y, o = {}) {
-  const u = { id: st.id++, o: q.seat, tw: t, x, y, hp: 1, max: 1, cd: 0, foe: null, kind: t ? lookOf(t) : 5, rest: 0, slot: t ? [0, 1, 2, 3, 4].find(i => !t.u.some(v => v.slot === i)) : rnd(5), ...o };
+  const u = { id: st.id++, o: q.seat, tw: t, x, y, hp: 1, max: 1, cd: 0, foe: null, kind: t ? lookOf(t) : 5, rest: 0, slot: t ? Math.max(0, SLOT.findIndex((_, i) => !t.u.some(v => v.slot === i))) : rnd(5), ...o };
   if (t) { u.max = u.hp = unitHp(q, t); t.u.push(u); }
   st.S.push(u); return u;
 }
-const SLOT = [[-22, -8], [22, -8], [0, 16], [-30, 20], [30, 20]];
+const SLOT = [[-22, -8], [22, -8], [0, 16], [-30, 20], [30, 20], [0, -26]];   // six: Revenants in a Warband
 function stepUnit(st, u, dt) {
   const t = u.tw, q = st.P[u.o], s = t?.s, hold = t ? [t.rx, t.ry] : [u.hx, u.hy];
   if (u.life && (u.life -= dt) <= 0) { u.dead = true; st.ev.push(['dust', u.x | 0, u.y | 0]); return; }
