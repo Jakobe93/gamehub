@@ -2,9 +2,9 @@
 import { h, modal } from '../ui.js';
 import { asset } from '../assets.js';
 import { playSound, preloadSounds, loopSound, dropSound, isMuted, setMuted, buzz } from '../sfx.js';
-import { W, H, N, TROUT, LILY, BOOT, HOLE, LURES, LEVELS, legal, movesOf, worth, beside } from './loonlake-core.js';
-import { FULL, SETS, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures } from './loonlake-save.js';
-import { SPOTS, SHORE } from './loonlake-map.js';
+import { W, H, N, TROUT, LILY, BOOT, HOLE, LURES, LEVELS, LAKES, lakeOf, legal, movesOf, worth, beside } from './loonlake-core.js';
+import { FULL, SETS, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake } from './loonlake-save.js';
+import { MAPS } from './loonlake-map.js';
 import { showAd, loadAds } from './loonlake-ads.js';
 
 const pic = n => asset(`assets/loonlake/${n}.webp`), img = (n, cls = '', alt = '') => h('img', { src: pic(n), class: cls, alt, draggable: 'false' });
@@ -13,7 +13,7 @@ let set = '';   // the lure set in use
 const lure = (n, cls, alt) => img(set && CARVED.has(n) ? `${set}/${n}` : n, cls, alt);
 const GOAL = { lily: 'lily', ice: 'ice1', boot: 'boot' }, ONE = ['a bobber', 'a minnow', 'a frog', 'a spoon', 'a squid', 'a crayfish'], NAMES = { 0: 'bobbers', 1: 'minnows', 2: 'frogs', 3: 'spoons', 4: 'squid', 5: 'crayfish', lily: 'lily pads', ice: 'ice', boot: 'old boots' };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
-const SND = { swap: ['bub-tap1', .5], no: ['golf-wall1', .5], pop1: ['bub-pop1', .55], pop2: ['bub-pop2', .55], pop3: ['bub-pop3', .55], land: ['bub-tap2', .3], fish: ['golf-boost', .4], made: ['run-power', .4], big: ['splash', .5], ice: ['sg-glass1', .5], pad: ['bub-drop1', .35], boot: ['golf-cup1', .6], win: ['golf-cheer', .5], lose: ['lose', .4], star: ['run-coin', .5], tap: ['turn', .25] };
+const SND = { swap: ['bub-tap1', .5], no: ['golf-wall1', .5], pop1: ['bub-pop1', .55], pop2: ['bub-pop2', .55], pop3: ['bub-pop3', .55], land: ['bub-tap2', .3], fish: ['golf-boost', .4], made: ['run-power', .4], big: ['splash', .5], wave: ['splash', .4], ice: ['sg-glass1', .5], pad: ['bub-drop1', .35], boot: ['golf-cup1', .6], win: ['golf-cheer', .5], lose: ['lose', .4], star: ['run-coin', .5], tap: ['turn', .25] };
 const snd = (k, rate = 1) => playSound(SND[k][0], { vol: SND[k][1], rate });
 const bg = n => ({ backgroundImage: `url("${pic(n)}")` });
 const button = (label, on, color = 'green', cls = '') => h('button', { class: 'loon-btn ' + cls, style: bg('b_' + color), onclick: on, disabled: !on }, h('span', null, label));
@@ -26,6 +26,7 @@ const starRow = n => h('span', { class: 'loon-stars', 'aria-label': `${n} of 3 s
 const TIPS = {
   0: 'Swap two lures that sit side by side. Three in a row and they’re off the hook!', 1: 'Line up four, or make an L, a T or a plus, and you get a rainbow trout. Swap it with a lure to reel in every one of that kind.', 2: 'Lily pads don’t budge. Match lures right beside them and they float away.',
   4: 'Somebody lost their boots. Clear the lures under a boot until it sinks to the bottom.', 5: 'Match lures on top of the ice to crack it.', 9: 'Thick ice takes two cracks. Swap two trout together and the whole lake jumps.',
+  20: 'Superior has waves. The marked row slides one step along when the count runs out, so plan for it!',
 };
 const ASIDE = ['Nice evening for it.', 'Don’t mind me, I’m just floating.', 'Fours make trout. Trout make friends.', 'The big ones hide in the corners.', 'Moves left over at the end are worth points.', 'I had a cousin on this lake. Great diver.'];
 
@@ -43,8 +44,8 @@ export class Lake {
   constructor(ctx) {
     this.root = h('div', { class: 'loon' }); this.evn = -1; this.run = -1; this.busy = false; this.sel = -1;
     this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); dropSound('loon-music'); } return; } this.seen = true; this.worms(); }, 500);
-    set = load().lure; loadAds();
-    preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop']) new Image().src = pic(n);
+    const s = load(); set = s.lure; this.lake = LAKES.find(l => l.id === s.lake) || LAKES[0]; loadAds();
+    preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop', 'wave']) new Image().src = pic(n);
   }
   update(st, ctx) {
     this.st = st; this.ctx = ctx;
@@ -71,22 +72,22 @@ export class Lake {
 
   // ---------- the map ----------
   map() {
-    this.mode = 'map'; this.run = -1; const s = load(), at = reached(s, LEVELS.length), ns = pts => pts.map(([x, y], i) => {
-      const open = i <= at, n = s.stars[i] || 0;
-      return h('button', { class: 'loon-node ' + (i === at ? 'now' : open ? 'done' : 'lock'), style: { left: `${x * 100}%`, top: `${y * 100}%`, ...bg(i === at ? 'n_now' : open ? 'n_done' : 'n_lock') }, disabled: !open, 'aria-label': `Level ${i + 1}${open ? n ? `, ${n} stars` : '' : ', locked'}`, onclick: () => this.card(i) }, h('b', null, String(i + 1)), n ? h('span', null, '★'.repeat(n)) : null);
+    this.mode = 'map'; this.run = -1; const { lake } = this, { spots, shore } = MAPS[lake.id], s = load(), at = reached(s, lake), ns = pts => pts.map(([x, y], i) => {
+      const open = i <= at, n = s.stars[lake.at + i] || 0;
+      return h('button', { class: 'loon-node ' + (i === at ? 'now' : open ? 'done' : 'lock'), style: { left: `${x * 100}%`, top: `${y * 100}%`, ...bg(i === at ? 'n_now' : open ? 'n_done' : 'n_lock') }, disabled: !open, 'aria-label': `Level ${i + 1}${open ? n ? `, ${n} stars` : '' : ', locked'}`, onclick: () => this.card(lake.at + i) }, h('b', null, String(i + 1)), n ? h('span', null, '★'.repeat(n)) : null);
     });
-    this.root.className = 'loon at-map'; this.sheet = null; this.outOpen = false; this.timer = null; const total = starTotal(s);
-    const trail = `<svg viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="${curve(SPOTS.map(([x, y]) => [x * 300, y * 200]))}"/><path class="dots" d="${curve(SPOTS.map(([x, y]) => [x * 300, y * 200]))}"/></svg>`;
-    const land = h('div', { class: 'loon-land', style: bg('map') }, h('div', { class: 'trail', html: trail }), ns(SPOTS), this.perch(SPOTS, at)), scroll = h('div', { class: 'loon-scroll' }, land), to = (x, y, how) => scroll.scrollTo({ left: land.clientWidth * x - scroll.clientWidth / 2, top: land.clientHeight * y - scroll.clientHeight / 2, behavior: how });
+    this.root.className = 'loon at-map'; this.sheet = null; this.outOpen = false; this.timer = null; const total = starTotal(s, lake), line = curve(spots.map(([x, y]) => [x * 300, y * 200]));
+    const trail = `<svg viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="${line}"/><path class="dots" d="${line}"/></svg>`;
+    const land = h('div', { class: 'loon-land', style: bg('map-' + lake.id) }, h('div', { class: 'trail', html: trail }), ns(spots), this.perch(spots, at)), scroll = h('div', { class: 'loon-scroll' }, land), to = (x, y, how) => scroll.scrollTo({ left: land.clientWidth * x - scroll.clientWidth / 2, top: land.clientHeight * y - scroll.clientHeight / 2, behavior: how });
     drag(scroll);
-    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.wormBar(), h('div', { class: 'loon-bar' }, h('i', null, '★'), h('b', { 'aria-label': `${total} of ${LEVELS.length * 3} stars` }, String(total)), h('small', null, `of ${LEVELS.length * 3}`)), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, 'Loon Lake'), h('p', null, 'Shuniah, Ontario')), this.small(at, s, to),
-      h('div', { class: 'loon-foot' }, h('button', { class: 'loon-tile', onclick: () => this.lakes() }, h('span', { html: `<svg viewBox="-4 -4 ${SHORE.w + 8} ${SHORE.h + 8}" aria-hidden="true"><path d="${SHORE.d}"/></svg>` }), 'Lakes'), button(`Play level ${at + 1}`, () => this.card(at)), h('button', { class: 'loon-tile', onclick: () => this.tackle() }, lure('spoon'), 'Tackle'))); this.worms();
-    requestAnimationFrame(() => to(...SPOTS[at]));
+    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.wormBar(), h('div', { class: 'loon-bar' }, h('i', null, '★'), h('b', { 'aria-label': `${total} of ${lake.n * 3} stars` }, String(total)), h('small', null, `of ${lake.n * 3}`)), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place)), this.small(at, to),
+      h('div', { class: 'loon-foot' }, h('button', { class: 'loon-tile', onclick: () => this.lakes() }, h('span', { html: `<svg viewBox="-4 -4 ${shore.w + 8} ${shore.h + 8}" aria-hidden="true"><path d="${shore.d}"/></svg>` }), 'Lakes'), button(`Play level ${at + 1}`, () => this.card(lake.at + at)), h('button', { class: 'loon-tile', onclick: () => this.tackle() }, lure('spoon'), 'Tackle'))); this.worms();
+    requestAnimationFrame(() => to(...spots[at]));
   }
   // the whole lake in the corner of a small screen, with your levels on it. Tap it to look there
-  small(at, s, to) {
-    const { w, h: t, box: [l, u, r, b], d } = SHORE, spot = ([x, y]) => [(x - l) / (r - l) * w, (y - u) / (b - u) * t], dot = SPOTS.map(spot), [cx, cy] = dot[at];
-    return h('button', { class: 'loon-small', 'aria-label': 'The whole lake. Tap a place to look there', onclick: e => { const q = e.currentTarget.querySelector('svg').getBoundingClientRect(), x = (e.clientX - q.left) / q.width, y = (e.clientY - q.top) / q.height; if (e.detail) to(l + x * (r - l), u + y * (b - u), 'smooth'); else to(...SPOTS[at], 'smooth'); },
+  small(at, to) {
+    const { spots, shore: { w, h: t, box: [l, u, r, b], d } } = MAPS[this.lake.id], spot = ([x, y]) => [(x - l) / (r - l) * w, (y - u) / (b - u) * t], dot = spots.map(spot), [cx, cy] = dot[at];
+    return h('button', { class: 'loon-small', 'aria-label': 'The whole lake. Tap a place to look there', onclick: e => { const q = e.currentTarget.querySelector('svg').getBoundingClientRect(), x = (e.clientX - q.left) / q.width, y = (e.clientY - q.top) / q.height; if (e.detail) to(l + x * (r - l), u + y * (b - u), 'smooth'); else to(...spots[at], 'smooth'); },
       html: `<svg viewBox="0 0 ${w} ${t}" width="${w}" height="${t}" aria-hidden="true"><path d="${d}"/>${dot.slice(0, at).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join('')}<circle class="me" cx="${cx}" cy="${cy}" r="6"/></svg>` });
   }
   // the loon floats beside the level you are on, wherever it hides the fewest of the others
@@ -97,8 +98,8 @@ export class Lake {
   }
   // ---------- picking a lake, and lures ----------
   lakes() {
-    const total = starTotal(load()), one = (name, sub, p, on) => h('button', { class: 'loon-card' + (on ? '' : ' shut'), disabled: !on, onclick: on, style: bg(p) }, h('span', null, h('b', null, name), h('small', null, sub)), h('em', { class: 'loon-bar' }, on ? [h('i', null, '★'), `${total} of ${LEVELS.length * 3}`] : 'Coming soon'));
-    this.close(); this.sheet = h('div', { class: 'loon-sheet page', role: 'dialog', 'aria-label': 'Pick a lake' }, h('div', { class: 'loon-pick' }, h('button', { class: 'loon-bar round', 'aria-label': 'Close', onclick: () => this.close() }, '✕'), h('h2', null, 'Pick a lake'), one('Loon Lake', `Shuniah, Ontario · ${LEVELS.length} levels`, 'card-loon', () => this.close()), one('Lake Superior', 'Thunder Bay and around', 'card-superior'), one('Frozen Lakes', 'Ice fishing', 'card-frozen')));
+    const s = load(), one = (name, sub, p, on, lake) => h('button', { class: 'loon-card' + (on ? '' : ' shut'), disabled: !on, onclick: on, style: bg(p) }, h('span', null, h('b', null, name), h('small', null, sub)), h('em', { class: 'loon-bar' }, on ? [h('i', null, '★'), `${starTotal(s, lake)} of ${lake.n * 3}`] : 'Coming soon'));
+    this.close(); this.sheet = h('div', { class: 'loon-sheet page', role: 'dialog', 'aria-label': 'Pick a lake' }, h('div', { class: 'loon-pick' }, h('button', { class: 'loon-bar round', 'aria-label': 'Close', onclick: () => this.close() }, '✕'), h('h2', null, 'Pick a lake'), LAKES.map(l => one(l.name, `${l.place} · ${l.n} levels`, 'card-' + l.id, () => { pickLake(l.id); this.lake = l; snd('tap'); this.map(); }, l)), one('Frozen Lakes', 'Ice fishing', 'card-frozen')));
     this.root.append(this.sheet); this.sheet.querySelector('.round').focus({ preventScroll: true });
   }
   tackle() {
@@ -107,7 +108,7 @@ export class Lake {
   }
   card(lv) {
     snd('tap'); const s = load(), L = LEVELS[lv], n = s.stars[lv] || 0;
-    this.open(h('h3', null, `Level ${lv + 1}`), starRow(n), TIPS[lv] ? h('p', { class: 'tip' }, TIPS[lv]) : null, h('p', null, `Bring in these in ${L.moves} moves`), h('div', { class: 'loon-goals' }, goalEls(L.goal)), s.best[lv] ? h('p', { class: 'best' }, `Your best: ${s.best[lv].toLocaleString()}`) : null, button('Cast off', () => this.go(lv), 'green'), button('Back to the map', () => this.close(), 'blue', 'low'));
+    this.open(h('h3', null, `Level ${lv + 1 - lakeOf(lv).at}`), starRow(n), TIPS[lv] ? h('p', { class: 'tip' }, TIPS[lv]) : null, h('p', null, `Bring in these in ${L.moves} moves`), h('div', { class: 'loon-goals' }, goalEls(L.goal)), s.best[lv] ? h('p', { class: 'best' }, `Your best: ${s.best[lv].toLocaleString()}`) : null, button('Cast off', () => this.go(lv), 'green'), button('Back to the map', () => this.close(), 'blue', 'low'));
   }
   go(lv) { if (!takeWorm()) { this.out(); return; } this.close(); this.ctx.send({ type: 'play', lv }); }
   // out of worms, or just short of a full box
@@ -131,18 +132,18 @@ export class Lake {
 
   // ---------- a level ----------
   level() {
-    const { st } = this; this.mode = 'level'; this.run = st.run; this.busy = false; this.sel = -1; this.close(); this.root.className = 'loon at-level';
+    const { st } = this, lake = this.lake = lakeOf(st.lv), no = `Level ${st.lv + 1 - lake.at}`; this.mode = 'level'; this.run = st.run; this.busy = false; this.sel = -1; this.close(); this.root.className = 'loon at-level';
     this.grid = h('div', { class: 'loon-grid', tabindex: '0', role: 'application', 'aria-label': 'The board. Arrow keys move, Enter picks a lure, then an arrow swaps it.' }); this.fx = h('div', { class: 'loon-fx' }); this.tiles = []; this.cells = Array(N).fill(null);
-    const under = h('div', { class: 'loon-tiles' }, st.b.map((g, i) => this.tiles[i] = h('i')));
-    this.board = h('div', { class: 'loon-board', style: bg('frame') }, h('div', { class: 'loon-in' }, under, this.grid, this.fx));
+    const under = h('div', { class: 'loon-tiles' }, st.b.map((g, i) => this.tiles[i] = h('i'))); this.next = h('div', { class: 'loon-swell', role: 'img' }, h('i'), h('span', null, img('wave'), h('b')));
+    this.board = h('div', { class: 'loon-board', style: bg('frame') }, h('div', { class: 'loon-in' }, under, this.next, this.grid, this.fx));
     this.goals = h('div', { class: 'loon-goals' }); this.moves = h('b'); this.score = h('b'); this.fill = h('i'); this.tip = h('p', null, TIPS[st.lv] || ASIDE[st.lv % ASIDE.length]);
     this.meter = h('div', { class: 'loon-meter' }, this.fill, h('u', { class: 'clear', style: { left: '9%' } }, '★'), LEVELS[st.lv].stars.map(n => h('u', { style: { left: `${this.along(n)}%` }, 'data-at': n }, '★')));
-    this.root.replaceChildren(h('div', { class: 'loon-back wide', style: bg('back') }), h('div', { class: 'loon-back tall', style: bg('back-tall') }),
-      h('div', { class: 'loon-top' }, this.pauseBtn(), h('div', { class: 'loon-name' }, h('h2', null, `Level ${st.lv + 1}`), h('p', null, 'Loon Lake')), this.wormBar()),
+    this.root.replaceChildren(h('div', { class: 'loon-back wide', style: bg('back-' + lake.id) }), h('div', { class: 'loon-back tall', style: bg(`back-${lake.id}-tall`) }),
+      h('div', { class: 'loon-top' }, this.pauseBtn(), h('div', { class: 'loon-name' }, h('h2', null, no), h('p', null, lake.name)), this.wormBar()),
       h('div', { class: 'loon-side' }, h('div', { class: 'loon-wood tall', style: bg('sign') }), h('div', { class: 'loon-wood wide', style: bg('plate') }),
-        h('h3', null, `Level ${st.lv + 1}`), this.goals, h('div', { class: 'loon-moves', style: bg('hud') }, this.moves, h('small', null, 'moves')), h('div', { class: 'loon-score' }, this.score, this.meter)),
+        h('h3', null, no), this.goals, h('div', { class: 'loon-moves', style: bg('hud') }, this.moves, h('small', null, 'moves')), h('div', { class: 'loon-score' }, this.score, this.meter)),
       this.board, h('div', { class: 'loon-loon' }, img('loon'), this.tip)); this.worms();
-    this.paint(st); this.shown(st.score, st.left, st.moves); this.listen(); this.idle();
+    this.paint(st); this.shown(st.score, st.left, st.moves); this.swell(st.wave); this.listen(); this.idle();
     if (!still()) this.cells.forEach((c, i) => c?.animate([{ translate: `${i % W * 100}% ${((i / W | 0) - H) * 100}%` }, { translate: c.style.translate }], { duration: 420, delay: (i % W) * 22 + (H - (i / W | 0)) * 18, easing: 'cubic-bezier(.3,.1,.4,1.15)', fill: 'backwards' }));
     if (st.end) this.finish();
   }
@@ -155,6 +156,11 @@ export class Lake {
     const old = this.left || {}; this.goals.replaceChildren(...goalEls(left, LEVELS[this.st.lv].goal)); this.left = left; if (moves != null) { this.moves.textContent = String(moves); this.root.classList.toggle('low', moves <= 5 && !this.st.end); }
     this.score.textContent = score.toLocaleString(); this.fill.style.width = `${this.along(score)}%`; for (const u of this.meter.querySelectorAll('u')) u.classList.toggle('on', u.dataset.at ? score >= +u.dataset.at : Object.values(left).every(n => !n));
     for (const g of this.goals.children) if (old[g.dataset.goal] > left[g.dataset.goal]) g.animate([{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], { duration: 260 });
+  }
+  // the row the next wave will shove, where it comes in from, and in how many moves
+  swell(w) {
+    const el = this.next; el.hidden = !w || !!this.st.end; if (el.hidden) return;
+    el.style.top = `${w.row / H * 100}%`; el.className = 'loon-swell' + (w.dir < 0 ? ' left' : '') + (w.in === 1 ? ' soon' : ''); el.querySelector('b').textContent = String(w.in); el.setAttribute('aria-label', `A wave pushes row ${w.row + 1} to the ${w.dir < 0 ? 'left' : 'right'} in ${w.in} move${w.in > 1 ? 's' : ''}`);
   }
   quit() { if (this.st.end) { this.ctx.send({ type: 'map' }); return; } modal('Leave this level?', 'You lose the worm you baited for it.', [['Keep fishing', null], ['Leave', () => this.ctx.send({ type: 'map' }), 'danger']]); }
 
@@ -194,7 +200,7 @@ export class Lake {
     for (const e of ev) { if (this.run !== run || !this.root.isConnected && this.seen) break; await (e.k === 'swap' ? this.swapStep(e.x, e.y) : this[e.k](e)); }
     if (this.run !== run) return;
     this.busy = false; this.root.classList.remove('busy'); if (this.cells.some((c, i) => (c ? c.g : HOLE) !== this.st.b[i])) this.paint(this.st);
-    this.shown(this.st.score, this.st.left, this.st.moves); this.idle(); this.hintTrout();
+    this.shown(this.st.score, this.st.left, this.st.moves); this.swell(this.st.wave); this.idle(); this.hintTrout();
   }
   async swapStep(x, y) { this.moves.textContent = String(this.st.moves); const a = this.cells[x], b = this.cells[y]; [this.cells[x], this.cells[y]] = [b, a]; snd('swap', 1.05); await Promise.all([[a, x, y], [b, y, x]].map(([el, from, to]) => this.slide(el, from, to, 170, 'ease-in-out'))); }
   slide(el, from, to, ms, ease, delay = 0) { const at = i => `${i % W * 100}% ${Math.floor(i / W) * 100}%`; el.style.translate = at(to); return el.animate([{ translate: at(from) }, { translate: at(to) }], { duration: ms, delay, easing: ease, fill: 'backwards' }).finished.catch(() => { }); }
@@ -223,6 +229,17 @@ export class Lake {
     for (const [i, g, k] of e.fresh) { const el = this.cells[i] = this.piece(g, i); drop(el, -1 - k, i); }
     await Promise.all(runs); if (far) snd('land', .9 + Math.random() * .2); await wait(40);
   }
+  // a wave runs along its row and shoves everything one step; what goes over the side comes back in on the other
+  async wave({ row: y, dir }) {
+    this.swell(null); snd('wave', .8); buzz(20); const was = this.cells.slice(y * W, y * W + W), at = x => `${x * 100}% ${y * 100}%`, ms = still() ? 1 : 520, runs = [];
+    if (!still()) { const el = img('wave', 'loon-wave'); el.style.top = `${(y + .28) / H * 100}%`; this.fx.append(el); const turn = `${dir} 1`; el.animate([{ left: dir > 0 ? '-16%' : '116%', scale: turn }, { left: dir > 0 ? '116%' : '-16%', scale: turn }], { duration: ms + 330, easing: 'linear', fill: 'both' }).finished.then(() => el.remove(), () => el.remove()); }
+    was.forEach((el, x) => {
+      const to = (x + dir + W) % W, wrap = to !== x + dir, delay = still() ? 0 : (dir > 0 ? x : W - 1 - x) * 62 + 60, move = (from, end, fill) => el.animate([{ translate: at(from) }, { translate: at(end) }], { duration: ms * .5, delay, easing: 'ease-out', fill }).finished.catch(() => { });
+      this.cells[y * W + to] = el; if (!el) return;
+      runs.push(wrap ? move(x, x + dir, 'both').then(() => { this.place(el, y * W + to); for (const a of el.getAnimations()) a.cancel(); return el.animate([{ translate: at(to - dir) }, { translate: at(to) }], { duration: ms * .4, easing: 'ease-out' }).finished.catch(() => { }); }) : (this.place(el, y * W + to), move(x, to, 'backwards')));
+    });
+    await Promise.all(runs); await wait(60);
+  }
   async boot(e) {
     snd('boot'); await Promise.all(e.cells.map(i => { const el = this.cells[i]; if (!el) return null; this.cells[i] = null; const goal = this.goals.querySelector('[data-goal="boot"] img'); if (!still()) { this.splash(i, 0); if (goal) this.haul(i, BOOT, goal, 0); } return el.animate([{ scale: 1, opacity: 1 }, { scale: 1.3, opacity: 1, offset: .5 }, { scale: .3, opacity: 0 }], { duration: 340, fill: 'both' }).finished.then(() => el.remove(), () => el.remove()); }));
     this.shown(e.score, e.left); this.shout('That’s where it went!');
@@ -234,9 +251,9 @@ export class Lake {
   async end(e) { this.shown(e.score, e.left); await wait(e.won ? 350 : 500); this.finish(); }
   finish() {
     const { st } = this, { won, stars, spare } = st.end, r = won ? winLevel(st.lv, stars, st.score, st.seed) : {};
-    this.worms(); snd(won ? 'win' : 'lose'); const last = st.lv === LEVELS.length - 1, map = () => this.ctx.send({ type: 'map' });
+    this.worms(); snd(won ? 'win' : 'lose'); const { lake } = this, last = st.lv === lake.at + lake.n - 1, map = () => this.ctx.send({ type: 'map' });
     if (won) {
-      const row = starRow(stars); this.open(img('loon', 'perch'), h('h3', null, last ? 'You fished every lake!' : `Level ${st.lv + 1} cleared`), row, h('p', { class: 'big' }, st.score.toLocaleString()), h('p', null, [r.record ? 'Your best yet' : '', spare ? `${spare} move${spare > 1 ? 's' : ''} to spare` : ''].filter(Boolean).join(' · ') || 'Down to the last cast'),
+      const row = starRow(stars); this.open(img('loon', 'perch'), h('h3', null, last ? `You fished all of ${lake.name}!` : `Level ${st.lv + 1 - lake.at} cleared`), row, h('p', { class: 'big' }, st.score.toLocaleString()), h('p', null, [r.record ? 'Your best yet' : '', spare ? `${spare} move${spare > 1 ? 's' : ''} to spare` : ''].filter(Boolean).join(' · ') || 'Down to the last cast'),
         last ? button('Back to the map', map) : button('Next level', () => this.go(st.lv + 1)), last ? null : button('Map', map, 'blue', 'low'));
       row.querySelectorAll('.on').forEach((s, i) => { s.animate([{ scale: 0, rotate: '-90deg' }, { scale: 1.5, offset: .7 }, { scale: 1, rotate: '0deg' }], { duration: 380, delay: 250 + i * 260, fill: 'backwards', easing: 'ease-out' }); setTimeout(() => snd('star', 1 + i * .15), 430 + i * 260); });
     } else this.open(img('loon', 'perch'), h('h3', null, 'It got away'), h('p', null, 'Out of moves. You still needed'), h('div', { class: 'loon-goals' }, goalEls(Object.fromEntries(Object.entries(st.left).filter(x => x[1])), LEVELS[st.lv].goal)), button('Try again', () => this.go(st.lv)), button('Map', map, 'blue', 'low'));

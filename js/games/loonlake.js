@@ -8,6 +8,7 @@ export default {
 <b>To clear a level,</b> bring in everything on the sign before you run out of moves. Bigger hauls and chains score more, and so does every move you have left. The score earns two or three stars.<br><br>
 <b>Four in a line,</b> or an L, a T or a plus, makes a rainbow trout. Swap it with a lure to reel in every one of that kind. Swap two trout together to clear the lot.<br><br>
 <b>Lily pads</b> can’t be swapped. Match lures right beside them. <b>Ice</b> cracks when the lure on top is matched, and thick ice takes two. <b>Old boots</b> have to sink to the bottom of the board.<br><br>
+<b>Waves</b> roll over Lake Superior. The marked row slides one step along when its count reaches zero, and whatever goes over one side comes back on the other.<br><br>
 <b>Worms:</b> a level costs one, and you get it back when you win. You have five, and one comes back every 30 minutes. Your worms, stars and best scores are kept on this device.` },
   setup,
   turn: st => st.done ? [] : [0],

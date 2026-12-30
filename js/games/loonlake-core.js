@@ -6,8 +6,16 @@ export const W = 8, H = 8, N = W * H, TROUT = 6, LILY = 7, BOOT = 8, HOLE = -1;
 export const LURES = ['bobber', 'minnow', 'frog', 'spoon', 'squid', 'craw'];
 const PTS = 20, SPARE = 150;   // points for a piece, and for every move left over
 
+// Every lake's levels sit in one long list, so a level keeps its number, its stars and its best score when lakes are
+// added after it: new lakes go at the end.
+export const LAKES = [
+  { id: 'loon', name: 'Loon Lake', place: 'Shuniah, Ontario', at: 0, n: 20 },
+  { id: 'sup', name: 'Lake Superior', place: 'Thunder Bay, Ontario', at: 20, n: 20 },
+];
+export const lakeOf = lv => LAKES.find(l => lv < l.at + l.n);
+
 // map: . lure, o lily pad, b boot, 1 and 2 ice (a lure on top), # no water here. goal: lures to collect, by number, and lily, ice, boot.
-// kinds: how many of the six lures turn up. stars: the scores for two and three
+// kinds: how many of the six lures turn up. stars: the scores for two and three. wave: a wave hits every that many moves
 const open = Array(H).fill('........');
 export const LEVELS = [
   { moves: 9, kinds: 4, goal: { 0: 24 }, map: open, stars: [4750, 6500] },
@@ -30,6 +38,27 @@ export const LEVELS = [
   { moves: 19, kinds: 6, goal: { ice: 16, 2: 32 }, map: ['#......#', '........', '..2112..', '..1..1..', '..1..1..', '..2112..', '........', '#......#'], stars: [5750, 7250] },
   { moves: 28, kinds: 6, goal: { lily: 14, boot: 2, 4: 26 }, map: ['..b..b..', '........', 'oo.##.oo', '........', '........', 'oo.##.oo', '.oooooo.', '........'], stars: [6000, 7250] },
   { moves: 24, kinds: 6, goal: { boot: 4, ice: 24, lily: 10 }, map: ['b..bb..b', '........', '........', '22222222', '........', 'oo.oo.oo', '11111111', '.o.oo.o.'], stars: [8500, 10250] },
+  // Lake Superior, made and tested by tools/lakes.mjs
+  { moves: 12, kinds: 5, goal: { 0: 22, 3: 22, lily: 8 }, map: ['........', '........', '........', '........', '........', '........', 'oo....oo', 'oo....oo'], wave: 4, stars: [5500, 7000] },
+  { moves: 14, kinds: 5, goal: { 0: 20, 2: 24, ice: 14 }, map: ['........', '........', '111..111', '111..111', '1......1', '........', '........', '........'], wave: 4, stars: [6000, 7500] },
+  { moves: 12, kinds: 5, goal: { 0: 26, 1: 20 }, map: ['##....##', '........', '........', '........', '........', '........', '........', '##....##'], wave: 4, stars: [4750, 5750] },
+  { moves: 16, kinds: 5, goal: { 1: 20, boot: 2, ice: 12, lily: 8 }, map: ['..b..b..', '........', '........', 'ooo..ooo', '.o....o.', '111..111', '1.1111.1', '........'], wave: 3, stars: [7750, 9500] },
+  { moves: 11, kinds: 5, goal: { 1: 26, 3: 20, ice: 10 }, map: ['........', '........', '........', '........', '........', '1......1', '111..111', '.1....1.'], wave: 3, stars: [5750, 7000] },
+  { moves: 17, kinds: 6, goal: { 4: 18, 5: 26, ice: 12 }, map: ['........', '........', '........', '...11...', '11111111', '.1....1.', '........', '........'], wave: 3, stars: [5250, 7000] },
+  { moves: 22, kinds: 6, goal: { 2: 26, 4: 24, lily: 6 }, map: ['........', '........', '........', '...##...', '...##...', '........', '.oo..oo.', '.o....o.'], wave: 3, stars: [5000, 6250] },
+  { moves: 24, kinds: 6, goal: { 0: 20, boot: 2, ice: 16 }, map: ['.b....b.', '........', '........', '........', '........', '.11..11.', '111..111', '111..111'], wave: 3, stars: [6750, 8500] },
+  { moves: 16, kinds: 6, goal: { 0: 26, 3: 30 }, map: ['........', '........', '........', '........', '........', '........', '........', '........'], wave: 3, stars: [5250, 6500] },
+  { moves: 16, kinds: 6, goal: { 2: 18, 3: 26, lily: 6 }, map: ['........', '........', '..oooo..', '...oo...', '........', '........', '........', '........'], wave: 3, stars: [4750, 6500] },
+  { moves: 16, kinds: 6, goal: { 1: 18, 3: 20, ice: 24 }, map: ['........', '........', '........', '.1....1.', '.211112.', '...11...', '..1111..', '.112211.'], wave: 3, stars: [6000, 7250] },
+  { moves: 25, kinds: 6, goal: { 2: 26, 3: 22, boot: 4 }, map: ['##bbbb##', '........', '........', '........', '........', '........', '........', '##....##'], wave: 3, stars: [7000, 8000] },
+  { moves: 19, kinds: 6, goal: { 2: 24, ice: 20, lily: 12 }, map: ['#......#', '........', '........', '12211221', 'o.1oo1.o', 'o.1221.o', 'oo....oo', '#o....o#'], wave: 3, stars: [6000, 7000] },
+  { moves: 18, kinds: 6, goal: { 0: 30, 5: 30, ice: 24 }, map: ['#......#', '........', '12211221', '111..111', '21....12', '........', '........', '#......#'], wave: 2, stars: [7000, 8000] },
+  { moves: 19, kinds: 6, goal: { 2: 20, 3: 22, ice: 20 }, map: ['........', '........', '........', '111..111', '111..111', '1......1', '21....12', '........'], wave: 3, stars: [6000, 7500] },
+  { moves: 26, kinds: 6, goal: { 3: 20, boot: 4, ice: 32, lily: 14 }, map: ['.b.bb.b.', '........', '11222211', '21111112', '12111121', 'ooo..ooo', 'oooooooo', '........'], wave: 2, stars: [9000, 10500] },
+  { moves: 19, kinds: 6, goal: { 0: 20, 1: 26, ice: 32 }, map: ['#......#', '........', '11....11', '12....21', '12....21', '12....21', '22....22', '#1....1#'], wave: 3, stars: [7000, 8750] },
+  { moves: 20, kinds: 6, goal: { 2: 28, boot: 2, ice: 22 }, map: ['#b....b#', '........', '........', '........', '.11..11.', '.111111.', '.111111.', '#111111#'], wave: 3, stars: [7250, 7750] },
+  { moves: 22, kinds: 6, goal: { 1: 30, boot: 4, lily: 10 }, map: ['.b.bb.b.', '........', '........', '..o..o..', '..o..o..', '..o..o..', '..oooo..', '........'], wave: 3, stars: [7000, 8750] },
+  { moves: 19, kinds: 6, goal: { 0: 22, 1: 36, lily: 14 }, map: ['........', '........', 'oo....oo', '#o....o#', '#......#', 'ooo..ooo', '..o..o..', '........'], wave: 2, stars: [6250, 7000] },
 ];
 
 const col = i => i % W, row = i => i / W | 0, near = i => [[col(i) > 0, i - 1], [col(i) < W - 1, i + 1], [i >= W, i - W], [i < N - W, i + W]].filter(x => x[0]).map(x => x[1]);
@@ -50,6 +79,17 @@ function start(st, lv) {
       do st.b[i] = rnd(L.kinds); while (col(i) > 1 && st.b[i - 1] === st.b[i] && st.b[i - 2] === st.b[i] || row(i) > 1 && st.b[i - W] === st.b[i] && st.b[i - 2 * W] === st.b[i]);
     }
   } while (!movesOf(st.b).length);
+  st.wave = L.wave ? swell(st) : null;
+}
+// the next wave: which row it will shove one step along, which way, and in how many moves
+function swell(st) {
+  const rows = [...Array(H).keys()].filter(y => !st.b.slice(y * W, y * W + W).includes(HOLE));
+  return { row: rows[rnd(rows.length)], dir: rnd(2) ? 1 : -1, in: LEVELS[st.lv].wave };
+}
+function shove(st) {
+  const { row: y, dir } = st.wave, was = st.b.slice(y * W, y * W + W);
+  was.forEach((g, x) => { st.b[y * W + (x + dir + W) % W] = g; });   // what goes over one side comes back on the other
+  step(st, 'wave', { row: y, dir }); settle(st); st.wave = swell(st);
 }
 
 // lines of three or more of one lure
@@ -143,6 +183,7 @@ export function act(st, seat, a) {
     clear(st, p === q ? [x, y, ...st.b.keys()].filter(i => i === x || i === y || all(i)) : [fish, ...[...st.b.keys()].filter(i => st.b[i] === kind)], [], 1, fish); fall(st);
   }
   settle(st, [y, x]);
+  if (st.wave && st.moves && !won(st) && !--st.wave.in) shove(st);
   if (won(st) || !st.moves) {
     const w = won(st), spare = w ? st.moves * SPARE : 0; st.score += spare; st.end = { won: w, spare: st.moves, stars: w ? starsFor(st.lv, st.score) : 0 }; st.leave = '';
     step(st, 'end', { won: w, spare });
