@@ -1,4 +1,5 @@
 // The Stormglass screen. It stays up between updates and plays back what happened (st.ev) one step at a time.
+import { Feed } from './stormglass-feed.js';
 import { h, btn } from '../ui.js';
 import { asset } from '../assets.js';
 import { buzz } from '../sfx.js';
@@ -53,12 +54,12 @@ class Fight {
     this.L = side('l'); this.R = side('r');
     this.water = new Water(still()); this.gems = h('div', { class: 'sg-gems' }); this.mark = h('div', { class: 'sg-row' }); this.say = h('div', { class: 'sg-say', 'aria-live': 'polite' });
     this.board = h('div', { class: 'sg-board', onpointerdown: e => this.down(e), onpointermove: e => this.move(e), onpointerup: () => { this.drag = null; }, onpointercancel: () => { this.drag = null; } }, this.water.el, this.gems, this.water.front, this.mark, this.say);
-    this.bar = h('div', { class: 'sg-bar' }); this.quiet = !musicOn(); this.loops = new Loops(() => fightLoops(this.st, this.quiet ? 0 : this.st.done || this.st.end ? .07 : .17), () => this.root.isConnected);
+    this.bar = h('div', { class: 'sg-bar' }); this.quiet = !musicOn(); this.feed = new Feed(); this.loops = new Loops(() => fightLoops(this.st, this.quiet ? 0 : this.st.done || this.st.end ? .07 : .17), () => this.root.isConnected);
     this.next = h('div', { class: 'sg-next', 'aria-hidden': 'true' }); this.tip = h('div', { class: 'sg-tell' });
-    this.root = h('div', { class: 'sg' }, h('div', { class: 'so-night' }), ['l', 'r'].flatMap(s => [h('div', { class: `sg-low ${s}` }), h('div', { class: `sg-pan ${s}` })]), this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.next, this.board), this.R.head, this.R.fig, this.R.met, this.R.sp, this.tip);
+    this.root = h('div', { class: 'sg' }, h('div', { class: 'so-night' }), ['l', 'r'].flatMap(s => [h('div', { class: `sg-low ${s}` }), h('div', { class: `sg-pan ${s}` })]), this.L.head, this.L.fig, this.L.met, this.L.sp, h('div', { class: 'sg-mid' }, this.bar, this.next, this.board, this.feed.line), this.R.head, this.R.fig, this.R.met, this.R.sp, this.feed.el, this.tip);
   }
   update(st, ctx) {
-    const first = this.evn == null; this.ctx = ctx; if (first && !st.done && !st.end) setTimeout(() => this.root.isConnected && firstGuide(), 400); if (first && !still()) for (const f of st.f) prepare(f.kind, [...KIT(f).spells.map(s => s.id), ...(f.kind === 'baron' ? ['uncork'] : [])]); this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
+    const first = this.evn == null; this.ctx = ctx; this.feed.set(st, ctx); if (first && !st.done && !st.end) setTimeout(() => this.root.isConnected && firstGuide(), 400); if (first && !still()) for (const f of st.f) prepare(f.kind, [...KIT(f).spells.map(s => s.id), ...(f.kind === 'baron' ? ['uncork'] : [])]); this.loops.start(); this.root.classList.toggle('voy', !!st.voy);
     if (!first && st.evn === this.evn) { this.st = st; if (!this.busy) this.settle(); return; }
     const before = this.st; this.evn = st.evn; this.st = st;
     if (first && !st.intro) { this.night = st.night; this.shown = snap(st); this.who = this.leftOf(st); this.sync(st.b); this.settle(); if (first && st.done) this.kept = true; return; }
@@ -81,6 +82,7 @@ class Fight {
       up ? sockets(up) : null, N8 ? h('span', { class: 'in' }, `Drop ${Math.min(N8.drop, N8.drops)} of ${N8.drops}`) : st.tide && !st.tide[1] && !rows ? h('span', null, 'No tide here') : h('span', { class: rows ? 'in' : '' }, rows && !t && st.spring <= 0 ? 'The tide stays in' : st.spring > 0 ? 'Spring tide: double underwater' : rows ? `High tide: ${t} turn${t > 1 ? 's' : ''} left` : `Tide in ${t} turn${t > 1 ? 's' : ''}`),
       st.voy && !st.end && captain(st) === this.ctx.seat ? h('button', { class: 'sg-leave', title: 'Leave the fight', 'aria-label': 'Leave the fight', onclick: () => this.leave() }, h('i', null, '⚑'), h('b', null, 'Leave')) : null,
       noteBtn(h, this.quiet, () => this.hush())].filter(Boolean));
+    const sp = this.R.sp, last = sp.lastElementChild; this.feed.draw(this.root, last ? sp.offsetTop + sp.offsetHeight - 40 - last.offsetTop - last.offsetHeight - 6 : 0);
     const eyes = st.next && !st.end && !N8 && st.f[Math.max(0, this.ctx.seat)]?.k?.eyes; this.next.classList.toggle('on', !!eyes); if (eyes) this.next.replaceChildren(...st.next.map(g => piece(g)));
     this.root.classList.toggle('mine', mine);
   }
@@ -217,7 +219,7 @@ class Fight {
       if (!this.root.isConnected) return;
       foe = foeActs(st, e, foe); const t = ms(e) * slow(st, e, foe); if (e.night) this.night = e.night; if (e.k === 'lantern' || e.k === 'pay') this.x = e.x; else if (e.k === 'deal') this.x = 0;
       if (e.k === 'dawn') { await wait(500); await nightOver(this.root, this.over); this.night = null; }
-      this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7], gold: a[8] })); this.draw(); await wait(t);
+      this.feed.add(e, this.shown); this.show(e, t); this.shown = e.f.map(a => ({ hp: a[0], sh: a[1], m: a.slice(2, 6), bound: a[6], smoke: a[7], gold: a[8] })); this.draw(); await wait(t);
     }
     this.actor = null; this.act = '';
   }
