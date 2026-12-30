@@ -1,10 +1,12 @@
 // Loon Lake: what this device keeps. Five worms, one back every half hour, and the stars and best score of every level.
 const KEY = 'gn.loonlake';
-export const FULL = 5, WAIT = 30 * 60e3;
+export const FULL = 5, WAIT = 30 * 60e3, ADS = 5;   // ADS: how many worms a day come from watching
+// lure sets: the same six lures in another look, opened with stars. id is the folder their pictures are in
+export const SETS = [{ id: '', name: 'Shop bought', stars: 0 }, { id: 'wood', name: 'Hand carved', stars: 20 }];
 const num = (v, d) => Number.isFinite(v) ? v : d, rec = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 export function load(now = Date.now()) {
   let s; try { s = rec(JSON.parse(localStorage.getItem(KEY))); } catch { s = {}; }
-  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid };
+  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads) };
   if (o.at > now) o.at = now;   // the clock went back
   if (o.worms < FULL) { const back = Math.floor((now - o.at) / WAIT); if (back) { o.worms = Math.min(FULL, o.worms + back); o.at += back * WAIT; } }
   return o;
@@ -17,3 +19,7 @@ export function takeWorm() { const s = load(); if (!s.worms) return false; if (s
 export function winLevel(lv, stars, score, seed) { const s = load(), record = score > num(s.best[lv], 0); if (s.paid === seed) return { record: score === s.best[lv] }; s.paid = seed; s.worms = Math.min(FULL, s.worms + 1); s.stars[lv] = Math.max(num(s.stars[lv], 0), stars); if (record) s.best[lv] = score; store(s); return { record }; }
 export const reached = (s, all) => { let n = 0; while (n < all - 1 && s.stars[n]) n++; return n; };   // the furthest level open to play
 export const starTotal = s => Object.values(s.stars).reduce((a, b) => a + num(b, 0), 0);
+const today = () => new Date().toDateString();
+export const adsLeft = (s = load()) => ADS - (s.ads.day === today() ? num(s.ads.n, 0) : 0);
+export function adWorm() { const s = load(), left = adsLeft(s); if (left <= 0 || s.worms >= FULL) return false; s.ads = { day: today(), n: ADS - left + 1 }; s.worms++; store(s); return true; }
+export const pickLures = id => store({ ...load(), lure: id });
