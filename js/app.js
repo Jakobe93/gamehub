@@ -27,8 +27,8 @@ const BOT_NAMES = ['Ada', 'Bolt', 'Cleo', 'Dex', 'Echo', 'Fizz', 'Gus', 'Halo'];
 const LEVELS = ['Easy', 'Normal', 'Hard', 'Expert', 'Godlike'];
 const seatInfo = p => ({ name: p.name, bot: !!p.bot, ...(p.bot ? { level: p.level || 2 } : {}) });
 const MAX_SEATS = 6;
-export const BUILD = '1.72.0'; // must match tools/version.json (sim.mjs checks)
-export const APP_VERSION = 61; // bump when the rules or messages change, so mixed versions can't share a room
+export const BUILD = '1.73.0'; // must match tools/version.json (sim.mjs checks)
+export const APP_VERSION = 62; // bump when the rules or messages change, so mixed versions can't share a room
 
 // ---------- app state ----------
 const S = {
@@ -48,7 +48,7 @@ const closeView = () => { if (S.rtView) { S.rtView.destroy(); S.rtView = null; S
 const screen = (...kids) => { closeView(); unlock(); root.classList.remove('wide', 'rtmode', 'ingame', 'launch'); root.replaceChildren(...kids); window.scrollTo(0, 0); };
 
 // ---------- home: the launcher ----------
-const CREDITS = 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Font Rajdhani (OFL). Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.';
+const CREDITS = 'Icons from game-icons.net by Lorc, Delapouite and contributors (CC BY 3.0). Card faces from @letele/playing-cards (CC0). Chess pieces by Colin M.L. Burnett (BSD). Chess engine Stockfish (GPLv3). 3D drawing by three.js (MIT); 3D models by Quaternius (CC0). Online rooms by PeerJS (MIT). Fonts Rajdhani, Lilita One and Fredoka (OFL). Loon Lake\'s art made in Blender. Sound effects and all painted art (card backs, chips, table felt, board woods and marble, Mahjong table, Fleet ships and ocean, Snake Pit arena, Conquest map, Sus Station, the carved chess set, Star Swarm\'s ships, aliens, bosses and space, the Air Hockey tables, the Blockfall gems and city skyline, the pool tables and cues, the shuffleboard tables and weights, the Nine Pots board, the Pop Shot bubbles, launchers and worlds, the Dash Run runner, bosses, obstacles and worlds, the home banner and app icon) made with ElevenLabs.';
 const start = (id, f) => askName(launchApp, () => { pendingGame = id || null; f(); });
 const launchApp = {
   root, me, build: BUILD, credits: CREDITS, screen,
@@ -213,7 +213,7 @@ function lobby() {
   show(h('div', { class: 'gp', role: 'dialog', 'aria-modal': 'true', 'aria-label': game ? m.name : `Room ${S.code}` }, headEl(game && (fam ? fam.name : m.name), m?.id, close, host && S.mode === 'host' ? h('button', { class: 'gp-swap', onclick: () => { S.picking = true; lobby(); } }, 'Change game') : null),
     h('div', { class: 'gp-body' }, h('div', { class: 'gp-set' }, settings || h('p', { class: 'gp-blurb' }, 'The host is picking a game.')),
       h('div', { class: 'gp-who' }, S.code ? [h('h3', null, 'Room code'), h('div', { class: 'gp-code' }, h('b', { class: 'code-big' }, S.code), h('button', { onclick: shareCode }, 'Share'))] : null, h('h3', null, `Players, ${n} of ${most}`), S.players.map(seat), adds)),
-    h('div', { class: 'gp-foot' }, S.mode === 'local' ? h('button', { class: 'gp-net', onclick: () => { pendingGame = backTo = S.gameId; startHost(); } }, 'Play online with friends') : h('p', null, S.mode === 'host' ? 'Friends type the code into Join on their launcher.' : ['Waiting for the host to start. ', h('span', { id: 'netstat', class: 'bad' })]),
+    h('div', { class: 'gp-foot' }, S.mode === 'local' && m?.max === 1 ? h('p', null, 'For one player') : S.mode === 'local' ? h('button', { class: 'gp-net', onclick: () => { pendingGame = backTo = S.gameId; startHost(); } }, 'Play online with friends') : h('p', null, S.mode === 'host' ? 'Friends type the code into Join on their launcher.' : ['Waiting for the host to start. ', h('span', { id: 'netstat', class: 'bad' })]),
       problem && !(host && short && bots) ? h('p', { class: 'why' }, problem) : null, go)));
 }
 function headEl(title, id, ...btns) {
@@ -459,7 +459,7 @@ function topBar(game) {
   return h('div', { class: 'topbar' },
     h('button', { class: 'btn small', onclick: () => {
       if (S.mode === 'client') { modal('Leave the game?', 'You can rejoin with the same code.', [['Stay', null], ['Leave', home, 'danger']]); return; }
-      modal('End this game?', `${S.live?.view?.voy ? 'Your voyage is saved: levels, gold, gear and stars. A fight you are in the middle of is not. ' : ''}${S.mode === 'local' ? 'You go back to the game\'s setup.' : 'Everyone goes back to the room.'}`, [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
+      modal('End this game?', `${S.live?.view?.leave || ''}${S.live?.view?.voy ? 'Your voyage is saved: levels, gold, gear and stars. A fight you are in the middle of is not. ' : ''}${S.mode === 'local' ? 'You go back to the game\'s setup.' : 'Everyone goes back to the room.'}`, [['Keep playing', null], ['Back to lobby', () => { S.session.stop(); S.session = null; S.live = null; clearResume(); refresh(); }, 'danger']]);
     } }, S.mode === 'client' ? 'Leave' : 'Lobby'),
     h('div', { class: 'title' }, iconEl(game.meta.id), game.meta.name),
     h('div', { class: 'row' }, h('button', { class: 'btn small ico', title: 'Sound', onclick: e => { setMuted(!isMuted()); e.currentTarget.replaceChildren(uiIcon(isMuted() ? 'mute' : 'sound')); if (!isMuted()) sfx('turn'); } }, uiIcon(isMuted() ? 'mute' : 'sound')),

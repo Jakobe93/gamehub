@@ -19,9 +19,9 @@ const membersOf = id => { const f = FAMILY_OF[id]; return f ? f.games.map(([i]) 
 export const nameOf = id => FAMILY_OF[id]?.name || GAMES[id].meta.name;
 const blurbOf = id => FAMILY_OF[id]?.blurb || GAMES[id].meta.blurb;
 const catName = id => CATS.find(([k]) => k === GAMES[id].meta.cat)?.[1] || '';
-export const span = id => { const m = membersOf(id).map(i => GAMES[i].meta), a = Math.min(...m.map(x => x.min)), b = Math.max(...m.map(x => x.max)); return a === b ? `${a} players` : `${a} to ${b} players`; };
+export const span = id => { const m = membersOf(id).map(i => GAMES[i].meta), a = Math.min(...m.map(x => x.min)), b = Math.max(...m.map(x => x.max)); return a === b ? `${a} player${a > 1 ? 's' : ''}` : `${a} to ${b} players`; };
 // how far down each wide picture its subject sits, so a thin strip of it shows the right part
-const FOCUS = { holdem: 46, sketchy: 55, dustup: 15, dashrun: 14, bubbles: 22, ninepots: 48, shuffle: 60, pool: 42, airhockey: 42, checkers: 26, megacheckers: 45, chinesecheckers: 38, mahjong: 50, susstation: 10, conquest: 36, snakepit: 8, fleet: 24, dominoes: 50, landlord: 36, wordsmith: 62, blackjack: 60, fivedice: 42, clash: 10, cribbage: 72, euchre: 62, hearts: 40, spades: 24, durak: 18, liars: 58, craps: 18, spywords: 18, trivia: 44, farkle: 68, tictactoe: 42, drawpoker: 46, connect4: 55, backgammon: 45, blockfall: 24 };
+const FOCUS = { loonlake: 72, holdem: 46, sketchy: 55, dustup: 15, dashrun: 14, bubbles: 22, ninepots: 48, shuffle: 60, pool: 42, airhockey: 42, checkers: 26, megacheckers: 45, chinesecheckers: 38, mahjong: 50, susstation: 10, conquest: 36, snakepit: 8, fleet: 24, dominoes: 50, landlord: 36, wordsmith: 62, blackjack: 60, fivedice: 42, clash: 10, cribbage: 72, euchre: 62, hearts: 40, spades: 24, durak: 18, liars: 58, craps: 18, spywords: 18, trivia: 44, farkle: 68, tictactoe: 42, drawpoker: 46, connect4: 55, backgammon: 45, blockfall: 24 };
 export const cover = id => asset(`assets/covers/${id === 'chinesecheckers' ? 'checkers' : id}.webp`), wide = id => asset(`assets/covers/wide-${id}.webp`);
 export const banner = (id, over = '') => ({ backgroundImage: `${over}url("${wide(id)}")`, backgroundPosition: `right ${FOCUS[id] ?? 31}%` });
 
@@ -110,8 +110,8 @@ export function createLauncher(app) {
       const record = rec.length ? rec.map(r => kv(...r)) : kv('Nothing yet. Play a game and it shows up here.');
       const top = h('div', { class: 'ln-pic page', 'data-id': id, style: banner(fam ? fam.games[0][0] : id, 'linear-gradient(0deg,rgba(7,8,12,.95),transparent 60%),linear-gradient(90deg,rgba(5,6,10,.85),transparent 60%),') },
         h('div', { class: 'in' }, h('div', { class: 'ln-k' }, catName(id)), h('h1', null, nameOf(id)), h('p', null, blurbOf(id)),
-          h('div', { class: 'row' }, act('Play', () => play(id), 'go'), act([h('span', { class: 'lg' }, 'Host a room for friends'), h('span', { class: 'sm' }, 'Host a room')], () => app.host(id)), h('button', { class: 'ln-bt star' + (isFav(id) ? ' on' : ''), 'aria-pressed': String(isFav(id)), 'aria-label': 'Favourite', title: 'Favourite', onclick: () => toggleFav(id) }, svg(ICON.unlocks)))));
-      const facts = panel('Details', '', kv('Players', span(id).replace(' players', '')), kv('Bots', m.bots === false ? 'No, people only' : m.levels ? 'Yes, five levels' : 'Yes'), kv('Online', 'With a room code'), fam ? kv('Versions', fam.games.map(x => x[1]).join(', ')) : null);
+          h('div', { class: 'row' }, act('Play', () => play(id), 'go'), m.max === 1 ? null : act([h('span', { class: 'lg' }, 'Host a room for friends'), h('span', { class: 'sm' }, 'Host a room')], () => app.host(id)), h('button', { class: 'ln-bt star' + (isFav(id) ? ' on' : ''), 'aria-pressed': String(isFav(id)), 'aria-label': 'Favourite', title: 'Favourite', onclick: () => toggleFav(id) }, svg(ICON.unlocks)))));
+      const facts = panel('Details', '', kv('Players', span(id).replace(/ players?$/, '')), m.max === 1 ? null : kv('Bots', m.bots === false ? 'No, people only' : m.levels ? 'Yes, five levels' : 'Yes'), m.max === 1 ? null : kv('Online', 'With a room code'), fam ? kv('Versions', fam.games.map(x => x[1]).join(', ')) : null);
       const shots = h('div', { class: 'ln-shots' }, (ONE_SHOT.has(id) ? [1] : [1, 2]).map(i => h('img', { src: `assets/shots/${id}-${i}.webp`, alt: `${nameOf(id)}, picture ${i}`, loading: 'lazy', onclick: ev => look(ev.target.src), onerror: ev => ev.target.remove() })));
       const page = {
         overview: () => [h('div', { class: 'ln-two' }, h('div', null, shots, news ? panel('What\'s new', news[0], news[1].map(l => kv(l))) : null), h('div', null, panel('Your record', '', record), facts))],
@@ -178,7 +178,7 @@ export function createLauncher(app) {
   function openMenu(e, id) {
     closeMenu();
     const item = (n, f) => h('button', { onclick: () => { closeMenu(); f(); } }, n);
-    menu = h('div', { class: 'ln-menu', role: 'menu' }, item('Play', () => play(id)), item('Host a room', () => app.host(id)), item('Game page', () => openGame(id)), item(isFav(id) ? 'Remove from favourites' : 'Add to favourites', () => toggleFav(id)),
+    menu = h('div', { class: 'ln-menu', role: 'menu' }, item('Play', () => play(id)), GAMES[id]?.meta.max === 1 ? null : item('Host a room', () => app.host(id)), item('Game page', () => openGame(id)), item(isFav(id) ? 'Remove from favourites' : 'Add to favourites', () => toggleFav(id)),
       playedOf(id).t ? item('Forget when I played it', () => { const all = json(PLAYED, {}); for (const i of membersOf(id)) if (all[i]) all[i].t = 0; put(PLAYED, JSON.stringify(all)); draw(); }) : null);
     document.body.append(menu);
     menu.style.left = Math.min(e.clientX, innerWidth - menu.offsetWidth - 8) + 'px'; menu.style.top = Math.min(e.clientY, innerHeight - menu.offsetHeight - 8) + 'px';

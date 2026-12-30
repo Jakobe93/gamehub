@@ -1,0 +1,15 @@
+// Loon Lake: match fishing lures up a chain of northern lakes. Rules and levels in loonlake-core.js, the screen in loonlake-view.js.
+import { act, bot, setup, LEVELS } from './loonlake-core.js';
+import { render } from './loonlake-view.js';
+
+export default {
+  meta: { wide: true, id: 'loonlake', name: 'Loon Lake', min: 1, max: 1, blurb: `Match shiny lures up a chain of northern lakes. ${LEVELS.length} levels, five worms, and a loon who has seen it all.`,
+    rules: `<b>Your move:</b> swap two lures side by side to line up three or more of a kind. Drag one, or tap one and then its neighbour. A swap has to make a match.<br><br>
+<b>To clear a level,</b> bring in everything on the sign before you run out of moves. Bigger hauls and chains score more, and so does every move you have left. The score earns two or three stars.<br><br>
+<b>Four in a line</b> makes a rainbow trout. Swap it with a lure to reel in every one of that kind. Swap two trout together to clear the lot.<br><br>
+<b>Lily pads</b> can’t be swapped. Match lures right beside them. <b>Ice</b> cracks when the lure on top is matched, and thick ice takes two. <b>Old boots</b> have to sink to the bottom of the board.<br><br>
+<b>Worms:</b> a level costs one, and you get it back when you win. You have five, and one comes back every 30 minutes. Your worms, stars and best scores are kept on this device.` },
+  setup,
+  turn: st => st.done ? [] : [0],
+  act, bot, render,
+};
