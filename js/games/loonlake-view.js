@@ -17,6 +17,7 @@ const SND = { swap: ['bub-tap1', .5], no: ['golf-wall1', .5], pop1: ['bub-pop1',
 const snd = (k, rate = 1) => playSound(SND[k][0], { vol: SND[k][1], rate });
 const bg = n => ({ backgroundImage: `url("${pic(n)}")` });
 const button = (label, on, color = 'green', cls = '') => h('button', { class: 'loon-btn ' + cls, style: bg('b_' + color), onclick: on, disabled: !on }, h('span', null, label));
+const SWIMS = new Set(['loon', 'sup', 'woods']);   // where a loon belongs: not on the ice, and not in Scotland
 const PAGE = 20, dayName = n => new Date(2026, 11, 30 + n).toLocaleDateString('en-CA', { weekday: 'long', day: 'numeric', month: 'long' }), midnight = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; };
 const clock = ms => { const s = Math.ceil(ms / 1000); const two = n => String(n).padStart(2, '0'); return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
 // all: what the level asked for, so the ring round each goal can fill as it is brought in
@@ -52,7 +53,7 @@ export class Lake {
   }
   update(st, ctx) {
     this.st = st; this.ctx = ctx;
-    if (st.lv == null) { if (this.mode !== 'map') this.map(); return; }
+    if (st.lv == null) { if (!this.mode) this.title(); else if (this.mode === 'level') this.map(); return; }
     if (st.run !== this.run) { this.level(); this.evn = st.evn; return; }
     if (st.evn !== this.evn) { this.evn = st.evn; this.play(st.ev); }
   }
@@ -66,12 +67,21 @@ export class Lake {
   // the Game Night bar is hidden in this game, so its buttons are pressed from here
   pause() {
     const bar = [...document.querySelectorAll('.topbar .btn')], inLevel = this.st.lv != null && !this.st.end, sound = button('', () => { setMuted(!isMuted()); say(); if (!isMuted()) snd('tap'); }, 'blue', 'low'), say = () => { sound.firstChild.textContent = isMuted() ? 'Sound: off' : 'Sound: on'; }; say();
-    this.open(h('h3', null, 'Paused'), button(inLevel ? 'Keep fishing' : 'Back to the map', () => this.close()), sound, button('How to play', () => bar.at(-1).click(), 'blue', 'low'), inLevel ? button('Leave the level', () => this.quit(), 'blue', 'low') : null, button('Game Night', () => bar[0].click(), 'blue', 'low'));
+    this.open(h('h3', null, 'Paused'), button(inLevel ? 'Keep fishing' : this.mode === 'title' ? 'Back' : 'Back to the map', () => this.close()), sound, button('How to play', () => bar.at(-1).click(), 'blue', 'low'), inLevel ? button('Leave the level', () => this.quit(), 'blue', 'low') : null, button('Game Night', () => bar[0].click(), 'blue', 'low'));
   }
   worms() {
     const s = load(), t = nextIn(s); if (this.bait) this.bait.replaceChildren(img('worm'), h('b', { 'aria-label': `${s.worms} of ${FULL} worms` }, String(s.worms)), h('small', null, t ? `next in ${clock(t)}` : 'full'));
     if (this.timer) { if (s.worms && this.outOpen) this.close(); else this.timer.textContent = clock(this.tomorrow ? midnight() : t); }
   }
+
+  // ---------- the title screen ----------
+  title() {
+    this.mode = 'title'; const { lake } = this, s = load(), fresh = s.day.n !== dayNo(); this.root.className = 'loon at-title';
+    this.root.replaceChildren(...this.backs(lake), h('h2', null, img('logo', '', 'Reel Lakes')), ...SWIMS.has(lake.id) ? [img('loon-lake', 'swims')] : [], h('div', { class: 'loon-top' }, this.pauseBtn()),
+      h('div', { class: 'loon-start' }, h('div', { class: 'row' }, this.wormBar(), h('div', { class: 'loon-bar' }, h('i', null, '★'), h('b', { 'aria-label': `${starTotal(s)} stars` }, String(starTotal(s))))),
+        button('Play', () => { snd('tap'); this.map(); }), h('p', null, `${lake.name} · Level ${reached(s, lake) + 1}`), h('div', { class: 'daily' }, button('Daily Catch', () => this.day(), 'blue'), fresh ? h('i') : null))); this.worms();
+  }
+  backs(lake) { return [h('div', { class: 'loon-back wide', style: bg('back-' + lake.id) }), h('div', { class: 'loon-back tall', style: bg(`back-${lake.id}-tall`) })]; }
 
   // ---------- the map ----------
   map() {
@@ -120,7 +130,7 @@ export class Lake {
   day() {
     const n = dayNo(), s = load(), run = dayRun(s, n), { L } = find('day' + n), fished = s.day.n === n, end = s.day.end; snd('tap');
     this.open(h('h3', null, 'Daily Catch'), h('p', null, dayName(n)), ...fished ? [end?.won ? [starRow(end.stars), h('p', { class: 'big' }, end.score.toLocaleString())] : h('p', { class: 'tip' }, end ? 'It got away today.' : 'You left before the end today.'), h('p', null, 'Next one in ', h('b', { class: 'time' }))] : [h('p', { class: 'tip' }, 'The same lures for everybody, one go a day. It costs no worm, and a win earns you one.'), h('p', null, `Bring in these in ${L.moves} moves`), h('div', { class: 'loon-goals' }, goalEls(L.goal))],
-      run > 1 ? h('p', { class: 'best' }, `${run} days in a row`) : null, fished ? end?.won ? button('Share', () => this.share(n, end)) : null : button('Cast off', () => { if (startDay(n)) { this.close(); this.ctx.send({ type: 'play', lv: 'day' + n }); } }), button('Back to the map', () => this.close(), 'blue', 'low'));
+      run > 1 ? h('p', { class: 'best' }, `${run} days in a row`) : null, fished ? end?.won ? button('Share', () => this.share(n, end)) : null : button('Cast off', () => { if (startDay(n)) { this.close(); this.ctx.send({ type: 'play', lv: 'day' + n }); } }), button(this.mode === 'title' ? 'Back' : 'Back to the map', () => this.close(), 'blue', 'low'));
     if (fished) { this.tomorrow = true; this.timer = this.sheet.querySelector('.time'); this.worms(); }
   }
   share(n, { stars, score }) {
@@ -159,7 +169,7 @@ export class Lake {
     this.deep = h('div', { class: 'loon-next deep' }); this.board = h('div', { class: 'loon-board', style: bg('frame') }, h('div', { class: 'loon-in' }, under, this.next, this.grid, this.marks, this.deep, this.fx));
     this.goals = h('div', { class: 'loon-goals' }); this.moves = h('b'); this.score = h('b'); this.fill = h('i'); this.tip = h('p', null, this.saying());
     this.meter = h('div', { class: 'loon-meter' }, this.fill, h('u', { class: 'clear', style: { left: '9%' } }, '★'), L.stars.map(n => h('u', { style: { left: `${this.along(n)}%` }, 'data-at': n }, '★')));
-    this.root.replaceChildren(h('div', { class: 'loon-back wide', style: bg('back-' + lake.id) }), h('div', { class: 'loon-back tall', style: bg(`back-${lake.id}-tall`) }),
+    this.root.replaceChildren(...this.backs(lake),
       h('div', { class: 'loon-top' }, this.pauseBtn(), h('div', { class: 'loon-name' }, h('h2', null, no), h('p', null, day ? dayName(nth) : lake.name)), this.wormBar()),
       h('div', { class: 'loon-side' }, h('div', { class: 'loon-wood tall', style: bg('sign') }), h('div', { class: 'loon-wood wide', style: bg('plate') }),
         h('h3', null, no), this.goals, h('div', { class: 'loon-moves', style: bg('hud') }, this.moves, h('small', null, 'moves')), h('div', { class: 'loon-score' }, this.score, this.meter)),
