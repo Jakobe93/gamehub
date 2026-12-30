@@ -57,7 +57,38 @@ export const FOES = {
   baron: { name: 'The Rum Baron', hp: 120, voyage: true, line: 'He owns the bar, the bay and the bottle.', spells: [
     { id: 'blunder', name: 'Blunderbuss', cost: [0, 0, 0, 9], text: '13 damage.' }, { id: 'round', name: 'Another Round', cost: [9, 0, 0, 0], text: 'Heals 10.' }, { id: 'parrot', name: 'Fetch, Admiral', cost: [0, 7, 0, 0], text: 'The parrot steals 5 from your fullest meter.' }] },
 };
-export const KIT = f => { const k = (f.foe ? FOES : HEROES)[f.kind]; return f.k?.extra?.length ? { ...k, spells: [...k.spells, ...f.k.extra.map(id => EXTRA[id])] } : k; };
+// what a sailor learns on the voyage, on top of the four above: some by levelling up, one from every enemy the first time it is beaten
+export const LEARN = {
+  lamplighter: [
+    { id: 'cinder', lv: 3, name: 'Cinder Rain', cost: [8, 0, 0, 0], text: 'Burn 7 pieces at random and take them.', icon: 0 },
+    { id: 'house', lv: 6, name: 'Lighthouse', cost: [6, 0, 5, 0], text: '8 damage, and 8 shield.', icon: 6 },
+    { id: 'wild', lv: 9, name: 'Wildfire', cost: [14, 0, 0, 4], text: 'Burn a row you choose and the one below it, and take everything in them.', pick: 'row', rows: 2, icon: 7 }],
+  harpooner: [
+    { id: 'barb', lv: 3, name: 'Barbed Line', cost: [0, 0, 0, 9], text: '9 damage, and steal 3 from their fullest meter.', icon: 4 },
+    { id: 'stand', lv: 6, name: 'Stand Fast', cost: [0, 0, 8, 0], text: '10 shield, and heal 6.', icon: 6 },
+    { id: 'whale', lv: 9, name: 'White Whale', cost: [0, 0, 0, 17], text: '26 damage.', icon: 7 }],
+  tidecaller: [
+    { id: 'rip', lv: 3, name: 'Riptide', cost: [0, 9, 0, 0], text: 'Take everything in the bottom row.', icon: 1 },
+    { id: 'mist', lv: 6, name: 'Sea Mist', cost: [0, 7, 4, 0], text: '8 damage, and the next hit on you misses.', icon: 6 },
+    { id: 'wave', lv: 9, name: 'Tidal Wave', cost: [0, 13, 0, 0], text: '16 damage, and water covers six rows for this turn and the next.', icon: 7 }],
+  smuggler: [
+    { id: 'short', lv: 3, name: 'Short Change', cost: [0, 6, 0, 0], text: 'Every Float on the board turns into a coin.', icon: 5 },
+    { id: 'dash', lv: 6, name: 'Cut and Run', cost: [0, 0, 0, 11], text: '9 damage, and you keep your turn.', free: true, icon: 3 },
+    { id: 'clean', lv: 9, name: 'Clean Sweep', cost: [0, 0, 5, 11], text: '10 damage, and steal 3 from every one of their meters.', icon: 5 }],
+};
+export const TRICKS = {
+  pike: { id: 'jab', name: 'Pike Jab', cost: [0, 0, 0, 7], text: '9 damage.' }, siren: { id: 'lure', name: 'Lure', cost: [6, 0, 0, 0], text: 'Steal 6 from their fullest meter.' },
+  boiler: { id: 'spill', name: 'Boil Over', cost: [0, 6, 0, 0], text: 'Every Tide on the board turns into Lamp.' }, bellman: { id: 'toll', name: 'Toll the Bell', cost: [0, 0, 0, 9], text: '9 damage, and they lose 3 from every meter.' },
+  brute: { id: 'crust', name: 'Fresh Crust', cost: [0, 0, 7, 0], text: '14 shield.' }, eel: { id: 'arc', name: 'Arc', cost: [0, 0, 0, 12], text: '15 damage that ignores shields.' },
+  baron: { id: 'parrot', name: 'Fetch, Admiral', cost: [0, 7, 0, 0], text: 'The parrot steals 5 from their fullest meter, and you keep your turn.', free: true },
+};
+for (const k in TRICKS) TRICKS[k].face = k;
+// everything a sailor could ever carry; four at a time
+export const book = hero => [...HEROES[hero].spells, ...LEARN[hero], ...Object.values(TRICKS)];
+export const KIT = f => {
+  const k = (f.foe ? FOES : HEROES)[f.kind], own = f.kit ? f.kit.map(id => book(f.kind).find(s => s.id === id)) : k.spells;
+  return f.kit || f.k?.extra?.length ? { ...k, spells: [...own, ...(f.k?.extra || []).map(id => EXTRA[id])] } : k;
+};
 // a spell's text with the damage it really does: levels and a bigger crew change it
 export const textOf = (f, s) => s.text.replace(/(\d+) damage/, (_, n) => `${Math.round((+n + (s.once ? 0 : f.k?.spell || 0)) * (f.pow || 1))} damage`);
 export const can = (f, s, m = f.m) => !s.cost.some((c, i) => m[i] < c) && !(s.once && f.used?.includes(s.id));
@@ -142,7 +173,7 @@ function sail(st, stop) {
   const n = st.p.length, lv = st.voy.crew[captain(st)].lv, builds = st.p.map((p, i) => st.voy.crew[i] || handOf(st.voy.hands[i], lv));
   Object.assign(st, { b: fresh(), t: 0, spring: 0, turn: captain(st), ev: [], done: null, end: null, phase: 'fight', foe: s.foe, uncorked: false, odd: s.odd || null, night: null, next: Array.from({ length: W }, () => rnd(7)), ai: s.ai, twist: { mist: s.mist, burn: s.burn, coins: s.coins, boss: s.boss }, tide: s.tide || null, intro: true });
   Object.assign(st.voy, { stop, id: Date.now() + rnd(1000), roll: Math.random() });
-  st.f = st.p.map((p, i) => { const b = builds[i], k = modsOf(b), f = fighter(p.name, b.hero, HEROES[b.hero].hp + k.hp); f.k = k; f.lv = b.lv; f.m = k.start.map(v => Math.max(0, Math.min(CAP, v))); if (b.hero === 'tidecaller') f.m[TIDE] = Math.min(CAP, f.m[TIDE] + 5); f.sh = k.sh || 0; f.smoke = !!k.smoke; return f; });
+  st.f = st.p.map((p, i) => { const b = builds[i], k = modsOf(b), f = fighter(p.name, b.hero, HEROES[b.hero].hp + k.hp); f.k = k; f.lv = b.lv; f.kit = b.kit; f.m = k.start.map(v => Math.max(0, Math.min(CAP, v))); if (b.hero === 'tidecaller') f.m[TIDE] = Math.min(CAP, f.m[TIDE] + 5); f.sh = k.sh || 0; f.smoke = !!k.smoke; return f; });
   const foe = fighter(s.title || FOES[s.foe].name, s.foe, crewHp(s.hp, n), true); foe.pow = s.pow * (1 + .12 * (n - 1)); st.f.push(foe); st.aim = rnd(n);
   if (st.f.some(f => f.k.clock)) { const [low, high, rows] = st.tide || [LOW, HIGH, ROWS]; if (low && high) st.tide = [Math.max(1, low - 1), high + 1, rows]; }
   if (st.f.some(f => f.k.orb)) st.b[(H - 1 - ROWS) * W + 3] = ORB;
@@ -233,6 +264,7 @@ function drift(st) {
 // fresh glass, with everything odd left where it was
 function stirred(b) { for (;;) { const c = fresh(); b.forEach((g, i) => { if (g > ORB) c[i] = g; }); if (!groups(c).length) return c; } }
 function change(st, from, to) { const cells = []; st.b.forEach((g, i) => { if (g === from) { st.b[i] = to; cells.push(i); } }); step(st, 'turn', { cells, b: st.b.slice() }); }
+export const pairOf = row => Math.min(row, H - 2);   // Wildfire takes the row you choose and the one under it
 function cast(st, who, id, a = {}) {
   const f = st.f[who], s = KIT(f).spells.find(x => x.id === id), to = target(st, who); if (!s) fail('No such spell');
   if (st.night) fail('Abilities can wait until morning');
@@ -241,15 +273,19 @@ function cast(st, who, id, a = {}) {
   if (s.pick === 'gem' && !(Number.isInteger(a.i) && st.b[a.i] != null && st.b[a.i] < ORB && st.b[a.i] !== ANCHOR)) fail('Pick a colour to melt');
   s.cost.forEach((c, i) => { f.m[i] -= c; }); if (s.once) (f.used ||= []).push(s.id); else f.n.casts++;
   step(st, 'cast', { who, id, name: s.name, to }); say(st, `${f.name}: ${s.name}`);
-  const row = r => Array.from({ length: W }, (_, x) => r * W + x).filter(i => st.b[i] <= HOT), D = {
-    swing: () => hurt(st, who, to, 10), burn: () => take(st, who, row(a.row), 7), oilskin: () => { f.sh = Math.min(30, f.sh + 12); step(st, 'shield', { who, n: 12 }); }, flare: () => hurt(st, who, to, 16, { pierce: true }),
+  const row = r => Array.from({ length: W }, (_, x) => r * W + x).filter(i => st.b[i] <= HOT), shield = n => { f.sh = Math.min(30, f.sh + n); step(st, 'shield', { who, n }); }, smoke = () => { f.smoke = true; step(st, 'smoke', { who }); }, flood = () => { st.spring = 2; step(st, 'tide', { rows: waterRows(st) }); }, D = {
+    swing: () => hurt(st, who, to, 10), burn: () => take(st, who, row(a.row), 7), oilskin: () => shield(12), flare: () => hurt(st, who, to, 16, { pierce: true }),
     harpoon: () => hurt(st, who, to, 12), broadside: () => hurt(st, who, to, 8 + 4 * st.b.filter((g, i) => g === ANCHOR && wet(st, i)).length), haul: () => change(st, COIN, ANCHOR), blubber: () => heal(st, who, 14),
-    spring: () => { st.spring = 2; step(st, 'tide', { rows: waterRows(st) }); }, undertow: () => hurt(st, who, to, 8 + 3 * waterRows(st)), mend: () => heal(st, who, 12), bind: () => bind(st, to),
-    pick: () => steal(st, who, to, 4), blades: () => { hurt(st, who, to, 6); hurt(st, who, to, 6); }, smoke: () => { f.smoke = true; step(st, 'smoke', { who }); }, melt: () => change(st, st.b[a.i], ANCHOR),
-    crush: () => hurt(st, who, to, 12), crust: () => { f.sh = Math.min(30, f.sh + 14); step(st, 'shield', { who, n: 14 }); }, toll: () => { hurt(st, who, to, 9); for (let c = 0; c < 4; c++) gain(st.f[to], c, -3); step(st, 'drain', { to }); }, drag: () => bind(st, to),
-    lure: () => steal(st, who, to, 6), bite: () => { hurt(st, who, to, 11); heal(st, who, 8); }, arc: () => hurt(st, who, to, 15, { pierce: true }), surge: () => { st.spring = 2; step(st, 'tide', { rows: waterRows(st) }); }, shed: () => heal(st, who, 14),
-    jab: () => hurt(st, who, to, 9), whistle: () => { f.sh = Math.min(30, f.sh + 10); step(st, 'shield', { who, n: 10 }); }, steam: () => hurt(st, who, to, 10), spill: () => change(st, TIDE, LAMP),
+    spring: flood, undertow: () => hurt(st, who, to, 8 + 3 * waterRows(st)), mend: () => heal(st, who, 12), bind: () => bind(st, to),
+    pick: () => steal(st, who, to, 4), blades: () => { hurt(st, who, to, 6); hurt(st, who, to, 6); }, smoke, melt: () => change(st, st.b[a.i], ANCHOR),
+    crush: () => hurt(st, who, to, 12), crust: () => shield(14), toll: () => { hurt(st, who, to, 9); for (let c = 0; c < 4; c++) gain(st.f[to], c, -3); step(st, 'drain', { to }); }, drag: () => bind(st, to),
+    lure: () => steal(st, who, to, 6), bite: () => { hurt(st, who, to, 11); heal(st, who, 8); }, arc: () => hurt(st, who, to, 15, { pierce: true }), surge: flood, shed: () => heal(st, who, 14),
+    jab: () => hurt(st, who, to, 9), whistle: () => shield(10), steam: () => hurt(st, who, to, 10), spill: () => change(st, TIDE, LAMP),
     blunder: () => hurt(st, who, to, 13), round: () => heal(st, who, 10), parrot: () => steal(st, who, to, 5), pistol: () => hurt(st, who, to, 12), flask: () => heal(st, who, 15), longshot: () => hurt(st, who, to, 20), cask: () => heal(st, who, 26),
+    cinder: () => { const left = st.b.map((_, i) => i).filter(i => st.b[i] <= HOT); take(st, who, Array.from({ length: 7 }, () => left.splice(rnd(left.length), 1)[0]), 7); }, house: () => { hurt(st, who, to, 8); shield(8); }, wild: () => { const r = pairOf(a.row); take(st, who, [...row(r), ...row(r + 1)], 7); },
+    barb: () => { hurt(st, who, to, 9); steal(st, who, to, 3); }, stand: () => { shield(10); heal(st, who, 6); }, whale: () => hurt(st, who, to, 26),
+    rip: () => take(st, who, row(H - 1), 7), mist: () => { hurt(st, who, to, 8); smoke(); }, wave: () => { flood(); hurt(st, who, to, 16); },
+    short: () => change(st, FLOAT, COIN), dash: () => hurt(st, who, to, 9), clean: () => { hurt(st, who, to, 10); for (let c = 0; c < 4; c++) { const n = Math.min(3, st.f[to].m[c]); if (n) { gain(st.f[to], c, -n); gain(f, c, n); step(st, 'steal', { who, to, c, n }); } } },
   };
   st.boost = s.once ? 0 : f.k.spell || 0; D[id](); st.boost = 0;
   const extra = settle(st, who);
@@ -381,13 +417,17 @@ function peek(st, who, i, j) {
 }
 function spellWorth(st, who, s) {
   const f = st.f[who], v = st.f[target(st, who)], rows = waterRows(st), kill = (n, p) => n * 1.35 + (n >= v.hp + (p ? 0 : v.sh) ? 500 : 0) + (v.smoke ? -n : 0), full = Math.max(...v.m), hurtBy = f.max - f.hp;
+  const rowWorth = r => { const n = Array(8).fill(0); for (let x = 0; x < W; x++) { const g = kindOf(st.b[r * W + x]); if (g >= 0) n[g] += r >= H - rows ? 2 : 1; } return worth(st, who, n); };
   switch (s.id) {
     case 'swing': case 'steam': return [kill(10)]; case 'jab': return [kill(9)]; case 'blunder': return [kill(13)]; case 'pistol': return [kill(12) + 20]; case 'flare': return [kill(16, 1)]; case 'harpoon': case 'crush': return [kill(12)]; case 'arc': return [kill(15, 1)]; case 'toll': return [kill(9) + 5]; case 'bite': return [kill(11) + Math.min(8, hurtBy)];
     case 'broadside': return [kill(8 + 4 * st.b.filter((g, i) => g === ANCHOR && wet(st, i)).length)]; case 'undertow': return [kill(8 + 3 * rows)]; case 'blades': return [kill(12)];
-    case 'burn': { let best = [-1]; for (let r = 0; r < H; r++) { const n = Array(8).fill(0); for (let x = 0; x < W; x++) { const g = kindOf(st.b[r * W + x]); if (g >= 0) n[g] += r >= H - rows ? 2 : 1; } const w = worth(st, who, n); if (w > best[0]) best = [w, { row: r }]; } return best; }
+    case 'burn': case 'wild': { let best = [-1]; for (let r = 0; r <= H - (s.rows || 1); r++) { const w = rowWorth(r) + (s.rows ? rowWorth(r + 1) : 0); if (w > best[0]) best = [w, { row: r }]; } return best; }
+    case 'cinder': { let w = 0; for (let r = 0; r < H; r++) w += rowWorth(r); return [w / H]; } case 'rip': return [rowWorth(H - 1)];
+    case 'house': return [kill(8) + (f.sh < 14 ? 8 : 0)]; case 'barb': return [kill(9) + (full >= 3 ? 5 : 0)]; case 'stand': return [f.sh < 10 && hurtBy >= 6 ? 20 : -1]; case 'whale': return [kill(26)]; case 'mist': return [kill(8) + (f.smoke ? 0 : 12)]; case 'wave': return [kill(16) + (rows < 6 ? 8 : 0)]; case 'dash': return [kill(9) + 20]; case 'clean': return [kill(10) + 12];
+    case 'short': return [st.b.filter(g => g === FLOAT).length >= 6 ? 10 : -1];
     case 'melt': { let best = [-1]; for (let g = 0; g < 7; g++) if (g !== ANCHOR) { const i = st.b.indexOf(g); if (i < 0) continue; const b = st.b.map(x => x === g ? ANCHOR : x), n = Array(8).fill(0); for (const c of groups(b).flat()) if (b[c] === ANCHOR) n[ANCHOR] += wet(st, c) ? 2 : 1; const w = worth(st, who, n); if (w > best[0]) best = [w, { i }]; } return best; }
     case 'haul': { const b = st.b.map(x => x === COIN ? ANCHOR : x), n = Array(8).fill(0); for (const c of groups(b).flat()) if (b[c] === ANCHOR) n[ANCHOR] += wet(st, c) ? 2 : 1; return [worth(st, who, n)]; }
-    case 'oilskin': return [f.sh < 10 ? 30 : -1]; case 'whistle': case 'crust': return [f.sh < 8 ? 13 : -1]; case 'smoke': return [f.smoke ? -1 : 30]; case 'pick': return [full >= 4 ? 30 : -1]; case 'parrot': case 'lure': return [full >= 5 ? 14 : -1];
+    case 'oilskin': return [f.sh < 10 ? 30 : -1]; case 'whistle': case 'crust': return [f.sh < 8 ? 13 : -1]; case 'smoke': return [f.smoke ? -1 : 30]; case 'pick': return [full >= 4 ? 30 : -1]; case 'parrot': case 'lure': return [full >= 5 ? s.free ? 30 : 14 : -1];
     case 'flask': return [hurtBy >= 15 ? 30 : -1]; case 'spill': return [st.b.filter(g => g === TIDE).length >= 6 ? 9 : -1]; case 'spring': return [rows < 6 && f.m[TIDE] >= 14 ? 30 : -1]; case 'surge': return [rows < 6 ? 10 : -1]; case 'blubber': case 'mend': case 'round': case 'shed': return [hurtBy >= 14 ? 12 + (f.hp < f.max * .4 ? 10 : 0) : -1]; case 'bind': case 'drag': return [v.bound || v.safe ? -1 : 16];
   }
   return [-1];

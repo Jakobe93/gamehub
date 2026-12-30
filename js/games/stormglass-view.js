@@ -4,11 +4,11 @@ import { h, btn } from '../ui.js';
 import { asset } from '../assets.js';
 import { buzz } from '../sfx.js';
 import { Water } from './stormglass-water.js';
-import { captain, W, H, N, CAP, GLASS, HEROES, KIT, MOON, NIGHT, POWDER, can, textOf, groups, moves, near, waterRows, tideIn, isPowder, kindOf } from './stormglass-core.js';
+import { captain, W, H, N, CAP, GLASS, HEROES, KIT, MOON, NIGHT, POWDER, can, textOf, groups, moves, near, waterRows, tideIn, isPowder, kindOf, pairOf } from './stormglass-core.js';
 import { snd, preload, Loops, fightLoops, musicOn, setMusic, noteBtn } from './stormglass-sound.js';
 import { STOPS, loadSave, store } from './stormglass-voyage.js';
 import { prepare, has, cutIn, waitOf, endCut } from './stormglass-cut.js';
-import { panel, renderVoyage, result, gi } from './stormglass-port.js';
+import { panel, renderVoyage, result, gi, mark } from './stormglass-port.js';
 import { firstGuide } from './stormglass-guide.js';
 import { piece, firstOdd, boomAt, shake, centre, sockets, moonrise, nightLeft, nightHaul, nightLoot, nightNote, nightOver } from './stormglass-odd.js';
 export { loadSave };
@@ -24,7 +24,7 @@ const foeActs = (st, e, was) => ['turnto', 'cast', 'uncork', 'stuck'].includes(e
 export const playTime = st => { let foe = false, t = 0; for (const e of st.ev) { foe = foeActs(st, e, foe); t += ms(e) * slow(st, e, foe); } return t; };
 
 const DIR = 'assets/stormglass/', wait = ms => new Promise(r => setTimeout(r, ms));
-const CAST = { swing: 'anchor', burn: 'fire', oilskin: 'shield', flare: 'bolt', harpoon: 'anchor', broadside: 'cannon', haul: 'tangle', blubber: 'heal', spring: 'water', undertow: 'water', mend: 'heal', bind: 'tangle', pick: 'coins', blades: 'slide', smoke: 'fire', melt: 'fire', crush: 'cannon', crust: 'shield', toll: 'bell', drag: 'tangle', lure: 'bell', bite: 'anchor', arc: 'bolt', surge: 'water', shed: 'tangle', jab: 'anchor', whistle: 'level', steam: 'fire', spill: 'water', blunder: 'cannon', round: 'heal', parrot: 'parrot', pistol: 'cannon', flask: 'heal' };
+const CAST = { swing: 'anchor', burn: 'fire', oilskin: 'shield', flare: 'bolt', harpoon: 'anchor', broadside: 'cannon', haul: 'tangle', blubber: 'heal', spring: 'water', undertow: 'water', mend: 'heal', bind: 'tangle', pick: 'coins', blades: 'slide', smoke: 'fire', melt: 'fire', crush: 'cannon', crust: 'shield', toll: 'bell', drag: 'tangle', lure: 'bell', bite: 'anchor', arc: 'bolt', surge: 'water', shed: 'tangle', jab: 'anchor', whistle: 'level', steam: 'fire', spill: 'water', blunder: 'cannon', round: 'heal', parrot: 'parrot', pistol: 'cannon', flask: 'heal', cinder: 'fire', house: 'fire', wild: 'fire', barb: 'anchor', stand: 'shield', whale: 'cannon', rip: 'water', mist: 'water', wave: 'water', short: 'coins', dash: 'slide', clean: 'coins' };
 const spr = (g, cls = '') => h('i', { class: `sg-g g${g} ${cls}` });
 const costEl = (c, m) => h('span', { class: 'sg-cost' }, c.map((n, i) => n ? h('span', { class: m && m[i] < n ? 'no' : '' }, spr(i), String(n)) : null));
 const short = (c, m) => c.map((n, i) => [Math.max(0, n - m[i]), i]).filter(x => x[0]);
@@ -109,7 +109,7 @@ class Fight {
       const ok = can(f, s, v.m), all = s.cost.reduce((a, b) => a + b, 0), got = s.cost.reduce((a, n, c) => a + Math.min(n, v.m[c]), 0), used = s.once && f.used?.includes(s.id);
       const go = ok && (mine || f.foe), fresh = mine && ok && !was?.has(s.id); if (mine && ok) lit.add(s.id);
       const b = h('button', { class: 'sg-sp' + (go ? ' ok' : ok ? ' soon' : '') + (fresh ? ' fresh' : '') + (this.tell === s.id ? ' on' : ''), style: `--got:${used ? 0 : all ? got / all * 100 : 100}%`, 'aria-label': `${s.name}: ${textOf(f, s)}${mine ? ok ? ' Ready.' : '' : ''}`, onclick: () => this.tapSpell(s, i, ok) },
-        s.once ? gi({ longshot: 'pistol', cask: 'flask' }[s.id] || s.id) : spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, used ? 'Used' : 'Free') : costEl(s.cost, v.m), h('u'));
+        s.once ? gi({ longshot: 'pistol', cask: 'flask' }[s.id] || s.id) : mark(s), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), s.once ? h('span', { class: 'sg-cost' }, used ? 'Used' : 'Free') : costEl(s.cost, v.m), h('u'));
       return b;
     }));
     if (!left || f.foe) return;
@@ -125,7 +125,7 @@ class Fight {
     panel('Leave the fight?', h('div', null, h('p', null, 'You’ll sail back to the map with no experience and no gold from this fight.'), got ? h('p', null, `You’d leave ${got} gold behind.`) : null),
       [['Keep fighting', null], ['Leave', () => { hub.at = 'sea'; hub.sel = stop; hub.peek = false; snd('sail', .6); ctx.send({ type: 'leave' }); }, 'primary']]);
   }
-  about(i) { const f = this.st.f[i], k = KIT(f); panel(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, spr(s.icon ?? s.cost.findIndex(x => x)), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), costEl(s.cost))))); }
+  about(i) { const f = this.st.f[i], k = KIT(f); panel(k.name, h('div', { class: 'sg-kit' }, h('p', { class: 'muted' }, k.line), k.gift ? h('p', null, k.gift) : null, k.spells.map(s => h('div', { class: 'sg-sp' }, mark(s), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))), costEl(s.cost))))); }
 
   // ---------- your move ----------
   clearAsk() { this.foldAway(); this.tell = null; this.aim = null; this.pickSel(-1); this.mark.classList.remove('on'); this.board.classList.remove('row', 'gem'); this.tip.replaceChildren(); this.tip.classList.remove('on', 'aim'); clearTimeout(this.hinted); this.cells.forEach(c => c?.classList.remove('nudge')); }
@@ -159,7 +159,7 @@ class Fight {
     const f = this.st.f[i], m = this.shown[i].m, mine = this.myTurn && i === this.st.turn, need = short(s.cost, m), used = s.once && f.used?.includes(s.id), ok = !need.length && !used;
     const cast = () => { this.clearAsk(); this.ctx.send({ type: 'cast', id: s.id }); };
     const say = f.foe ? null : used ? h('span', { class: 'muted' }, 'Already used') : need.length ? h('span', { class: 'need' }, 'Need', need.map(([n, c]) => h('b', null, String(n), spr(c)))) : !mine ? h('span', { class: 'need' }, 'Ready on your turn')
-      : s.pick ? this.said ? btn('Cast', () => { this.tell = null; this.tapSpell(s, i, true); }, 'primary') : h('b', { class: 'ask' }, s.pick === 'row' ? 'Tap a row' : 'Tap a colour') : btn('Cast', cast, 'primary');
+      : s.pick ? this.said ? btn('Cast', () => { this.tell = null; this.tapSpell(s, i, true); }, 'primary') : h('b', { class: 'ask' }, s.rows ? 'Tap the upper row' : s.pick === 'row' ? 'Tap a row' : 'Tap a colour') : btn('Cast', cast, 'primary');
     this.tip.replaceChildren(...(say ? [say] : []), btn('Close', () => { this.clearAsk(); this.draw(); }, 'small ghost'), h('div', null, h('b', null, s.name), h('p', null, textOf(f, s))));   // Cast comes first, so it is always in the same place
     this.said = [ok, mine, ...need].join();
   }
@@ -179,7 +179,7 @@ class Fight {
     this.pickSel(this.sel === i ? -1 : i); this.drag = { i, x: e.clientX, y: e.clientY }; try { this.board.setPointerCapture(e.pointerId); } catch { }
   }
   move(e) {
-    if (this.aim?.pick === 'row') { const i = this.at(e); if (i >= 0) { this.mark.style.top = `${Math.floor(i / W) / H * 100}%`; this.mark.classList.add('on'); } return; }
+    if (this.aim?.pick === 'row') { const i = this.at(e); if (i >= 0) { const two = this.aim.rows, y = Math.floor(i / W); this.mark.style.top = `${(two ? pairOf(y) : y) / H * 100}%`; this.mark.style.height = two ? '25%' : ''; this.mark.classList.add('on'); } return; }
     const d = this.drag; if (!d || !this.myTurn) return; const dx = e.clientX - d.x, dy = e.clientY - d.y, s = this.board.clientWidth / W * .42; if (Math.max(Math.abs(dx), Math.abs(dy)) < s) return;
     const x = d.i % W, y = Math.floor(d.i / W), nx = x + (Math.abs(dx) > Math.abs(dy) ? Math.sign(dx) : 0), ny = y + (Math.abs(dx) > Math.abs(dy) ? 0 : Math.sign(dy)); this.drag = null;
     if (nx >= 0 && ny >= 0 && nx < W && ny < H) this.swap(d.i, ny * W + nx);

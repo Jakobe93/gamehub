@@ -1,8 +1,8 @@
 // The voyage's screens between fights: the map, a sea, the port, your captain and ship, and what a fight paid.
 import { h, modal, btn } from '../ui.js';
 import { asset } from '../assets.js';
-import { HEROES, FOES, captain } from './stormglass-core.js';
-import { SEAS, STOPS, SLOTS, GEAR, SHIP, MATES, JOBS, TOP, MAXPT, HP_UP, crewHp, levelOf, buildOf, modsOf, openTo, nextStop, jobsNow, restock, buy, priceOf, reward, loadSave, store } from './stormglass-voyage.js';
+import { HEROES, FOES, TRICKS, LEARN, book, captain } from './stormglass-core.js';
+import { SEAS, STOPS, SLOTS, GEAR, SHIP, MATES, JOBS, TOP, MAXPT, HP_UP, crewHp, levelOf, buildOf, modsOf, openTo, nextStop, jobsNow, restock, buy, priceOf, reward, loadSave, store, known, kitOf, swapIn } from './stormglass-voyage.js';
 import { REFITS, LOOKS, WRECKS, ERRANDS, wrecksOf, diveReady, canPay, refit, paint, freeMates, send, welcome, gearNow } from './stormglass-voyage.js';
 import { DECKS, AIR, KINDS } from './stormglass-dive.js';
 import { diving } from './stormglass-diveview.js';
@@ -30,14 +30,15 @@ export function renderVoyage(el, st, ctx) {
   if (v.hero && restock(v)) store(s);
   ui.loops ||= new Loops(() => ({ [ui.at === 'port' ? 'port' : ui.at === 'sea' && STOPS[ui.sel] ? 'at-' + STOPS[ui.sel].id : 'sea']: ui.at === 'map' ? .16 : .28, [{ port: 'm-harbour', sea: 'm-lantern' }[ui.at] || 'music']: musicOn() ? .12 : 0 }), () => !!document.querySelector('.sv'));
   ui.loops.start();
-  // tell the room who you are bringing
-  if (v.hero) { const b = buildOf(v); if (JSON.stringify(b) !== JSON.stringify(st.voy.crew[ctx.seat])) setTimeout(() => ctx.send({ type: 'ready', build: b })); }
+  tell(st, ctx, v);
   const X = { ui, s, v, st, ctx, me, go, save, lv: levelOf(v.xp), left: levelOf(v.xp).lv - v.pts.reduce((a, b) => a + b, 0) };
   const root = h('div', { class: 'sv at-' + (v.hero ? ui.at : 'start') });
-  if (!v.hero) start(root, X); else if (ui.at === 'dive') { el.append(diving(ctx, X, ui)); return; } else ({ map, sea, port, ship })[ui.at](root, X);
+  if (!v.hero) start(root, X); else if (ui.at === 'dive') { el.append(diving(ctx, X, ui)); return; } else ({ map, sea, port, ship, attacks })[ui.at](root, X);
   el.append(root);
   const m = root.querySelector('.sv-map'); if (m) { m.scrollLeft = ui.scroll ?? 0; if (ui.look !== ui.at + ui.sel) { ui.look = ui.at + ui.sel; const p = m.querySelector('.look'); if (p) m.scrollLeft = p.offsetLeft - m.clientWidth / 2; } m.onscroll = () => { ui.scroll = m.scrollLeft; }; }
 }
+// tell the room who you are bringing
+function tell(st, ctx, v) { if (!v.hero) return; const b = buildOf(v); if (JSON.stringify(b) !== JSON.stringify(st.voy.crew[ctx.seat])) setTimeout(() => ctx.send({ type: 'ready', build: b })); }
 const top = (X, title, back) => h('div', { class: 'sv-top' }, back ? btn(back[0], () => X.go(back[1]), 'small') : null, h('h2', null, title), h('span', { class: 'sv-sp' }), h('div', { class: 'sv-purse' }, h('span', { class: 'sv-chip lv' }, `Level ${X.lv.lv}`), h('span', { class: 'sv-chip gold' }, gi('chest'), num(X.s.gold)),
   noteBtn(h, !musicOn(), () => { setMusic(!musicOn()); X.ctx.rerender(); })));
 
@@ -50,7 +51,11 @@ function start(root, X) {
     kit(H0), h('p', { class: 'muted center' }, 'You can swap sailors in port whenever you like. Your level, gear and ship stay with you.'),
     h('div', { class: 'row center dock' }, btn(`Set out as the ${H0.name}`, () => { v.hero = sel; X.save('sail'); }, 'primary big'))));
 }
-const kit = H0 => h('div', { class: 'sg-kit' }, h('div', { class: 'sg-gift' }, h('b', null, `${H0.hp} health`), H0.gift), H0.spells.map(s => h('div', { class: 'sg-sp' }, glass(s.icon), h('div', null, h('b', null, s.name), h('p', null, s.text)), h('span', { class: 'sg-cost' }, s.cost.map((n, i) => n ? h('span', null, glass(i), String(n)) : null)))));
+// an attack on its plank; with `tap` it is a button
+export const mark = s => s.face ? h('i', { class: 'sg-g sg-face', style: { backgroundImage: `url(${JSON.stringify(asset(`${DIR}f_${s.face}.webp`))})` } }) : glass(s.icon ?? s.cost.findIndex(x => x));
+const plank = (s, { cls = '', text = s.text, end, tap } = {}) => h(tap ? 'button' : 'div', { class: 'sg-sp ' + cls, onclick: tap }, mark(s), h('div', null, h('b', null, s.name), h('p', null, text)),
+  end ? h('em', { class: 'ak-end' }, end) : h('span', { class: 'sg-cost' }, s.cost.map((n, i) => n ? h('span', null, glass(i), String(n)) : null)));
+const kit = H0 => h('div', { class: 'sg-kit' }, h('div', { class: 'sg-gift' }, h('b', null, `${H0.hp} health`), H0.gift), H0.spells.map(s => plank(s)));
 
 // ---------- the map ----------
 const route = (parts, box) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', box); e.setAttribute('preserveAspectRatio', 'none'); for (const [d, done] of parts) { const p = document.createElementNS(e.namespaceURI, 'path'); p.setAttribute('d', d); p.setAttribute('class', done ? 'done' : ''); e.append(p); } return e; };
@@ -171,6 +176,7 @@ function ship(root, X) {
   const swap = () => panel('Who is captain?', h('div', { class: 'sg-crew' }, Object.entries(HEROES).map(([id, x]) => h('button', { class: id === v.hero ? 'on' : '', onclick: () => { v.hero = id; close(); } }, pic('s_' + id), h('b', null, x.name), h('span', null, x.line)))));
   root.append(h('div', { class: 'sv-deck' }), top(X, 'Captain and ship', ['Map', 'map']), h('div', { class: 'sv-me' }, pic(v.hero, 'sv-hero', H0.name)), painted(v, 'brig', 'sv-brig'),
     h('div', { class: 'sv-panel gear' }, h('h3', null, 'Gear'), h('div', { class: 'sv-slots' }, Object.keys(SLOTS).map(s => { const id = v.worn[s], more = v.own.filter(g => GEAR[g].slot === s).length; return h('button', { onclick: () => wear(s), class: id ? '' : 'none', title: id ? GEAR[id].text : '' }, id ? gi(id) : h('i', { class: 'sv-i empty' }), h('small', null, SLOTS[s]), h('b', null, id ? GEAR[id].name : more ? 'Choose one' : 'Empty')); })), h('p', { class: 'muted' }, 'Tap a slot to change it.')),
+    h('div', { class: 'sv-panel atk' }, h('div', { class: 'sv-head' }, h('h3', null, 'Attacks'), btn('Change', () => X.go('attacks'), 'small')), h('div', { class: 'sg-kit' }, carried(v).map(s => plank(s)))),
     h('div', { class: 'sv-panel me' }, h('div', { class: 'sv-head' }, h('h3', null, `Level ${lv.lv} ${H0.name}`), btn('Swap sailor', swap, 'small')),
       h('div', { class: 'sv-xp' }, h('i', { style: { width: `${lv.need ? lv.xp / lv.need * 100 : 100}%` } }), h('span', null, lv.lv === TOP ? 'Top level for now' : `${lv.xp} of ${lv.need} to level ${lv.lv + 1}`)),
       h('p', null, `${H0.hp + k.hp} health`, k.spell ? `, spells hit ${k.spell} harder` : ''),
@@ -180,12 +186,44 @@ function ship(root, X) {
       h('div', { class: 'sv-box' }, h('div', null, h('b', null, v.mate ? `${MATES[v.mate].name}, ${MATES[v.mate].job.toLowerCase()}` : 'No mate aboard'), h('p', null, v.mate ? MATES[v.mate].text : 'Hire one at the Leaky Barrel.'))))));
 }
 
+// ---------- the attacks you carry ----------
+const attack = (v, id) => book(v.hero).find(s => s.id === id), carried = v => kitOf(v).map(id => attack(v, id));
+function attacks(root, X) {
+  const { ui, v } = X, H0 = HEROES[v.hero], have = known(v), four = kitOf(v), P = ui.swap ||= {};
+  if (!four.includes(P.out)) P.out = ''; if (!have.includes(P.into) || four.includes(P.into)) P.into = '';
+  // one of your four and one from the book, tapped in either order
+  const tap = (side, id) => { P[side] = P[side] === id ? '' : id; if (P.out && P.into && swapIn(v, P.out, P.into)) { ui.swap = null; X.save('orb'); } else { snd('slide', .4); X.ctx.rerender(); } };
+  const page = s => four.includes(s.id) ? plank(s, { cls: 'on', end: 'Carried' }) : have.includes(s.id) ? plank(s, { cls: P.into === s.id ? 'sel' : '', tap: () => tap('into', s.id) }) : plank(s, { cls: 'lock', text: s.lv ? `Learned at level ${s.lv}` : `Beat ${the(FOES[s.face].name)}`, end: ' ' });
+  root.append(h('div', { class: 'sv-deck' }), top(X, 'Attacks', ['Back', 'ship']), h('div', { class: 'ak-page' },
+    h('div', { class: 'sv-panel four' }, pic(v.hero, 'ak-who'), h('h3', null, 'You carry four'), h('p', { class: 'muted' }, P.into ? `Tap the one ${attack(v, P.into).name} takes over from.` : 'Tap one, then tap what takes its place.'), h('div', { class: 'sg-kit' }, four.map(id => plank(attack(v, id), { cls: P.out === id ? 'sel' : '', tap: () => tap('out', id) })))),
+    h('div', { class: 'sv-panel book' }, h('h3', null, 'Everything you know'),
+      h('h4', null, H0.name, h('small', null, 'Learned by levelling up')), h('div', { class: 'sg-kit' }, [...H0.spells, ...LEARN[v.hero]].map(page)),
+      h('h4', null, 'Picked up from enemies', h('small', null, 'Any sailor can use these')), h('div', { class: 'sg-kit' }, Object.values(TRICKS).map(page)))));
+}
+const the = n => /^(Sergeant|Old|The) /.test(n) ? n.replace(/^The /, 'the ') : `the ${n}`;
+// what a fight taught you, one at a time: swap it in, or leave it in the book. `done` runs once there is nothing left to decide
+function lesson(s, ids, ctx, st, hub, done) {
+  const v = s.v, box = h('div', { class: 'ak-learn' }), told = hub.told?.id === st.voy.id ? hub.told : hub.told = { id: st.voy.id, n: 0 };
+  const next = () => { told.n++; show(); };
+  const show = () => {
+    const a = told.n < ids.length && attack(v, ids[told.n]); if (!a) { box.replaceChildren(...ids.map(id => h('p', null, kitOf(v).includes(id) ? `You carry ${attack(v, id).name} now.` : `${attack(v, id).name} is in your book, on the captain’s page.`))); done(); return; }
+    const from = a.face ? the(FOES[a.face].name) : '';
+    box.replaceChildren(h('h4', null, from ? `${from[0].toUpperCase()}${from.slice(1)} taught you something` : `New at level ${a.lv}`), h('div', { class: 'sg-kit' }, plank(a, { cls: 'sel' })),
+      h('p', null, 'You carry four. Tap one to swap it out, or keep the new one in your book for later.'),
+      h('div', { class: 'sg-kit ak-four' }, carried(v).map(o => plank(o, { tap: () => { swapIn(v, o.id, a.id); store(s); tell(st, ctx, v); snd('orb', .5); next(); } }))), h('div', { class: 'sv-acts' }, btn('Keep for later', next, 'primary big')));
+  };
+  show(); return box;
+}
+
 // ---------- after a fight ----------
 export function result(st, ctx) {
   const s = loadSave(), new_ = s.v.last?.id !== st.voy.id, r = reward(s, st, ctx.seat), stop = STOPS[r.stop], me = captain(st) === ctx.seat, hub = ctx.store.hub ||= { at: 'sea', tab: 'market', sel: -1 }, up = r.to.lv - r.from.lv;
   if (new_) { store(s); snd(r.won ? 'win' : 'lose', .6); if (up) setTimeout(() => snd('level', .6), 1500); }
+  tell(st, ctx, s.v);
   hub.at = 'sea'; hub.sel = r.won ? nextStop(s.v) : r.stop; hub.peek = false;
   const f = st.f[ctx.seat], bar = h('i', { style: { width: `${up || !r.to.need ? 0 : r.from.xp / r.from.need * 100}%` } }); setTimeout(() => { bar.style.width = `${r.to.need ? r.to.xp / r.to.need * 100 : 100}%`; }, 500);
+  const foot = me ? h('div', { class: 'sv-acts' }, btn(r.won ? 'Fight again' : 'Try again', () => { snd('sail', .6); ctx.send({ type: 'sail', stop: r.stop }); }), btn('Sail on', () => ctx.send({ type: 'back' }), 'primary big')) : h('p', { class: 'muted' }, `Waiting for ${st.p[captain(st)].name}`);
+  const learn = r.learn?.length ? (foot.hidden = true, lesson(s, r.learn, ctx, st, hub, () => { foot.hidden = false; })) : null;
   return h('div', { class: 'sg-end sv-end' }, h('h2', null, r.bottle ? 'The Rum Storm is yours' : r.won ? `${stop.name} is yours` : 'Washed ashore'),
     r.bottle ? h('div', { class: 'sv-prize' }, gi('bottle'), h('p', null, '“Fine. Take it. It gives the rum a funny taste anyway. Marigold has the next one, and she won’t offer you a drink first.”')) : r.won ? stars(r.stars) : h('p', null, 'You keep what you picked up, and you learned something. Mostly about swimming.'),
     h('div', { class: 'sv-pay' }, r.gold ? h('span', { class: 'sv-tag' }, gi('chest'), `${num(r.gold)} gold`) : null, h('span', { class: 'sv-tag' }, `${r.xp} experience`), h('span', { class: 'sv-tag' }, `${f.dealt} damage`), Object.keys(KINDS).map(k => r.loot?.[k] ? h('span', { class: 'sv-tag' }, salv(k), `${r.loot[k]} ${KINDS[k].toLowerCase()}`) : null)),
@@ -194,5 +232,5 @@ export function result(st, ctx) {
     r.gear ? row(gi(r.gear), GEAR[r.gear].name, GEAR[r.gear].text, h('span', { class: 'sv-owned' }, 'New')) : null,
     (r.back || []).map(m => row(null, `${MATES[m].name} is back`, 'Say hello in the Leaky Barrel.', null)),
     r.jobs.map(id => { const j = JOBS.find(x => x.id === id); return row(null, 'Job done', j.text, h('span', { class: 'sv-tag' }, gi('chest'), String(j.gold))); }),
-    me ? h('div', { class: 'sv-acts' }, btn(r.won ? 'Fight again' : 'Try again', () => { snd('sail', .6); ctx.send({ type: 'sail', stop: r.stop }); }), btn('Sail on', () => ctx.send({ type: 'back' }), 'primary big')) : h('p', { class: 'muted' }, `Waiting for ${st.p[captain(st)].name}`));
+    learn, foot);
 }

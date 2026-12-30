@@ -1,6 +1,7 @@
 // The Stormglass voyage: the seas and their stops, your captain's levels, gear, ship and mates, and what a fight pays.
 // No drawing here: stormglass-core.js runs the fights, stormglass-port.js shows the screens.
 import { rnd } from '../engine.js';
+import { HEROES, LEARN, TRICKS, book } from './stormglass-core.js';
 
 export const SEAS = [
   { id: 'lantern', name: 'Lantern Shallows', x: 14, y: 17, captain: 'The Rum Baron', face: 'baron', bottle: 'Rum Storm', text: 'The Baron keeps the Rum Storm behind his bar, and six of his friends between you and it.' },
@@ -120,7 +121,14 @@ export const need = lv => 50 + 30 * (lv - 1);   // experience from this level to
 export function levelOf(xp) { let lv = 1; while (lv < TOP && xp >= need(lv)) xp -= need(lv++); return { lv, xp: lv === TOP ? 0 : xp, need: lv === TOP ? 0 : need(lv) }; }
 const HERO_IDS = ['lamplighter', 'harpooner', 'tidecaller', 'smuggler'], int = (v, a, b) => Math.min(b, Math.max(a, Math.floor(+v) || 0));
 export const fresh = () => ({ hero: '', xp: 0, pts: [0, 0, 0, 0], own: [], worn: {}, ship: { cannon: 0, hull: 0, sails: 0, lamp: 0 }, mates: [], mate: '', stars: {}, bottles: [], jobs: [], chart: false, wins: 0, stock: [], stockAt: -9, last: null,
-  fights: 0, salvage: { brass: 0, timber: 0, silk: 0 }, refits: [], fit: {}, looks: [], look: {}, wrecks: [], dived: {}, away: {} });
+  fights: 0, salvage: { brass: 0, timber: 0, silk: 0 }, refits: [], fit: {}, looks: [], look: {}, wrecks: [], dived: {}, away: {}, kit: {} });
+// ---------- attacks: four at a time, picked from what this sailor knows ----------
+const CARRY = 4, four = (kit, ok, hero) => Array.isArray(kit) && kit.length === CARRY && new Set(kit).size === CARRY && kit.every(id => ok.includes(id)) ? kit.slice() : HEROES[hero].spells.map(s => s.id);
+const beaten = v => new Set(STOPS.filter(s => v.stars[s.id]).map(s => s.foe));
+export function known(v, hero = v.hero) { const lv = levelOf(v.xp).lv, foes = beaten(v); return [...HEROES[hero].spells, ...LEARN[hero].filter(s => s.lv <= lv), ...Object.keys(TRICKS).filter(k => foes.has(k)).map(k => TRICKS[k])].map(s => s.id); }
+export const kitOf = (v, hero = v.hero) => four(v.kit[hero], known(v, hero), hero);
+export function swapIn(v, out, into) { const kit = kitOf(v), i = kit.indexOf(out); if (i < 0 || kit.includes(into) || !known(v).includes(into)) return false; kit[i] = into; v.kit[v.hero] = kit; return true; }
+
 // a build is what a player brings to a fight; whatever arrives from another device is cut back to what the rules allow
 export function clean(b) {
   const o = b && typeof b === 'object' ? b : {}, lv = int(o.lv, 1, TOP); let left = lv;
@@ -128,9 +136,10 @@ export function clean(b) {
   for (const s in SLOTS) if (Object.hasOwn(GEAR, o.worn?.[s] ?? '') && GEAR[o.worn[s]].slot === s) worn[s] = o.worn[s];
   for (const s in SHIP) ship[s] = int(o.ship?.[s], 0, 5);
   const fit = {}; for (const s in worn) if (Object.hasOwn(REFITS[worn[s]] || {}, o.fit?.[worn[s]] ?? '')) fit[worn[s]] = o.fit[worn[s]];
-  return { hero: HERO_IDS.includes(o.hero) ? o.hero : HERO_IDS[0], lv, pts, worn, fit, ship, mate: Object.hasOwn(MATES, o.mate ?? '') ? o.mate : '' };
+  const hero = HERO_IDS.includes(o.hero) ? o.hero : HERO_IDS[0];
+  return { hero, kit: four(o.kit, book(hero).filter(s => !(s.lv > lv)).map(s => s.id), hero), lv, pts, worn, fit, ship, mate: Object.hasOwn(MATES, o.mate ?? '') ? o.mate : '' };
 }
-export const buildOf = v => clean({ hero: v.hero, lv: levelOf(v.xp).lv, pts: v.pts, worn: v.worn, fit: v.fit, ship: v.ship, mate: v.mate });
+export const buildOf = v => clean({ hero: v.hero, kit: v.hero && kitOf(v), lv: levelOf(v.xp).lv, pts: v.pts, worn: v.worn, fit: v.fit, ship: v.ship, mate: v.mate });
 // a hand hired for the day (a bot, or somebody else on this device): the captain's level, no gear
 export const handOf = (hero, lv) => clean({ hero, lv, pts: [0, 1, 2, 3].map(c => Math.floor((lv + 3 - c) / 4)) });
 // everything a build changes in a fight, added up
@@ -164,7 +173,7 @@ export const priceOf = (v, what, id) => what === 'gear' ? v.own.includes(id) ? n
 // Changes the save and says what changed. Each device does this once for its own captain, however often the result is shown.
 export function reward(s, st, seat) {
   const v = s.v; if (v.last?.id === st.voy.id) return v.last;
-  const stop = STOPS[st.voy.stop], f = st.f[seat], k = f.k, won = st.end.w.length > 0, first = won && !v.stars[stop.id], was = levelOf(v.xp), open = openTo(v, st.voy.stop);
+  const stop = STOPS[st.voy.stop], f = st.f[seat], k = f.k, won = st.end.w.length > 0, had = known(v), first = won && !v.stars[stop.id], was = levelOf(v.xp), open = openTo(v, st.voy.stop);
   const part = won ? first ? 1 : .4 : 0, r = { id: st.voy.id, stop: st.voy.stop, won, first, gear: '', jobs: [], bottle: false, from: was, back: [] };
   v.fights++; r.back = Object.keys(v.away).filter(m => v.away[m].due <= v.fights);
   r.stars = won ? f.hp >= f.max * .6 ? 3 : f.hp >= f.max * .3 ? 2 : 1 : 0;
@@ -177,6 +186,7 @@ export function reward(s, st, seat) {
     if (f.n.turns > 2) for (const j of jobsNow(v)) if (j.ok({ ...f.n, gold: f.gold }, f)) { v.jobs.push(j.id); r.jobs.push(j.id); r.gold += j.gold; }
     if (stop.boss && open && !v.bottles.includes(SEAS[0].id)) { v.bottles.push(SEAS[0].id); r.bottle = true; }
   }
+  r.learn = known(v).filter(id => !had.includes(id));
   r.loot = f.loot || null; for (const k in r.loot) v.salvage[k] += r.loot[k];
   s.gold += r.gold; v.last = r; return r;
 }

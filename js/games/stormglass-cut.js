@@ -110,6 +110,24 @@ const A = {
   pistol: { clip: { lamplighter: 'swing', harpooner: 'broadside', tidecaller: 'undertow', smuggler: 'blades' }, hit: .92, need: ['blast', 'stab', 'gear', G], snd: [['cannon', .76, .7]], over: c => { const z = c.s * .42, kick = Math.exp(-Math.max(0, c.t - .78) * 7) * (c.t > .78), x = c.fx + c.s * (c.ph ? .3 : .42) - z * .2 * kick, y = c.fy - c.s * .02, a = Math.atan2(c.ty - y, c.tx - x) * .6, r = a - kick * .5, mx = x + Math.cos(r) * z * .44 + Math.sin(r) * z * .28, my = y + Math.sin(r) * z * .44 - Math.cos(r) * z * .28; c.jet(mx, my, c.s * .62, .78, 1.6, a); c.streak(mx, my, c.tx, c.ty, c.s * .25, .8, 1.18); c.gear(1, x, y + c.s * .5 * (1 - back(p(c.t, .25, .5))), z, r, p(c.t, .25, .38) * (1 - p(c.t, 1.5, 1.75))); } },
   flask: { ...heal('-amber'), need: ['heal-amber', 'gear'], over: c => { const u = back(p(c.t, .25, .5)); c.stand('heal-amber', c.fx, c.H * 1.04, c.s * .95, .62, 1.8, { al: .75 }); c.gear(18, c.fx + c.s * .4, c.fy + c.s * (.5 - .5 * u), c.s * .4, .35 * Math.sin(c.t * 5), p(c.t, .25, .38) * (1 - p(c.t, 1.5, 1.75))); }, clip: { lamplighter: 'oilskin', harpooner: 'blubber', tidecaller: 'mend', smuggler: 'smoke' } },
 };
+// ---------- the attacks learned on the voyage: the same pictures and movements, put together differently ----------
+// a sailor using an enemy's attack moves the way they do for one of their own
+const HITS = { lamplighter: 'swing', harpooner: 'harpoon', tidecaller: 'undertow', smuggler: 'blades' }, HELPS = { lamplighter: 'oilskin', harpooner: 'blubber', tidecaller: 'mend', smuggler: 'smoke' }, WORKS = { lamplighter: 'burn', harpooner: 'haul', tidecaller: 'spring', smuggler: 'melt' }, CALLS = { ...WORKS, harpooner: 'harpoon' };
+for (const [id, clip] of Object.entries({ jab: HITS, arc: HITS, toll: CALLS, lure: CALLS, parrot: CALLS, spill: WORKS, crust: HELPS })) A[id].clip = clip;
+Object.assign(A, {
+  cinder: { ...A.burn, clip: 'burn', ms: 1300, over: c => { A.burn.over(c); [[-.3, -.2], [.25, .05], [-.05, .3], [.32, -.32], [-.34, .2]].forEach(([x, y], i) => c.burst(c.bx + x * c.hitS * 1.3, c.by + y * c.hitS * 1.5, c.s * .42, 1 + i * .07, 1.6 + i * .06, G)); } },
+  house: { ...guard('-gold'), clip: 'flare', ms: 0, hit: 1, need: ['shield-gold', 'blast', G], snd: [['fire', .72, .6], ['shield', .9, .5]], over: c => { for (const d of [0, .12, .24]) c.jet(c.x, c.y, c.s * (.6 + d), .72 + d, 1.5 + d, c.an); c.streak(c.x, c.y, c.tx, c.ty, c.s * .34, .8, 1.25); c.burst(c.fx + c.s * .04, c.fy + c.s * .02, c.s * 1.2, .85, 1.85, 'shield-gold', { rot: 0, grow: .03, al: .72 }); } },
+  wild: { ...A.burn, clip: 'burn', hit: 1.05, ms: 1400, shake: 1.4, snd: [['fire', .66, .7], ['fire', .9, .7], ['cannon', 1.05, .4]], over: c => { c.glow(c.x, c.y, c.s * .7, p(c.t, .5, .85) * (1 - p(c.t, 1.5, 1.8)), G); c.jet(c.x, c.y, c.s * 1.1, .8, 1.7, c.am); c.jet(c.x, c.y, c.s * 1.35, .92, 1.85, c.am + .14); c.burst(c.bx, c.by, c.s * 1.05, 1, 1.75, G); } },
+  barb: { ...A.harpoon, clip: 'harpoon', snd: [...A.harpoon.snd, ['tangle', 1.15, .5]] },
+  stand: { ...A.blubber, clip: 'blubber', need: ['heal', 'shield'], snd: [['shield', .6, .5], ['heal', .8, .5]], over: c => { A.blubber.over(c); c.burst(c.fx + c.s * .04, c.fy + c.s * .02, c.s * 1.2, .5, 1.75, 'shield', { rot: 0, grow: .03, al: .6 }); } },
+  whale: { ...A.harpoon, clip: 'harpoon', shake: 2.4, need: ['harp', 'water', 'wave'], snd: [['tidein', .4, .7], ['cannon', .88, .8], ['water', .95, .7]], over: c => { c.six('wave', c.tx, c.ty + c.hitS * .5, c.hitS * 1.9, p(c.t, .86, 1.75), { pin: [.5, .82], grow: .15 }); c.burst(c.tx, c.ty, c.hitS * 1.5, .9, 1.6); } },
+  rip: { ...sweep(), clip: 'spring', hit: .95, ms: 1300 },
+  mist: { ...A.undertow, clip: 'undertow', need: ['wave', 'water', 'smoke'], over: c => { A.undertow.over(c); c.burst(c.fx + c.s * .1, c.fy + c.s * .15, c.s * 1.15, .95, 1.88, 'smoke', { rot: 0, al: .85 }); } },
+  wave: { ...sweep(), clip: 'spring', ms: 1350, shake: 1.8, snd: [['water', .5, .6], ['tidein', .7, .8], ['cannon', 1, .4]], over: c => { sweep().over(c); c.six('wave', c.tx, c.ty + c.hitS * .5, c.hitS * 1.8, p(c.t, 1, 1.8), { pin: [.5, .82] }); } },
+  short: { ...A.melt, clip: 'melt', snd: [['slide', .56, .6], ['coins', .8, .6], ['coins', 1.06, .7]] },
+  dash: { ...A.blades, clip: 'blades', fade: true, need: ['slash', 'smoke'], snd: [['slide', .7, .8], ['anchor', .8, .5], ['slide', 1.1, .5]], over: c => { c.six('slash', c.fx + c.s * .36, c.fy - c.s * .05, c.s * .95, p(c.t, .68, 1), { rot: -.35 }); c.six('slash', c.tx, c.ty, c.hitS * 1.1, p(c.t, .78, 1.16), { rot: -.2 }); c.burst(c.fx - c.s * .05, c.fy + c.s * .2, c.s * 1.1, .95, 1.88, 'smoke', { rot: 0 }); } },
+  clean: { ...A.pick, clip: 'pick', need: ['slash', G], snd: [['slide', .7, .7], ['parrot', .72, .3], ['coins', 1.05, .6], ['coins', 1.25, .6]], over: c => { c.six('slash', c.tx, c.ty, c.hitS * 1.1, p(c.t, 1.02, 1.4), { rot: -.2 }); c.six('slash', c.tx, c.ty, c.hitS * 1.1, p(c.t, 1.16, 1.55), { rot: .25, up: true }); A.pick.over(c); } },
+});
 const POINT = { lamplighter: 'lamp', harpooner: 'hand', tidecaller: ['a', 'ball'], smuggler: 'tip', brute: 'claw', bellman: 'mouth', siren: 'lure', eel: 'jaw', pike: 'tip', boiler: 'spout', baron: 'muzzle' };
 const BIRDS = { smuggler: 'gul', baron: 'par' };
 
@@ -117,11 +135,13 @@ const BIRDS = { smuggler: 'gul', baron: 'par' };
 const loaded = {};
 // loads what these characters can do: called when a fight opens, so an attack never waits
 export function prepare(who, ids) {
+  if (who !== 'baron' && ids.includes('parrot') && !loaded.baron) pack('baron').then(k => { loaded.baron ||= k; }).catch(() => {});
   delete loaded[who]; const need = [...new Set(ids.flatMap(id => A[id]?.need || []))];
   return Promise.all([pack(who), document.fonts?.load(`40px "${FONT}"`), ...need.map(sheet)]).then(([k]) => { loaded[who] = k; }).catch(e => console.warn('attack shots off:', e.message));
 }
 export const has = (who, id) => { const a = A[id], k = loaded[who]; return !!(a && k && alive() && k.clip[clipOf(a, who, id)] && (a.need || []).every(n => I[n])); };
-const clipOf = (a, who, id) => typeof a.clip === 'object' ? a.clip[who] : a.clip || id;
+const clipOf = (a, who, id) => (typeof a.clip === 'object' ? a.clip[who] : a.clip) || id;
+const birdOf = (who, id, K) => id === 'parrot' ? (loaded.baron || K).clip.par : BIRDS[who] && K.clip[BIRDS[who]];   // the Admiral comes from the Baron's own pictures
 // how long the fight waits before it shows what the attack did
 export const waitOf = id => { const a = A[id]; return a ? a.ms || Math.round(a.hit * 1000) : 800; };
 
@@ -134,7 +154,7 @@ export function cutIn(o) {
   const T = rect(o.target), B = rect(o.board), R = o.root.getBoundingClientRect(), side = Math.max(0, o.left ? R.left : W - R.right), bottom = Math.min(H, Math.max(R.bottom, H * .8));
   const s = ph ? Math.min(W * 1.03, bottom * .54) : Math.min(bottom * 1.02, (R.width || W) * .53), hitS = ph ? Math.min(W * .52, T[3] * 2.3) : Math.min(T[2] * .95, s * .56), lit = hitS * .62;
   const home = side + s * (ph ? .4 : .42), sink = s * (ph ? .05 : .035), flip = LEFTIES.has(o.who), lunge = a.lunge && ph ? .06 : a.lunge || .05, lean = ph ? a.aim || 0 : 0, tx = X(T[0]), ty = T[1];
-  const c = new Shot(g, { W, H: bottom, s, ph, tx, ty, bx: X(B[0]), by: B[1], hitS, px, fly: BIRDS[o.who] && K.clip[BIRDS[o.who]], birdLeft: a.bird?.[1] }), snd = (a.snd || []).slice(); let t0, raf, over;
+  const c = new Shot(g, { W, H: bottom, s, ph, tx, ty, bx: X(B[0]), by: B[1], hitS, px, fly: birdOf(o.who, o.id, K), birdLeft: a.bird?.[1] }), snd = (a.snd || []).slice(); let t0, raf, over;
   const stop = () => { if (over) return; over = true; cancelAnimationFrame(raf); cv.remove(); if (live === stop) live = null; }; live = stop;
   const font = Math.min(ph ? W * .155 : bottom * .155, 150); g.font = `${font}px "${FONT}"`; const wide = g.measureText(o.name).width, size = Math.min(font, font * (ph ? W * .92 : (R.width || W) * .5) / wide);
   const draw = t => {
