@@ -15,6 +15,17 @@ Mini Golf shipped in 1.36.0 (2026-12-21).
 3. New worlds: haunted mansion, pirate cove, volcano, arctic.
 4. Daily hole: the same one for everyone each day; its leaderboard waits for accounts.
 
+## Reel Lakes (2026-12-30)
+
+What Jakobe said:
+
+- An aquarium for each lake, as in Fishdom (his mom plays it). Open to mechanics from other match-three games too.
+- Splash art for each lake and generated backgrounds, in place of the clay look; a better loon; the carved sign as the logo.
+- Free in the app stores, with a long-term way to make money. The $5 for unlimited worms was mostly a joke.
+
+Pitched, not decided: special lures (a canoe clears a row, dynamite blows a hole), a weekend derby, searching for your own
+lake, coins and tank decorations, extra moves after a loss, a season pass.
+
 ## Back burner and new ideas
 
 In the private guides repo, `Jakobe93/nxt-md`, under `ideas/gamehub/`. File new ones there, not here.
