@@ -1,7 +1,7 @@
 // Loon Lake on screen: the map of lakes, a level, and the wooden signs that open over both.
 import { h, modal } from '../ui.js';
 import { asset } from '../assets.js';
-import { playSound, preloadSounds, buzz } from '../sfx.js';
+import { playSound, preloadSounds, loopSound, dropSound, isMuted, buzz } from '../sfx.js';
 import { W, H, N, TROUT, LILY, BOOT, HOLE, LURES, LEVELS, legal, movesOf, worth, beside } from './loonlake-core.js';
 import { FULL, load, nextIn, takeWorm, winLevel, reached, starTotal } from './loonlake-save.js';
 import { TALL, WIDE } from './loonlake-map.js';
@@ -26,7 +26,7 @@ const ASIDE = ['Nice evening for it.', 'Don’t mind me, I’m just floating.', 
 export class Lake {
   constructor(ctx) {
     this.root = h('div', { class: 'loon' }); this.evn = -1; this.run = -1; this.busy = false; this.sel = -1;
-    this.tick = setInterval(() => { if (!this.root.isConnected) { if (this.seen) clearInterval(this.tick); return; } this.seen = true; this.worms(); }, 1000);
+    this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); dropSound('loon-music'); } return; } this.seen = true; this.worms(); }, 500);
     preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop']) new Image().src = pic(n);
   }
   update(st, ctx) {
@@ -34,6 +34,11 @@ export class Lake {
     if (st.lv == null) { if (this.mode !== 'map') this.map(); return; }
     if (st.run !== this.run) { this.level(); this.evn = st.evn; return; }
     if (st.evn !== this.evn) { this.evn = st.evn; this.play(st.ev); }
+  }
+  // the tune runs under the map and the levels, and stops with the sound button, a hidden tab or leaving the game
+  music() {
+    if (this.root.isConnected && !document.hidden && !isMuted()) (this.tune ||= loopSound('loon-music'))?.set(.13, 1);
+    else { this.tune?.stop(); this.tune = null; }
   }
   wormBar() { return this.bait = h('div', { class: 'loon-bar worm' }); }
   worms() {
