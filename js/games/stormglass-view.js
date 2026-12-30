@@ -87,10 +87,11 @@ class Fight {
     this.root.classList.toggle('mine', mine);
   }
   panel(S, i, left) {
-    const { st } = this, f = st.f[i], v = this.shown[i], kit = KIT(f), crew = st.mode === 'hunt' && left ? st.p.map((_, k) => k).filter(k => k !== i) : [];
+    const { st } = this, f = st.f[i], v = this.shown[i], kit = KIT(f), rule = st.voy && STOPS[st.voy.stop].rule, crew = st.mode === 'hunt' && left ? st.p.map((_, k) => k).filter(k => k !== i) : [];
     S.head.replaceChildren(h('div', { class: 'nm' }, h('b', null, f.name), h('small', null, st.voy ? f.foe ? STOPS[st.voy.stop].name : `Level ${f.lv} ${kit.name}` : f.foe ? st.sea === 'wild' ? 'Wild sea' : st.sea === 'calm' ? 'Calm sea' : 'Rough sea' : kit.name)),
       h('div', { class: 'hp' + (v.hp < f.max * .3 ? ' low' : '') }, h('i', { style: { width: `${v.hp / f.max * 100}%` } }), h('span', null, `${v.hp} / ${f.max}`)),
-      h('div', { class: 'tags' }, v.sh ? h('span', { class: 'sh' }, spr(6), String(v.sh)) : null, v.smoke ? h('span', null, 'Smoke') : null, v.bound ? h('span', { class: 'bad' }, 'Tangled') : null,
+      h('div', { class: 'tags' }, f.foe ? rule && h('button', { class: 'sg-rule', title: rule[1], onclick: () => panel(rule[0], h('p', null, rule[1])) }, spr(rule[2]), h('b', null, rule[0]), h('small', null, rule[3])) : this.purse(S, v.gold),
+        v.sh ? h('span', { class: 'sh', title: 'Shield' }, spr(6), String(v.sh)) : null, v.smoke ? h('span', null, 'Smoke') : null, v.bound ? h('span', { class: 'bad' }, 'Tangled') : null,
         !left && st.mode === 'hunt' && st.p.length > 1 ? h('span', { class: 'bad' }, `After ${st.f[st.aim].name}`) : null,
         crew.map(k => h('span', { class: 'mate' + (this.shown[k].hp <= 0 ? ' out' : '') }, `${st.f[k].name} ${this.shown[k].hp}`))));
     if (S.kind !== f.kind + i) {
@@ -99,7 +100,7 @@ class Fight {
     }
     S.img.classList.toggle('dead', v.hp <= 0); S.fig.classList.toggle('turn', !this.busy && !st.done && st.turn === i || this.actor === i);
     if (this.night) { S.met.replaceChildren(left ? nightLeft(this.night) : nightLoot(this.night)); S.sp.replaceChildren(...(left ? nightHaul(this.night, this.x) : nightNote())); return; }
-    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: `--v:${m / CAP * 100}%` })))), ...(f.foe ? [] : [this.purse(S, v.gold)]));
+    S.met.replaceChildren(...v.m.map((m, c) => h('div', { class: 'sg-m c' + c, title: GLASS[c], 'data-m': c }, spr(c), h('b', null, String(m)), h('span', null, h('i', { style: `--v:${m / CAP * 100}%` })))));
     this.plates(S, i, left, f, v, kit);
   }
   // Your plates: a line that fills as you collect the glass, gold when you can cast, plain while you wait for your turn.
@@ -117,7 +118,7 @@ class Fight {
     this.lit = lit; if (this.tell && this.tellOf === i) this.refresh();
   }
   purse(S, gold) {
-    const el = h('div', { class: 'sg-purse', title: 'Gold picked up in this fight', 'aria-label': `${gold} gold picked up in this fight` }, gi('chest'), h('b', null, String(gold)));
+    const el = h('span', { class: 'sg-purse', title: 'Gold picked up in this fight', 'aria-label': `${gold} gold picked up in this fight` }, gi('chest'), String(gold));
     if (S.gold != null && gold > S.gold && !still()) el.animate([{ scale: 1 }, { scale: 1.22 }, { scale: 1 }], { duration: 360, easing: 'ease-out' }); S.gold = gold; return el;
   }
   leave() {
@@ -231,7 +232,7 @@ class Fight {
       case 'clear': {
         const S = this.sideOf(e.who) || this.L; this.combo++; let anchor = false;
         if (e.boom) this.boom(e); if (e.dub) { this.shout('x5', 'five'); snd('orb', .6); }
-        for (const [i, raw] of e.cells) { const c = this.cells[i], g = kindOf(raw); if (!c) continue; this.cells[i] = null; if (e.night || g < 0) { /* it only breaks */ } else if (g < 4) this.fly(c, S.met.children[g], g, ms * 1.35); else if (g === 4) { anchor = true; this.fly(c, (this.sideOf(this.other(e.who)) || this.R).fig, g, ms * 1.1); } else this.fly(c, g === 5 && S.met.querySelector('.sg-purse') || S.head, g, ms * 1.35); c.classList.add('gone'); setTimeout(() => c.remove(), ms); }
+        for (const [i, raw] of e.cells) { const c = this.cells[i], g = kindOf(raw); if (!c) continue; this.cells[i] = null; if (e.night || g < 0) { /* it only breaks */ } else if (g < 4) this.fly(c, S.met.children[g], g, ms * 1.35); else if (g === 4) { anchor = true; this.fly(c, (this.sideOf(this.other(e.who)) || this.R).fig, g, ms * 1.1); } else this.fly(c, g === 5 && S.head.querySelector('.sg-purse') || S.head, g, ms * 1.35); c.classList.add('gone'); setTimeout(() => c.remove(), ms); }
         const wet = e.cells.filter(c => c[2]); wet.forEach(([i]) => this.water.splash(i % W + .5, H - Math.floor(i / W) - .5, .7)); if (wet.length) snd('water', .28, 1.2);
         snd(`glass${1 + this.combo % 2}`, .55, Math.min(1.7, .9 + this.combo * .1)); if (!e.night && e.cells.some(c => c[1] === 5)) snd('coins', .4); if (anchor) this.pose(e.who, 'lunge');
         if (this.combo > 2) this.shout(`${this.combo} in a row`); else if (e.big >= 5 && e.big !== 7) this.shout('Storm orb!', 'orb'); break; }
