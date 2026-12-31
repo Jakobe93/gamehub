@@ -3,8 +3,9 @@ import { h, modal, toast } from '../ui.js';
 import { asset } from '../assets.js';
 import { playSound, preloadSounds, loopSound, dropSound, isMuted, setMuted, buzz } from '../sfx.js';
 import { W, H, N, TROUT, LILY, BOOT, FROZEN, HOLE, LURES, LAKES, keyOf, find, kindOf, legal, movesOf, worth, beside } from './loonlake-core.js';
-import { FULL, SETS, WIN, STAR, DAILY, MEAL, MORE, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed } from './loonlake-save.js';
+import { FULL, SETS, WIN, STAR, DAILY, MEAL, MORE, CLAYS, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed, claysLeft } from './loonlake-save.js';
 import { Lodge, fishPic } from './loonlake-lodge.js';
+import { Range, WOODS } from './loonlake-range.js';
 import { MAPS } from './loonlake-map.js';
 import { SONGS, forget } from './loonlake-song.js';
 import { showAd, loadAds } from './loonlake-ads.js';
@@ -63,13 +64,13 @@ export class Lake {
   }
   update(st, ctx) {
     this.st = st; this.ctx = ctx;
-    if (st.lv == null) { if (!this.mode) this.title(); else if (this.mode === 'level') { if (this.hang) this.lodge('wall', this.hang); else this.map(); this.hang = null; } return; }
+    if (st.lv == null) { if (!this.mode) this.title(); else if (this.mode === 'level') { if (this.hang) this.lodge(...this.hang); else this.map(); this.hang = null; } return; }
     if (st.run !== this.run) { this.level(); this.evn = st.evn; return; }
     if (st.evn !== this.evn) { this.evn = st.evn; this.play(st.ev); }
   }
   // each lake has its own tune, under its map and its levels. It stops with the sound button, a hidden tab or leaving the game
   music() {
-    const { id } = this.mode === 'level' ? this.at.lake : this.lake; if (this.tuneOf !== id) { this.tune?.stop(); this.tune = null; if (this.tuneOf) dropSound('rl-m-' + this.tuneOf); this.tuneOf = id; }
+    const { id } = this.mode === 'level' ? this.at.lake : this.mode === 'range' ? WOODS : this.lake; if (this.tuneOf !== id) { this.tune?.stop(); this.tune = null; if (this.tuneOf) dropSound('rl-m-' + this.tuneOf); this.tuneOf = id; }
     if (this.root.isConnected && !document.hidden && !isMuted() && !this.choir) (this.tune ||= loopSound('rl-m-' + id, TUNE[id]))?.set(.26, 1);
     else { this.tune?.stop(); this.tune = null; }
   }
@@ -80,7 +81,7 @@ export class Lake {
   }
   purse() {
     snd('tap'); const line = (n, t) => h('div', { class: 'pay' }, h('span', null, t), h('b', null, img('coin'), `+${n}`));
-    this.open(img('coin', 'prize'), h('h3', null, `${load().coins.toLocaleString()} coins`), line(WIN, 'Clear a level'), line(STAR, 'Every new star'), line(DAILY, 'Win the Daily Catch'), line(MEAL, 'Each fish you feed, daily'), h('p', { class: 'tip' }, `Spend them on five more moves (${MORE}), or on things for the tank.`), button('Close', () => this.close(), 'blue', 'low'));
+    this.open(img('coin', 'prize'), h('h3', null, `${load().coins.toLocaleString()} coins`), line(WIN, 'Clear a level'), line(STAR, 'Every new star'), line(DAILY, 'Win the Daily Catch'), line(MEAL, 'Each fish you feed, daily'), line(CLAYS, 'Pull!, at most a day'), h('p', { class: 'tip' }, `Spend them on five more moves (${MORE}), or on things for your pond.`), button('Close', () => this.close(), 'blue', 'low'));
   }
   how(goal) {
     const k = goal.dataset.goal, a = goal.getBoundingClientRect(), r = this.root.getBoundingClientRect(), wide = Math.min(300, r.width - 24), x = Math.max(12, Math.min(r.width - wide - 12, a.left - r.left + a.width / 2 - wide / 2)), n = +(goal.querySelector('b').textContent) || 0; snd('tap');
@@ -119,7 +120,7 @@ export class Lake {
     const trail = `<svg viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="${line}"/><path class="dots" d="${line}"/></svg>`;
     const land = h('div', { class: 'loon-land', style: bg('map-' + lake.id) }, h('div', { class: 'trail', html: trail }), ns, this.loon(lake)), scroll = h('div', { class: 'loon-scroll' }, land), to = (x, y, how) => scroll.scrollTo({ left: land.clientWidth * x - scroll.clientWidth / 2, top: land.clientHeight * y - scroll.clientHeight / 2, behavior: how });
     drag(scroll);
-    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.hud(), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place), this.pages(page, first, all)), this.small(spots, on ? here : here < 0 ? 0 : spots.length, to), h('div', { class: 'loon-shelf' }, thing([img('plaque'), landed(s).length ? fishPic(landed(s).at(-1).id, 'sing', 4) : null], 'Lodge', () => this.lodge(), 'lodge'), this.dayTile(s)),
+    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.hud(), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place), this.pages(page, first, all)), this.small(spots, on ? here : here < 0 ? 0 : spots.length, to), h('div', { class: 'loon-shelf' }, thing([img('plaque'), landed(s).length ? fishPic(landed(s).at(-1).id, 'sing', 4) : null], 'Lodge', () => this.lodge(), 'lodge'), this.dayTile(s), thing(img('shell'), 'Pull!', () => { snd('tap'); new Range(this); }, 'shell', 'Pull! Shoot some clays', claysLeft(s) === CLAYS)),
       h('div', { class: 'loon-foot' }, thing(chart(lake), 'Lakes', () => this.lakes(), 'chart'), button(`Play level ${at + 1}`, () => this.card(keyOf(lake, at))), thing(img('box'), 'Tackle', () => this.tackle(), 'box'))); this.worms();
     requestAnimationFrame(() => to(...spots[on ? here : here < 0 ? 0 : spots.length - 1]));
   }
@@ -334,7 +335,7 @@ export class Lake {
     this.worms(); snd(won ? 'win' : 'lose'); const last = i === lake.levels.length - 1, map = () => this.ctx.send({ type: 'map' });
     if (won) {
       const row = starRow(stars); this.open(img('loon', 'perch'), h('h3', null, day ? 'Caught it!' : last ? `You fished all of ${lake.name}!` : `Level ${i + 1} cleared`), row, h('p', { class: 'big' }, st.score.toLocaleString()), h('p', null, [r.record ? 'Your best yet' : '', spare ? `${spare} move${spare > 1 ? 's' : ''} to spare` : ''].filter(Boolean).join(' · ') || 'Down to the last cast'),
-        r.coins ? h('div', { class: 'got' }, img('coin'), h('b', null, `+${r.coins}`)) : null, r.fish?.map(f => [h('div', { class: 'new-fish' }, fishPic(f.id, 'swim')), h('p', { class: 'tip' }, `You landed a ${f.name.toLowerCase()}!`), button('Hang it up', () => { this.hang = f.id; map(); }, 'blue', 'wide')]),
+        r.coins ? h('div', { class: 'got' }, img('coin'), h('b', null, `+${r.coins}`)) : null, r.fish?.map(f => [h('div', { class: 'new-fish' }, img(`fish/${f.id}`)), h('p', { class: 'tip' }, `You landed a ${f.name.toLowerCase()}!`), button(lake.id === 'loon' ? 'Hang it up' : 'See it swim', () => { this.hang = lake.id === 'loon' ? ['wall', f.id] : ['pond', lake.id]; map(); }, 'blue', 'wide')]),
         day ? button('Share', () => this.share(i, { stars, score: st.score })) : last ? button('Back to the map', map) : button('Next level', () => this.go(keyOf(lake, i + 1))), last && !day ? null : button('Map', map, 'blue', 'low'));
       row.querySelectorAll('.on').forEach((s, i) => { s.animate([{ scale: 0, rotate: '-90deg' }, { scale: 1.5, offset: .7 }, { scale: 1, rotate: '0deg' }], { duration: 380, delay: 250 + i * 260, fill: 'backwards', easing: 'ease-out' }); setTimeout(() => snd('star', 1 + i * .15), 430 + i * 260); });
     } else this.open(img('loon', 'perch'), h('h3', null, 'It got away'), h('p', null, 'Out of moves. You still needed'), h('div', { class: 'loon-goals' }, goalEls(Object.fromEntries(Object.entries(st.left).filter(x => x[1])), L.goal)), day ? h('p', null, 'There’s a new one tomorrow.') : button([h('span', null, '5 more moves'), img('coin'), String(MORE)], load().coins >= MORE ? () => { if (spend(MORE)) { this.close(); snd('star'); this.ctx.send({ type: 'more' }); } } : null, 'green', 'wide cost'), day ? null : button('Try again', () => this.go(st.lv), 'blue', 'low'), button('Map', map, 'blue', 'low'));
