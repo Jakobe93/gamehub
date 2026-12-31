@@ -158,7 +158,7 @@ export class Lake {
   // ---------- the Daily Catch ----------
   // everything that comes round once a day: what it is, whether it is done, and where a tap takes you
   dailies(s = load()) {
-    const n = dayNo(), { end } = s.day, fed = id => { const k = landed(s, id).length; return k ? [{ art: img(`fish/${landed(s, id).at(-1).id}`), name: `Feed ${LAKES.find(l => l.id === id).name}’s fish`, done: fedToday(s, id) && 'Full bellies', todo: `${k * MEAL} coins`, go: () => this.lodge('pond', id) }] : []; };
+    const n = dayNo(), { end } = s.day, fed = id => { const k = landed(s, id).length; return k ? [{ art: img(`fish/${landed(s, id).at(-1).id}`), name: `Feed ${LAKES.find(l => l.id === id).name}’s fish`, done: fedToday(s, id) && 'Full bellies', todo: `Earns you ${k * MEAL} coins`, go: () => this.lodge('pond', id) }] : []; };
     return [
       { art: img('trout'), name: 'Daily Catch', done: s.day.n === n && (end?.won ? `${'★'.repeat(end.stars)} ${end.score.toLocaleString()}` : 'It got away'), todo: `One go, ${DAILY} coins for a win`, go: () => this.day() },
       { art: img('shell'), name: 'Daily Pull', done: s.pull.n === n && `${s.pull.score.toLocaleString()} points`, todo: `One go, ${DAILY} coins and up`, go: () => { this.close(); new Range(this); } },

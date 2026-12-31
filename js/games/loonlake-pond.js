@@ -80,17 +80,20 @@ export function makePond(wrap, { lake = 'loon', coarse = false, onEat = () => { 
   };
   const box = { w: 2.6, h: 7 };
   const swim = (f, dt, t) => {
-    const { w, p } = f; let bait = null, best = 1e9; for (const x of food) { const d = x.p.distanceTo(p) * (x.by && x.by !== f ? 3 : 1); if (d < best) { best = d; bait = x; } }
-    if (bait) { bait.by ||= f; f.to = bait.p; } else if (!f.to || f.hunting || f.to.distanceTo(p) < .7 || (f.rest -= dt) < 0) { const low = w.low || 0, y = mix(clamp(mix(1, box.h * .92, clamp(f.high + (R() - .5) * .5, 0, 1)), .9, box.h), .38 + w.size * .09, low); let x = mix(-box.w, box.w, R()) * .94; if (Math.abs(x - p.x) < 1.6) x = -Math.sign(p.x || 1) * box.w * (.4 + .5 * R()); f.to = V3(x, y, mix(-3.1, 1.1, R())); f.rest = 7 + R() * 8; } f.hunting = !!bait;
-    const d = f.to.clone().sub(p), flat = Math.hypot(d.x, d.z) || 1e-3, want = Math.atan2(d.z, -d.x); let turn = ((want - f.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI; const rate = clamp(turn * 1.5, -1.5, 1.5) * (bait ? 1.7 : 1) * (w.slow || 1);
-    f.turn = mix(f.turn || 0, rate, Math.min(1, dt * 3)); f.yaw += f.turn * dt; const pitch = clamp(Math.atan2(d.y, flat + .5), -.45, .45); f.pitch = mix(f.pitch, pitch, Math.min(1, dt * 1.6));
-    const pace = (bait ? 2.2 : .52 + .2 * Math.sin(t * .4 + f.high * 9)) * (w.slow || 1) * (w.quick || 1) * (1 - .45 * Math.min(1, Math.abs(turn) / 2.4)) * mix(.75, 1.1, w.size / 3); f.speed = mix(f.speed, pace, Math.min(1, dt * 1.8));
+    const { w, p } = f; let { bait } = f; if (!food.includes(bait)) { bait = null; let best = 1e9; for (const x of food) { const d = x.p.distanceTo(p) * (x.by && x.by !== f ? 3 : 1); if (d < best) { best = d; bait = x; } } if (bait) bait.by ||= f; f.bait = bait; }
+    if (bait) f.to = bait.p; else if (!f.to || f.hunting || f.to.distanceTo(p) < .7 || (f.rest -= dt) < 0) { const low = w.low || 0, y = mix(clamp(mix(1, box.h * .92, clamp(f.high + (R() - .5) * .5, 0, 1)), .9, box.h), .38 + w.size * .09, low); let x = mix(-box.w, box.w, R()) * .94; if (Math.abs(x - p.x) < 1.6) x = -Math.sign(p.x || 1) * box.w * (.4 + .5 * R()); f.to = V3(x, y, mix(-3.1, 1.1, R())); f.rest = 7 + R() * 8; } f.hunting = !!bait;
+    const d = f.to.clone().sub(p), flat = Math.hypot(d.x, d.z) || 1e-3, want = Math.atan2(d.z, -d.x); let turn = ((want - f.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
+    // a crumb under its belly can't be reached by turning: swim on past, then come round to it
+    const past = bait && flat < w.size * .55 && Math.abs(turn) > .8; if (past) turn = 0; const rate = clamp(turn * (bait ? 2.6 : 1.5), -1.5, 1.5) * (bait ? 1.7 : 1) * (w.slow || 1);
+    f.turn = mix(f.turn || 0, rate, Math.min(1, dt * 3)); f.yaw += f.turn * dt; const pitch = past ? 0 : clamp(Math.atan2(d.y, flat + .5), p.y < 1.1 ? -.3 : -.45, .45); f.pitch = mix(f.pitch, pitch, Math.min(1, dt * 1.6));
+    const pace = (bait ? 2.2 : .52 + .2 * Math.sin(t * .4 + f.high * 9)) * (w.slow || 1) * (w.quick || 1) * (bait ? 1 - .75 * Math.min(1, Math.abs(turn) / 1.1) : 1 - .45 * Math.min(1, Math.abs(turn) / 2.4)) * mix(.75, 1.1, w.size / 3); f.speed = mix(f.speed, pace, Math.min(1, dt * 1.8));
     const cp = Math.cos(f.pitch); p.x += -Math.cos(f.yaw) * cp * f.speed * dt; p.z += Math.sin(f.yaw) * cp * f.speed * dt; p.y += Math.sin(f.pitch) * f.speed * dt;
     for (const g of school) if (g !== f) { const ox = p.x - g.p.x, oy = p.y - g.p.y, oz = p.z - g.p.z, q = Math.hypot(ox * .8, oy * 1.5, oz), near = (f.far + g.far) * .62; if (q < near && q > 1e-3) { const s = (near - q) * .8 * dt; p.y += Math.sign(oy || 1) * s; p.z += Math.sign(oz || 1) * s * .7; } }
-    p.y = clamp(p.y, .3 + w.size * .08, box.h); p.z = clamp(p.z, -3.6, 1.7); p.x = clamp(p.x, -box.w * 1.15, box.w * 1.15);
+    p.z = clamp(p.z, -3.6, 1.7); p.x = clamp(p.x, -box.w * 1.15, box.w * 1.15); p.y = clamp(p.y, ground(p.x, p.z) + .22 + w.size * .1, box.h);
     f.o.position.copy(p); f.o.position.y += Math.sin(t * 1.1 + f.high * 20) * .03; f.o.rotation.set(-f.turn * .16, f.yaw, -f.pitch, 'YZX'); f.eat = Math.max(0, f.eat - dt * 4); f.o.scale.setScalar(1 + Math.sin(f.eat * Math.PI) * .1);
     const { u } = f; u.uSwim.value += dt * (.55 + f.speed * 1.15) * (2.4 / (w.size + .6)); u.uAmp.value = (w.wave || 1) * clamp(.42 + f.speed * .5, .4, 1.15); u.uTurn.value = mix(u.uTurn.value, clamp(-f.turn * .55, -.8, .8), Math.min(1, dt * 5)); u.uFlap.value = Math.sin(t * 2.6 + f.high * 7) * (1.1 - Math.min(.8, f.speed));
-    if (bait) { const mouth = V3(-Math.cos(f.yaw) * w.size * .42 + p.x, p.y, Math.sin(f.yaw) * w.size * .42 + p.z); if (mouth.distanceTo(bait.p) < .34 + w.size * .05) { f.eat = 1; gone(bait, f); } }
+    // close enough, it sucks the crumb in, as fish do
+    if (bait) { const m = V3(-Math.cos(f.yaw) * cp * w.size * .42 + p.x, p.y + Math.sin(f.pitch) * w.size * .42, Math.sin(f.yaw) * cp * w.size * .42 + p.z), near = m.distanceTo(bait.p); if (near < .18) { f.eat = 1; gone(bait, f); } else if (near < .4 + w.size * .1) bait.p.lerp(m, Math.min(1, dt * 7)); }
   };
 
   // ---- what stands in it ----
@@ -145,7 +148,7 @@ export function makePond(wrap, { lake = 'loon', coarse = false, onEat = () => { 
 
   // ---- food ----
   const food = [], crumb = new THREE.IcosahedronGeometry(.055, 0), crumbM = new THREE.MeshStandardMaterial({ color: 0xe07a2c, roughness: .7 });
-  const drop = (x, coin) => { if (food.length > 40) return; const m = new THREE.Mesh(crumb, crumbM), p = m.position; p.set((x - .5) * 2 * box.w, box.top - .2, -.2 + R() * .9); m.scale.set(1, .55, 1.2); scene.add(m); food.push({ m, p, v: .42 + R() * .3, w: R() * 9, age: 0, coin }); };
+  const drop = (x, coin) => { if (food.length > 40) return; const m = new THREE.Mesh(crumb, crumbM), p = m.position; p.set((x - .5) * 2 * box.w, box.top - .2, -.2 + R() * .9); m.scale.set(1, .55, 1.2); scene.add(m); food.push({ m, p, v: .34 + R() * .22, w: R() * 9, age: 0, coin }); };
   const gone = (x, f) => { scene.remove(x.m); food.splice(food.indexOf(x), 1); if (f) { const q = f.o.position.clone().project(camera); onEat({ id: f.id, coin: x.coin, x: (q.x + 1) / 2, y: (1 - q.y) / 2 }); bubble(f.p.x, f.p.y, f.p.z + .3, .05); } };
 
   // ---- things you put in it ----
@@ -169,7 +172,7 @@ export function makePond(wrap, { lake = 'loon', coarse = false, onEat = () => { 
   size(); water(); size(); floor(); weed(); const ready = scenery(), ro = new ResizeObserver(size); ro.observe(wrap);
 
   let clock = 0; const step = dt => {
-    clock += dt; uT.value = clock; for (let i = food.length; i--;) { const x = food[i]; x.age += dt; const g = ground(x.p.x, x.p.z) + .03; if (x.p.y > g) { x.p.y -= x.v * dt; x.p.x += Math.sin(clock * 2 + x.w) * .12 * dt; x.m.rotation.set(clock + x.w, x.w, clock * .7); } if (x.age > 26) gone(x); }
+    clock += dt; uT.value = clock; for (let i = food.length; i--;) { const x = food[i]; x.age += dt; const g = ground(x.p.x, x.p.z) + .03; if (x.p.y > g) { x.p.y -= x.v * (x.p.y > box.h * .72 ? 4 : 1) * dt; x.p.x += Math.sin(clock * 2 + x.w) * .12 * dt; x.m.rotation.set(clock + x.w, x.w, clock * .7); } if (x.age > 26) gone(x); }
     for (const f of school) swim(f, dt, clock); bubbles(dt, clock); const P = motes.geometry.attributes.position; for (let i = 0; i < P.count; i++) { P.setY(i, (P.getY(i) - dt * .05 + 10) % 10); P.setX(i, P.getX(i) + Math.sin(clock * .3 + i) * dt * .05); } P.needsUpdate = true;
     for (const m of beams) { m.rotation.z = -.3 + Math.sin(clock * .13 + m.i) * .05; m.material.opacity = .16 + .1 * Math.sin(clock * .4 + m.i * 1.9); } for (const o of floats) { o.g.rotation.z = Math.sin(clock * .9 + o.z) * .1; o.g.position.y = box.top - (1 - o.c.float) * o.c.size * o.g.high + Math.sin(clock * 1.2) * .06; } for (const o of Object.values(placed)) if (o.lamp) o.lamp.intensity = 5 + Math.sin(clock * 7) * .5 + Math.sin(clock * 11.3) * .4;
     renderer.render(scene, camera);
