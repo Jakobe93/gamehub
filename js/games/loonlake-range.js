@@ -1,9 +1,9 @@
 // Reel Lakes: the screen round Pull!, the clay shooting. The clays themselves are in loonlake-clays.js.
 import { h } from '../ui.js';
 import { playSound, preloadSounds, dropSound } from '../sfx.js';
-import { CLAYS, load, claysLeft, shot } from './loonlake-save.js';
+import { CLAYS, DAILY, load, dayNo, shot, startPull, notePull, pullRun } from './loonlake-save.js';
 import { LAKES } from './loonlake-core.js';
-import { img, button, snd } from './loonlake-view.js';
+import { img, button, snd, dayName, tell } from './loonlake-view.js';
 
 const SND = { shot: .55, break: .5, pull: .5, gnome: .6, gold: .5, combo: .5, rabbit: .5, boom: .8, buzz: .5, splat: .6, dark: .6, shell: .55 }, MANY = { shot: 2, break: 3 };   // MANY: how many recordings of it to pick from
 const FILES = Object.keys(SND).flatMap(k => MANY[k] ? Array.from({ length: MANY[k] }, (_, i) => `pl-${k}${i + 1}`) : `pl-${k}`);
@@ -23,11 +23,18 @@ export class Range {
     try {
       const { makeClays } = await import('./loonlake-clays.js'); if (!field.isConnected) return; const clays = this.clays = makeClays(field, { play, on: (what, s) => this.on(what, s) });
       if (!clays) { this.say(h('p', null, 'This phone or browser has 3D switched off, so the clays can’t be drawn.')); return; } await clays.ready; if (!field.isConnected) return;
-      clays.run(); this.say(h('h2', null, 'Pull!'), h('p', null, 'Swipe through the clays. They come from everywhere: the sides, the sky, even the far shore. Miss three and you’re done. Anything with a red glow, leave alone.'), button('Pull!', () => this.go()));
+      clays.run(); this.menu();
     } catch { if (field.isConnected) this.say(h('p', null, 'The clays didn’t arrive. Check your connection, then come back.')); }
   }
   say(...kids) { this.over.hidden = false; this.over.replaceChildren(...kids.filter(Boolean)); this.over.querySelector('button')?.focus({ preventScroll: true }); }
-  go() { snd('tap'); this.over.hidden = true; this.clays.start(); this.live = true; this.show(this.clays.st); }
+  menu() {
+    const s = load(), n = dayNo(), done = s.pull.n === n, run = pullRun(s, n);
+    this.say(h('h2', null, 'Pull!'), h('p', null, 'Swipe through the clays. They come from everywhere: the sides, the sky, even the far shore. Miss three and you’re done. Anything with a red glow, leave alone.'),
+      done ? h('p', { class: 'today' }, 'Today’s Daily Pull: ', h('b', null, s.pull.score.toLocaleString())) : button('Daily Pull', () => this.go(n)), done ? button('Share', () => this.share(n, s.pull.score), 'blue', 'low') : h('p', { class: 'today' }, `Same clays for everybody, one go a day${run ? ` · ${run} day${run > 1 ? 's' : ''} in a row` : ''}`), button('Practice', () => this.go(), done ? 'green' : 'blue', done ? '' : 'low'));
+  }
+  share(n, score) { tell(`Reel Lakes Daily Pull, ${dayName(n)}: ${score.toLocaleString()} points`); }
+  // day: this is the day's one go, and which day
+  go(day) { if (day != null && !startPull(day)) { this.menu(); return; } this.day = day; snd('tap'); this.over.hidden = true; this.clays.start(day); this.live = true; this.show(this.clays.st); }
   show({ score, shells }) { const { best } = load().range; this.score.textContent = score.toLocaleString(); this.best.textContent = best ? `Best ${best.toLocaleString()}` : ''; [...this.shells.children].forEach((el, i) => el.classList.toggle('gone', i >= shells)); this.shells.setAttribute('aria-label', `${shells} shells left`); }
   // a word over the field that rises and is gone
   pop(x, y, text, cls = '') {
@@ -40,6 +47,7 @@ export class Range {
     el.animate([{ opacity: 0, transform: 'translate(-50%, -12px)' }, { opacity: 1, transform: 'translate(-50%, 0)', offset: .08 }, { opacity: 1, transform: 'translate(-50%, 0)', offset: .85 }, { opacity: 0, transform: 'translate(-50%, 0)' }], { duration: 2600, fill: 'both' }).onfinish = () => el.remove();
   }
   on(what, s) {
+    if (this.day != null && s?.score) notePull(this.day, s.score);
     if (what === 'hit') { this.show(s); if (s.pts > 10) this.pop(s.x, s.y, `+${s.pts}`); }
     if (what === 'combo') { this.show(s); this.pop(s.x, s.y - 40, `${NAMES[s.n] || `${s.n} in one!`} +${s.pts}`, 'big'); }
     if (what === 'lose') { this.show(s); if (s.why === 'miss' || s.why === 'away') this.pop(s.x, s.y, s.why === 'away' ? 'Got away' : 'Missed', 'bad'); }
@@ -52,7 +60,8 @@ export class Range {
   }
   done(s) {
     if (!this.live) return; this.live = false; const { coins, record, left } = shot(s.score), won = record && s.score; this.field.querySelectorAll('.pop, .warn').forEach(e => e.remove()); this.show(s); if (won) snd('win');
-    this.say(h('p', null, won ? 'New best!' : 'Out of shells'), h('strong', null, s.score.toLocaleString()), h('p', null, `${s.broke} clays broken${s.best > 1 ? ` · best swipe ${s.best}` : ''}`), h('div', { class: 'got' }, img('coin'), h('b', null, `+${coins}`)), h('p', null, left ? `${left} more coins to win today` : `That’s all ${CLAYS} of today’s coins. More tomorrow`), button('Pull again', () => this.go()));
+    const { day } = this, run = pullRun(load()); if (day != null) notePull(day, s.score);
+    this.say(h('p', null, day != null ? `Daily Pull · ${run} day${run > 1 ? 's' : ''} in a row` : won ? 'New best!' : 'Out of shells'), h('strong', null, s.score.toLocaleString()), h('p', null, `${s.broke} clays broken${s.best > 1 ? ` · best swipe ${s.best}` : ''}`), h('div', { class: 'got' }, img('coin'), h('b', null, `+${coins + (day != null ? DAILY : 0)}`)), h('p', null, day != null ? won ? 'Your best yet! New clays tomorrow' : 'New clays tomorrow' : left ? `${left} more coins to win today` : `That’s all ${CLAYS} of today’s coins. More tomorrow`), day != null ? button('Share', () => this.share(day, s.score)) : button('Pull again', () => this.go()), day != null ? button('Practice', () => this.go(), 'blue', 'low') : load().pull.n === dayNo() ? null : button('Daily Pull', () => this.menu(), 'blue', 'low'));
   }
   // walking off in the middle of a round still pays for it
   leave() { const { clays } = this; if (this.live && clays.st.score) shot(clays.st.score); this.live = false; clays?.stop(); FILES.forEach(dropSound); snd('tap'); this.lake.map(); }

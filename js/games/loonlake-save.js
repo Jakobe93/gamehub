@@ -7,7 +7,7 @@ export const SETS = [{ id: '', name: 'Shop bought', stars: 0 }, { id: 'wood', na
 const num = (v, d) => Number.isFinite(v) ? v : d, rec = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 export function load(now = Date.now()) {
   let s; try { s = rec(JSON.parse(localStorage.getItem(KEY))); } catch { s = {}; }
-  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lake: s.lake, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads), day: rec(s.day), coins: s.coins, tank: rec(s.tank), range: rec(s.range), cam: rec(s.cam) };
+  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lake: s.lake, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads), day: rec(s.day), coins: s.coins, tank: rec(s.tank), range: rec(s.range), cam: rec(s.cam), pull: rec(s.pull) };
   if (!Number.isFinite(o.coins)) o.coins = starTotal(o) * STAR;   // stars won before there were coins
   refit(o); o.cam.seen = rec(o.cam.seen); o.cam.pics = rec(o.cam.pics);
   if (o.at > now) o.at = now;   // the clock went back
@@ -32,6 +32,10 @@ export const dayNo = (d = new Date()) => Math.max(0, Math.round((Date.UTC(d.getF
 export const dayRun = (s, n = dayNo()) => s.day.n >= n - 1 ? num(s.day.run, 0) : 0;
 export function startDay(n) { const s = load(); if (s.day.n === n) return false; s.day = { n, run: s.day.n === n - 1 ? num(s.day.run, 0) + 1 : 1 }; store(s); return true; }
 export function endDay(n, end) { const s = load(); if (s.day.n !== n || s.day.end) return; s.day.end = end; if (end.won) { s.worms = Math.min(FULL, s.worms + 1); s.coins += DAILY; } store(s); }
+// The Daily Pull: one go a day at the clay shooting, kept the same way. Its score goes in as it climbs, so walking off keeps what you had
+export const pullRun = (s, n = dayNo()) => s.pull.n >= n - 1 ? num(s.pull.run, 0) : 0;
+export const startPull = n => keep(s => { if (s.pull.n === n) return false; s.pull = { n, run: s.pull.n === n - 1 ? num(s.pull.run, 0) + 1 : 1, score: 0 }; s.coins += DAILY; return true; });
+export const notePull = (n, score) => keep(s => { if (s.pull.n === n) s.pull.score = Math.max(num(s.pull.score, 0), score); });
 // Coins: only ever earned so far. A win pays WIN, every star you did not have yet pays STAR, every move left over pays SPARE
 export const WIN = 10, STAR = 10, SPARE = 2, DAILY = 25, MEAL = 5, MORE = 90;
 export function spend(n) { const s = load(); if (s.coins < n) return false; s.coins -= n; store(s); return true; }
