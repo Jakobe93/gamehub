@@ -7,7 +7,8 @@ export const SETS = [{ id: '', name: 'Shop bought', stars: 0 }, { id: 'wood', na
 const num = (v, d) => Number.isFinite(v) ? v : d, rec = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 export function load(now = Date.now()) {
   let s; try { s = rec(JSON.parse(localStorage.getItem(KEY))); } catch { s = {}; }
-  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lake: s.lake, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads), day: rec(s.day), coins: s.coins, tank: rec(s.tank), range: rec(s.range), cam: rec(s.cam), pull: rec(s.pull) };
+  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lake: s.lake, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads), day: rec(s.day), coins: s.coins, tank: rec(s.tank), range: rec(s.range), cam: rec(s.cam), pull: rec(s.pull), open: rec(s.open) };
+  if (!s.open) for (const l of LAKES) if (l.id === s.lake || starTotal(o, l)) o.open[l.id] = true;   // lakes fished before there were licences
   if (!Number.isFinite(o.coins)) o.coins = starTotal(o) * STAR;   // stars won before there were coins
   refit(o); o.cam.seen = rec(o.cam.seen); o.cam.pics = rec(o.cam.pics);
   if (o.at > now) o.at = now;   // the clock went back
@@ -78,4 +79,12 @@ const today = () => new Date().toDateString();
 export const adsLeft = (s = load()) => ADS - (s.ads.day === today() ? num(s.ads.n, 0) : 0);
 export function adWorm() { const s = load(), left = adsLeft(s); if (left <= 0 || s.worms >= FULL) return false; s.ads = { day: today(), n: ADS - left + 1 }; s.worms++; store(s); return true; }
 export const pickLures = id => store({ ...load(), lure: id });
+// The fishing licence that opens a lake. Two stamps: LAND fish from the lake before it, and PUT more things standing in your ponds for every lake along. Once open it stays open
+export const LAND = 5, PUT = 2;
+export const isOpen = (s, l) => l === LAKES[0] || !!s.open[l.id];
+export function licence(s, l) {
+  const i = LAKES.indexOf(l), from = LAKES[i - 1], stars = starTotal(s, from), need = FISH[LAND - 1].stars, out = [...new Set(Object.keys(PONDS).flatMap(id => Object.keys(rec(pondOf(s, id).put))))], put = PUT * i;
+  return { from, stars, need, out, put, wall: stars >= need, pond: out.length >= put };
+}
+export const stamp = () => keep(s => { const l = LAKES.find((l, i) => i && !isOpen(s, l) && isOpen(s, LAKES[i - 1]) && licence(s, l).wall && licence(s, l).pond); if (l) s.open[l.id] = true; return l; });   // the lake it has just opened
 export const pickLake = id => store({ ...load(), lake: id });

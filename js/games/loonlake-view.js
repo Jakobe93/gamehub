@@ -3,7 +3,7 @@ import { h, modal, toast } from '../ui.js';
 import { asset } from '../assets.js';
 import { playSound, preloadSounds, loopSound, dropSound, isMuted, setMuted, buzz } from '../sfx.js';
 import { W, H, N, TROUT, LILY, BOOT, FROZEN, HOLE, LURES, LAKES, keyOf, find, kindOf, legal, movesOf, worth, beside } from './loonlake-core.js';
-import { FULL, SETS, WIN, STAR, SPARE, DAILY, MEAL, MORE, CLAYS, NEWBEAST, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed, fedToday, PONDS } from './loonlake-save.js';
+import { FULL, SETS, WIN, STAR, SPARE, DAILY, MEAL, MORE, CLAYS, NEWBEAST, AGAIN, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed, fedToday, PONDS, LAND, isOpen, licence, stamp } from './loonlake-save.js';
 import { Lodge, fishPic } from './loonlake-lodge.js';
 import { Range, WOODS } from './loonlake-range.js';
 import { TrailCam } from './loonlake-cam.js';
@@ -42,7 +42,7 @@ const how = k => HOW[k] || `Line up three or more ${NAMES[k]} and they count. Sw
 export const chart = ({ id }) => { const { w, h: t, d } = MAPS[id].shore; return [img('chart'), h('u', { html: `<svg viewBox="-4 -4 ${w + 8} ${t + 8}" aria-hidden="true"><path d="${d}"/></svg>` })]; };   // a lake drawn on a folded chart
 // a thing you can press on the map: a picture, and its name under it
 const thing = (art, name, on, cls = '', label = name, dot = false) => h('button', { class: 'loon-thing ' + cls, 'aria-label': label, onclick: on }, h('span', null, art), name, dot ? h('i', { class: dot === true ? '' : 'n' }, dot === true ? null : dot) : null);
-const icon = d => h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>` }), PAUSE = '<path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/>', FILM = '<rect x="1.5" y="4" width="21" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10 8.4v7.2l6-3.6z"/>';
+const icon = d => h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>` }), PAUSE = '<path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/>', LOCK = '<path d="M6 10V8a6 6 0 0 1 12 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm3 0h6V8a3 3 0 0 0-6 0z"/>', FILM = '<rect x="1.5" y="4" width="21" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10 8.4v7.2l6-3.6z"/>';
 const starRow = n => h('span', { class: 'loon-stars', 'aria-label': `${n} of 3 stars` }, [1, 2, 3].map(i => h('i', { class: i <= n ? 'on' : '' }, '★')));
 
 const TIPS = {
@@ -68,7 +68,7 @@ export class Lake {
     this.root = h('div', { class: 'loon' }); this.evn = -1; this.run = -1; this.busy = false; this.sel = -1;
     this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); dropSound('rl-m-' + this.tuneOf); SONGS.forEach(x => forget(x.id)); } return; } this.seen = true; this.worms(); }, 500);
     this.root.addEventListener('click', e => { const g = e.target.closest?.('.loon-goal'), was = this.root.querySelector('.loon-how'), same = was?.dataset.k === g?.dataset.goal; was?.remove(); if (g && !same) this.how(g); });
-    const s = load(); set = s.lure; this.lake = LAKES.find(l => l.id === s.lake) || LAKES[0]; loadAds();
+    const s = load(); set = s.lure; this.lake = LAKES.find(l => l.id === s.lake && isOpen(s, l)) || LAKES[0]; loadAds();
     preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop', 'wave', 'frost', 'pelican', 'nessie']) new Image().src = pic(n);
   }
   update(st, ctx) {
@@ -129,9 +129,9 @@ export class Lake {
     const trail = `<svg viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="${line}"/><path class="dots" d="${line}"/></svg>`;
     const land = h('div', { class: 'loon-land', style: bg('map-' + lake.id) }, h('div', { class: 'trail', html: trail }), ns, this.loon(lake)), scroll = h('div', { class: 'loon-scroll' }, land), to = (x, y, how) => scroll.scrollTo({ left: land.clientWidth * x - scroll.clientWidth / 2, top: land.clientHeight * y - scroll.clientHeight / 2, behavior: how });
     drag(scroll);
-    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.hud(), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place), this.pages(page, first, all)), this.small(spots, on ? here : here < 0 ? 0 : spots.length, to), h('div', { class: 'loon-shelf' }, thing(img('camicon'), 'Trail Cam', () => { snd('tap'); new TrailCam(this); }, 'cam', camReady(s) ? 'Trail Cam, photos to see' : 'Trail Cam', camReady(s) || !s.cam.set && !s.cam.nights), thing([img('plaque'), landed(s).length ? fishPic(landed(s).at(-1).id, 'sing', 4) : null], 'Lodge', () => this.lodge(), 'lodge'), this.dayTile(s), thing(img('shell'), 'Pull!', () => { snd('tap'); new Range(this); }, 'shell', 'Pull! Shoot some clays', s.pull.n !== dayNo())),
+    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.hud(), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place), this.pages(page, first, all)), this.small(spots, on ? here : here < 0 ? 0 : spots.length, to), h('div', { class: 'loon-shelf' }, thing([img('plaque'), landed(s).length ? fishPic(landed(s).at(-1).id, 'sing', 4) : null], 'Lodge', () => this.lodge(), 'lodge'), this.dayTile(s)),
       h('div', { class: 'loon-foot' }, thing(chart(lake), 'Lakes', () => this.lakes(), 'chart'), button(`Play level ${at + 1}`, () => this.card(keyOf(lake, at))), thing(img('box'), 'Tackle', () => this.tackle(), 'box'))); this.worms();
-    requestAnimationFrame(() => to(...spots[on ? here : here < 0 ? 0 : spots.length - 1]));
+    requestAnimationFrame(() => to(...spots[on ? here : here < 0 ? 0 : spots.length - 1])); const opened = stamp(); if (opened) this.granted(opened);
   }
   // a lake is fished twenty levels at a time, round the same shore
   pages(page, first, all) {
@@ -147,10 +147,26 @@ export class Lake {
   loon(lake) { if (!SWIMS[lake.id]) return null; const [x, y] = SWIMS[lake.id], el = img('loon', 'loon-here'); Object.assign(el.style, { left: `${x * 100}%`, top: `${y * 100}%` }); return el; }
   // ---------- picking a lake, and lures ----------
   lakes() {
-    const s = load(), card = l => h('button', { class: 'loon-card', onclick: () => { pickLake(l.id); this.lake = l; this.page = null; snd('tap'); this.map(); }, style: bg('card-' + l.id) }, h('span', null, h('b', null, l.name), h('small', null, `${l.place} · ${l.levels.length} levels`)), h('em', { class: 'loon-bar' }, h('i', null, '★'), `${starTotal(s, l)} of ${l.levels.length * 3}`));
+    const s = load(), card = (l, i) => {
+      const open = isOpen(s, l), next = !open && isOpen(s, LAKES[i - 1]), { wall, pond } = next ? licence(s, l) : {};
+      return h('button', { class: 'loon-card' + (open ? '' : ' shut'), onclick: () => { if (open) this.fish(l); else if (next) this.permit(l); else { snd('no'); toast(`Open ${LAKES[i - 1].name} first`); } }, style: bg('card-' + l.id) }, h('span', null, h('b', null, l.name), h('small', null, open ? `${l.place} · ${l.levels.length} levels` : next ? 'Needs a fishing licence' : `Fish ${LAKES[i - 1].name} first`)), h('em', { class: 'loon-bar' }, ...open ? [h('i', null, '★'), `${starTotal(s, l)} of ${l.levels.length * 3}`] : next ? [`${wall + pond} of 2 stamps`] : [icon(LOCK)]));
+    };
     this.close(); this.sheet = h('div', { class: 'loon-sheet page', role: 'dialog', 'aria-label': 'Pick a lake' }, h('div', { class: 'loon-pick' }, h('button', { class: 'loon-bar round', 'aria-label': 'Close', onclick: () => this.close() }, '✕'), h('h2', null, 'Pick a lake'), LAKES.map(card)));
     this.root.append(this.sheet); this.sheet.querySelector('.round').focus({ preventScroll: true });
   }
+  fish(l) { pickLake(l.id); this.lake = l; this.page = null; snd('tap'); this.map(); }
+  // the licence for a lake: what it takes, and how far along you are
+  paper(l, s = load()) {
+    const { from, stars, need, out, put, wall, pond } = licence(s, l), fish = PONDS[from.id], row = (say, ok, n) => h('p', null, say, h('b', { class: ok ? 'ok' : '' }, ok ? '✓ Stamped' : n)), slot = (on, art) => h('i', { class: on ? 'y' : '' }, art);
+    return h('div', { class: 'licence' }, img('logo'), h('h4', null, 'Fishing Licence'), h('small', null, l.name), h('small', null, l.place),
+      row(fish ? `Wall: land ${LAND} fish` : `Stars: ${need} on ${from.name}`, wall, fish ? `${landed(s, from.id).length} of ${LAND}` : `${stars} of ${need}`), fish ? h('div', null, fish.slice(0, LAND).map(f => slot(stars >= f.stars, img('fish/' + f.id)))) : null,
+      row(`Pond: put ${put} things in`, pond, `${out.length} of ${put}`), h('div', null, Array.from({ length: put }, (_, i) => slot(out[i], out[i] ? img('3d/i-' + out[i]) : '?'))));
+  }
+  permit(l) {
+    snd('tap'); const { from, wall } = licence(load(), l);
+    this.open(h('h3', null, 'Next lake'), this.paper(l), h('p', null, 'Get both stamps and the lake opens'), wall ? button('Go to my pond', () => this.lodge('pond', PONDS[from.id] ? from.id : 'loon')) : button('Keep fishing', () => this.fish(from)), button('Back', () => this.lakes(), 'blue', 'low'));
+  }
+  granted(l) { this.open(h('h3', null, 'Licence granted!'), this.paper(l), h('p', null, `${l.name} is open`), button('Fish it now', () => this.fish(l)), button('Not yet', () => this.close(), 'blue', 'low')); snd('win'); }
   tackle() {
     const total = starTotal(load()), use = id => { pickLures(id); set = id; snd('tap'); this.map(); this.tackle(); };
     this.open(h('h3', null, 'Tackle box'), h('p', null, 'Same lures, different look'), SETS.map(x => { const open = total >= x.stars, on = set === x.id; return h('button', { class: 'loon-set' + (on ? ' on' : ''), disabled: !open, 'aria-pressed': String(on), onclick: () => use(x.id) }, h('b', null, x.name, h('small', null, on ? 'In use' : open ? 'Use these' : `${x.stars} ★ to open`)), h('span', null, LURES.slice(0, 5).map(n => img(x.id ? `${x.id}/${n}` : n)))); }), button('Back to the map', () => this.close(), 'blue', 'low'));
@@ -158,16 +174,16 @@ export class Lake {
   // ---------- the Daily Catch ----------
   // everything that comes round once a day: what it is, whether it is done, and where a tap takes you
   dailies(s = load()) {
-    const n = dayNo(), { end } = s.day, fed = id => { const k = landed(s, id).length; return k ? [{ art: img(`fish/${landed(s, id).at(-1).id}`), name: `Feed ${LAKES.find(l => l.id === id).name}’s fish`, done: fedToday(s, id) && 'Full bellies', todo: `Earns you ${k * MEAL} coins`, go: () => this.lodge('pond', id) }] : []; };
+    const n = dayNo(), { end } = s.day, ponds = Object.keys(PONDS).filter(id => landed(s, id).length), go = To => () => { this.close(); new To(this); };
     return [
-      { art: img('trout'), name: 'Daily Catch', done: s.day.n === n && (end?.won ? `${'★'.repeat(end.stars)} ${end.score.toLocaleString()}` : 'It got away'), todo: `One go, ${DAILY} coins for a win`, go: () => this.day() },
-      { art: img('shell'), name: 'Daily Pull', done: s.pull.n === n && `${s.pull.score.toLocaleString()} points`, todo: `One go, ${DAILY} coins and up`, go: () => { this.close(); new Range(this); } },
-      { art: img('camicon'), name: 'Trail Cam', done: !camReady(s) && !!s.cam.set && 'Out until tomorrow', todo: camReady(s) ? 'There are photos to see!' : 'Set it for tonight', go: () => { this.close(); new TrailCam(this); } },
-      ...Object.keys(PONDS).flatMap(fed)];
+      { name: 'Daily Catch', back: 'card-loon', art: 'trout', done: s.day.n === n && (end?.won ? '★'.repeat(end.stars) : 'Got away'), pay: DAILY, todo: `one go, ${DAILY} coins for a win`, go: () => this.day() },
+      { name: 'Daily Pull', back: 'card-woods', art: 'shell', done: s.pull.n === n && s.pull.score.toLocaleString(), pay: `${DAILY}+`, todo: `one go, ${DAILY} coins and up`, go: go(Range) },
+      { name: 'Trail Cam', back: 'wild/moose10', done: !camReady(s) && !!s.cam.set && 'Set', pay: camReady(s) ? null : `${AGAIN}+`, todo: camReady(s) ? 'there are photos to see' : 'set it for tonight', go: go(TrailCam) },
+      ...ponds.map(id => ({ name: ponds.length > 1 ? `Feed ${LAKES.find(l => l.id === id).name}` : 'Feed your fish', back: '3d/pond-' + id, done: fedToday(s, id) && 'Fed', pay: landed(s, id).length * MEAL, todo: `earns you ${landed(s, id).length * MEAL} coins`, go: () => this.lodge('pond', id) }))];
   }
   today() {
     const all = this.dailies(), left = all.filter(d => !d.done).length; snd('tap');
-    this.open(h('h3', null, 'Today'), h('p', null, left ? `${all.length - left} of ${all.length} done` : 'All done! See you tomorrow'), h('div', { class: 'dailies' }, all.map(d => h('button', { class: d.done ? 'done' : '', onclick: d.go }, h('span', null, d.art), h('b', null, d.name, h('small', null, d.done || d.todo)), h('i', { 'aria-label': d.done ? 'Done' : 'To do' }, d.done ? '✓' : '›')))), h('p', null, 'New ones in ', h('b', { class: 'time' })), button(this.mode === 'title' ? 'Back' : 'Back to the map', () => this.close(), 'blue', 'low'));
+    this.open(h('h3', null, 'Today'), h('p', null, left ? `${all.length - left} of ${all.length} done` : 'All done! See you tomorrow'), h('div', { class: 'dailies' }, all.map(d => h('button', { class: d.done ? 'done' : '', style: bg(d.back), onclick: d.go, 'aria-label': `${d.name}, ${d.done ? 'done, ' + d.done : d.todo}` }, d.art ? img(d.art) : null, h('b', null, d.name), h('i', null, ...d.done ? ['✓ ' + d.done] : d.pay ? [img('coin'), String(d.pay)] : ['New photos!'])))), h('p', null, 'New ones in ', h('b', { class: 'time' })), button(this.mode === 'title' ? 'Back' : 'Back to the map', () => this.close(), 'blue', 'low'));
     this.tomorrow = true; this.timer = this.sheet.querySelector('.time'); this.worms();
   }
   dayTile(s) { const left = this.dailies(s).filter(d => !d.done).length; return thing([img('cal'), h('b', null, String(new Date().getDate()))], 'Daily', () => this.today(), 'cal', `Today’s dailies, ${left ? `${left} to do` : 'all done'}`, left && String(left)); }
