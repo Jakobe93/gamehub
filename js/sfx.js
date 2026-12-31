@@ -110,11 +110,14 @@ if (typeof window !== 'undefined') {
 
 // A game's own recorded sounds (pool's, for now), loaded on first use. playSound returns false until the file has
 // loaded, so the caller can play a made-up stand-in for that first moment; muted counts as played.
-const named = {};
+const named = {}, loads = {};
 function loadNamed(c, n) {
   if (named[n]) return; named[n] = 'loading';
-  fetch(asset(`assets/sfx/${n}.mp3`)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(buf => { if (named[n] === 'loading') named[n] = buf; }).catch(() => { named[n] = 'failed'; });
+  loads[n] = fetch(asset(`assets/sfx/${n}.mp3`)).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => c.decodeAudioData(b)).then(buf => { if (named[n] === 'loading') named[n] = buf; }).catch(() => { named[n] = 'failed'; });
 }
+// for a game that places long recordings itself: wait for them, then take them
+export const soundsReady = names => { preloadSounds(names); return Promise.all(names.map(n => loads[n])); };
+export const soundBuffer = n => named[n] instanceof AudioBuffer ? named[n] : null;
 export const dropSound = n => { delete named[n]; };   // a long track takes 15 MB once loaded, so a game can let go of one it left behind
 export function preloadSounds(names) { const c = ac(); if (c) names.forEach(n => loadNamed(c, n)); }
 export function playSound(name, { vol = 1, rate = 1 } = {}) {
@@ -123,12 +126,13 @@ export function playSound(name, { vol = 1, rate = 1 } = {}) {
   try { const src = c.createBufferSource(), g = c.createGain(); src.buffer = b; src.playbackRate.value = rate; g.gain.value = vol; src.connect(g); g.connect(c.destination); src.start(); } catch { }
   return true;
 }
-// a looping sound whose volume and pitch follow the game (pool's rolling balls); null until loaded or while muted
-export function loopSound(name) {
+// a looping sound whose volume and pitch follow the game (pool's rolling balls); null until loaded or while muted.
+// beat: a tune's exact length in seconds, for a file with a little of the tune wrapped round both ends, so it loops in time
+export function loopSound(name, beat) {
   const c = ac(); if (!c) return null;
   const b = named[name]; if (!(b instanceof AudioBuffer)) { loadNamed(c, name); return null; }
-  const src = c.createBufferSource(), g = c.createGain(), edge = Math.min(0.06, b.duration / 4);
-  src.buffer = b; src.loop = true; src.loopStart = edge; src.loopEnd = b.duration - edge; g.gain.value = 0;
+  const src = c.createBufferSource(), g = c.createGain(), edge = beat ? .1 : Math.min(0.06, b.duration / 4);
+  src.buffer = b; src.loop = true; src.loopStart = edge; src.loopEnd = beat ? edge + beat : b.duration - edge; g.gain.value = 0;
   src.connect(g); g.connect(c.destination); src.start(0, edge);
   return {
     set(vol, rate) { g.gain.setTargetAtTime(vol, c.currentTime, 0.06); src.playbackRate.setTargetAtTime(rate, c.currentTime, 0.06); },

@@ -6,6 +6,7 @@ import { W, H, N, TROUT, LILY, BOOT, FROZEN, HOLE, LURES, LAKES, keyOf, find, ki
 import { FULL, SETS, WIN, STAR, DAILY, MEAL, MORE, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed } from './loonlake-save.js';
 import { Lodge, fishPic } from './loonlake-lodge.js';
 import { MAPS } from './loonlake-map.js';
+import { PARTS, stem } from './loonlake-song.js';
 import { showAd, loadAds } from './loonlake-ads.js';
 
 export const pic = n => asset(`assets/loonlake/${n}.webp`), img = (n, cls = '', alt = '') => h('img', { src: pic(n), class: cls, alt, draggable: 'false' });
@@ -16,6 +17,7 @@ const GOAL = { lily: 'lily', ice: 'ice1', boot: 'boot' }, ONE = ['a bobber', 'a 
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
 // All of them are set to the same loudness through a phone speaker, so the numbers here only trim them
 const SND = Object.fromEntries(Object.entries({ tap: .6, pick: .6, swap: .63, no: .53, pop1: .57, pop2: .57, pop3: .57, pop4: .57, pop5: .57, pop6: .57, land: .53, made: .53, reel: .53, splash: .6, wave: .6, ice: .53, freeze: .6, lily: .6, boot: .6, star: .53, win: .47, lose: .53 }).map(([k, vol]) => [k, [`rl-${k}`, vol]]));
+const TUNE = { loon: 40.8511, sup: 34.2857, ice: 34.2857, woods: 35.5556, ness: 39.1837 };   // how long each lake's tune is, in seconds
 export const snd = (k, rate = 1) => playSound(SND[k][0], { vol: SND[k][1], rate });
 export const bg = n => ({ backgroundImage: `url("${pic(n)}")` });
 export const button = (label, on, color = 'green', cls = '') => h('button', { class: 'loon-btn ' + cls, style: bg('b_' + color), onclick: on, disabled: !on }, h('span', null, label));
@@ -54,7 +56,7 @@ function drag(el) {
 export class Lake {
   constructor(ctx) {
     this.root = h('div', { class: 'loon' }); this.evn = -1; this.run = -1; this.busy = false; this.sel = -1;
-    this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); dropSound('loon-music'); } return; } this.seen = true; this.worms(); }, 500);
+    this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); for (const n of ['rl-m-' + this.tuneOf, ...Object.keys(PARTS).map(stem)]) dropSound(n); } return; } this.seen = true; this.worms(); }, 500);
     this.root.addEventListener('click', e => { const g = e.target.closest?.('.loon-goal'), was = this.root.querySelector('.loon-how'), same = was?.dataset.k === g?.dataset.goal; was?.remove(); if (g && !same) this.how(g); });
     const s = load(); set = s.lure; this.lake = LAKES.find(l => l.id === s.lake) || LAKES[0]; loadAds();
     preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop', 'wave', 'frost', 'pelican', 'nessie']) new Image().src = pic(n);
@@ -65,9 +67,10 @@ export class Lake {
     if (st.run !== this.run) { this.level(); this.evn = st.evn; return; }
     if (st.evn !== this.evn) { this.evn = st.evn; this.play(st.ev); }
   }
-  // the tune runs under the map and the levels, and stops with the sound button, a hidden tab or leaving the game
+  // each lake has its own tune, under its map and its levels. It stops with the sound button, a hidden tab or leaving the game
   music() {
-    if (this.root.isConnected && !document.hidden && !isMuted() && !this.choir) (this.tune ||= loopSound('loon-music'))?.set(.26, 1);
+    const { id } = this.mode === 'level' ? this.at.lake : this.lake; if (this.tuneOf !== id) { this.tune?.stop(); this.tune = null; if (this.tuneOf) dropSound('rl-m-' + this.tuneOf); this.tuneOf = id; }
+    if (this.root.isConnected && !document.hidden && !isMuted() && !this.choir) (this.tune ||= loopSound('rl-m-' + id, TUNE[id]))?.set(.26, 1);
     else { this.tune?.stop(); this.tune = null; }
   }
   // worms, coins and stars, with nothing behind them so the painting shows
