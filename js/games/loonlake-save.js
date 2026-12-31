@@ -7,21 +7,22 @@ export const SETS = [{ id: '', name: 'Shop bought', stars: 0 }, { id: 'wood', na
 const num = (v, d) => Number.isFinite(v) ? v : d, rec = o => o && typeof o === 'object' && !Array.isArray(o) ? o : {};
 export function load(now = Date.now()) {
   let s; try { s = rec(JSON.parse(localStorage.getItem(KEY))); } catch { s = {}; }
-  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lake: s.lake, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads), day: rec(s.day), coins: s.coins, tank: rec(s.tank), range: rec(s.range) };
+  const o = { worms: Math.max(0, Math.min(FULL, Math.floor(num(s.worms, FULL)))), at: num(s.at, now), stars: rec(s.stars), best: rec(s.best), paid: s.paid, lake: s.lake, lure: SETS.some(x => x.id === s.lure) ? s.lure : '', ads: rec(s.ads), day: rec(s.day), coins: s.coins, tank: rec(s.tank), range: rec(s.range), cam: rec(s.cam) };
   if (!Number.isFinite(o.coins)) o.coins = starTotal(o) * STAR;   // stars won before there were coins
-  refit(o);
+  refit(o); o.cam.seen = rec(o.cam.seen); o.cam.pics = rec(o.cam.pics);
   if (o.at > now) o.at = now;   // the clock went back
   if (o.worms < FULL) { const back = Math.floor((now - o.at) / WAIT); if (back) { o.worms = Math.min(FULL, o.worms + back); o.at += back * WAIT; } }
   return o;
 }
 const store = s => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { } };
+export const keep = change => { const s = load(), r = change(s); store(s); return r; };   // read it, change it, put it back
 export const nextIn = (s, now = Date.now()) => s.worms < FULL ? Math.max(0, s.at + WAIT - now) : 0;
 // a level costs its worm when it starts and gives it back when it is won, so leaving halfway costs one too
 export function takeWorm() { const s = load(); if (!s.worms) return false; if (s.worms === FULL) s.at = Date.now(); s.worms--; store(s); return true; }
 // seed: which game it was, so opening the page again on a finished level does not pay for it twice
-export function winLevel(lv, stars, score, seed) {
+export function winLevel(lv, stars, score, seed, spare = 0) {
   const s = load(), record = score > num(s.best[lv], 0); if (s.paid === seed) return { record: score === s.best[lv] };
-  const { id } = find(lv).lake, had = PONDS[id] ? landed(s, id).length : 0, coins = WIN + STAR * Math.max(0, stars - num(s.stars[lv], 0)); s.coins += coins;
+  const { id } = find(lv).lake, had = PONDS[id] ? landed(s, id).length : 0, coins = WIN + SPARE * spare + STAR * Math.max(0, stars - num(s.stars[lv], 0)); s.coins += coins;
   s.paid = seed; s.worms = Math.min(FULL, s.worms + 1); s.stars[lv] = Math.max(num(s.stars[lv], 0), stars); if (record) s.best[lv] = score; store(s); return { record, coins, fish: PONDS[id] ? landed(s, id).slice(had) : [] };
 }
 export const reached = (s, lake) => { let i = 0; while (i < lake.levels.length - 1 && s.stars[keyOf(lake, i)]) i++; return i; };   // the furthest level open to play on it
@@ -31,8 +32,8 @@ export const dayNo = (d = new Date()) => Math.max(0, Math.round((Date.UTC(d.getF
 export const dayRun = (s, n = dayNo()) => s.day.n >= n - 1 ? num(s.day.run, 0) : 0;
 export function startDay(n) { const s = load(); if (s.day.n === n) return false; s.day = { n, run: s.day.n === n - 1 ? num(s.day.run, 0) + 1 : 1 }; store(s); return true; }
 export function endDay(n, end) { const s = load(); if (s.day.n !== n || s.day.end) return; s.day.end = end; if (end.won) { s.worms = Math.min(FULL, s.worms + 1); s.coins += DAILY; } store(s); }
-// Coins: only ever earned so far. A win pays WIN, every star you did not have yet pays STAR
-export const WIN = 10, STAR = 10, DAILY = 25, MEAL = 5, MORE = 90;
+// Coins: only ever earned so far. A win pays WIN, every star you did not have yet pays STAR, every move left over pays SPARE
+export const WIN = 10, STAR = 10, SPARE = 2, DAILY = 25, MEAL = 5, MORE = 90;
 export function spend(n) { const s = load(); if (s.coins < n) return false; s.coins -= n; store(s); return true; }
 // Eight fish to a lake, landed at so many stars there. No luck in it, and the next one is always shown. Loon Lake's sing on the Lodge wall, so they have a size there
 export const FISH = [
@@ -63,6 +64,8 @@ export function feed(id) { const s = load(), n = landed(s, id).length; if (!n ||
 // own: what was bought. put: where it stands, from 0 to 1 across the pond, or missing while it is put away
 export function buy(id, pond) { const s = load(), t = THINGS.find(x => x.id === id); s.tank.own ||= []; if (s.tank.own.includes(id) || s.coins < t.cost) return false; s.coins -= t.cost; s.tank.own.push(id); (pondOf(s, pond).put ||= {})[id] = .5; store(s); return true; }
 export function place(id, x, pond) { const s = load(), put = pondOf(s, pond).put ||= {}; if (x == null) delete put[id]; else put[id] = Math.round(x * 1000) / 1000; store(s); }
+// The Trail Cam's photos: what an animal pays the first time, and after that. Who turns up is in loonlake-wild.js
+export const NEWBEAST = 50, AGAIN = 5;
 // Pull!: a coin for every twenty points, up to CLAYS a day
 export const CLAYS = 60;
 export const claysLeft = s => CLAYS - (s.range.day === dayNo() ? num(s.range.paid, 0) : 0);

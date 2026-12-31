@@ -1,0 +1,189 @@
+# photo  [middle of the crop: x y, and how much of the width]  | file in the AMMonitor set at LILA
+moose1 | usda-white-mountain-nf-vol1/MMP-Jeff8_02079_12-5-2018_17-26.JPG
+moose2 | usda-white-mountain-nf-vol1/MMP-Jeff8_01010_12-29-2017_23-04.JPG
+moose3 .2 .5 .8 | usda-white-mountain-nf-vol1/MMP-Heb1_00051_1-22-2018_02-33.JPG
+moose4 | nh-fish-game-vol1/MMP-Pond3_00228_2-24-2018_14-50.JPG
+moose5 .75 .5 .8 | maine-difw-moose-vol2/Axehole2_0065_20220114_152809_69.JPG
+moose6 .75 .5 .85 | maine-difw-moose-vol2/Brandy2_0072_20230102_143113_63.JPG
+moose7 .42 .5 1 | maine-difw-moose-vol2/Dump4_0033_20230112_151513_247.JPG
+moose8 .72 .5 1 | maine-difw-moose-vol2/Sugah2_0048_20220718_050429_1373.JPG
+moose9 | nh-fish-game-vol1/MMP-CLNA11_02208_6-9-2017_17-05.JPG
+moose10 | usda-green-mountain-nf-vol1/GMS58_0298_20220619_092705_189.JPG
+moose11 .65 .6 .8 | massachusetts-wildlife/MA0394_0394_20230524_175253_47.JPG
+moose12 .4 .5 .9 | maine-difw-moose-vol2/Cux4_0019_20220622_201638_41.JPG
+moose13 .75 .5 .85 | silvio-conte-nfwr/MMP-Nul9_00940_5-17-2017_20-03.JPG
+moose14 | usda-white-mountain-nf-vol1/MMP-Jeff8_00291_10-3-2017_22-11.JPG
+moose15 | usda-white-mountain-nf-vol1/MMP-Jeff8_00031_8-16-2017_01-10.JPG
+moose16 .3 .5 .85 | nh-fish-game-vol1/MMP-CLTC6_01327_5-28-2017_04-57.JPG
+white1 | maine-difw-moose-vol2/COFFEELOSN_0036_20230523_231538_60.JPG
+bear1 .55 .5 1 | usda-green-mountain-nf-vol1/GMS58_0298_20220919_123424_91.JPG
+bear2 .6 .5 .85 | nh-fish-game-vol1/CLTC 6_0139_20220704_184030_456.JPG
+bear3 | nh-fish-game-vol1/MMP-CLTC6_00315_7-28-2016_12-47.JPG
+bear4 | usda-white-mountain-nf-vol1/MMP-Jeff8_01123_5-19-2018_15-52.JPG
+bear5 | nh-fish-game-vol1/MMP-CLNA11_03530_6-12-2018_07-51.JPG
+bear6 | nh-fish-game-vol1/MMP-CLNA11_03790_7-6-2018_08-33.JPG
+bear7 | usda-white-mountain-nf-vol1/Jeff 8_0186_20220722_163155_1663.JPG
+bear8 | usda-white-mountain-nf-vol1/MMP-Jeff8_00109_8-30-2017_03-46.JPG
+bear9 | nh-fish-game-vol1/MMP-CLNA11_04971_9-15-2018_02-20.JPG
+bear10 | vermont-fw-vol1/NEK-WM1_00965_5-25-2018_15-22.JPG
+bear11 | dartmouth-woodlands-vol1/Dart 7_0251_20220704_122709_425.JPG
+bear12 | maine-difw-moose-vol2/Cux3_0038_20220726_113820_203.JPG
+bear13 | nh-fish-game-vol1/MMP-CLTC5_01569_5-7-2016_16-10.JPG
+lynx1 .3 .5 .95 | nh-fish-game-vol1/CLTC 6_0139_20220324_230758_116.JPG
+lynx2 .39 .56 .58 | maine-difw-moose-vol2/Telo1_0026_20220405_102605_76.JPG
+lynx3 .55 .55 .75 | maine-difw-moose-vol2/STJOHNW_0049_20230401_070528_243.JPG
+lynx4 .75 .6 .75 | nh-fish-game-vol1/MMP-CLNA11_01639_1-14-2017_17-47.JPG
+lynx5 .65 .55 .8 | nh-fish-game-vol1/CLTC 6_0139_20220324_230737_112.JPG
+lynx6 .75 .5 .75 | nh-fish-game-vol1/MMP-CLNA11_01619_1-5-2017_22-34.JPG
+lynx7 .4 .6 .6 | maine-difw-moose-vol2/Gomoc6_0011_20220320_125611_13.JPG
+lynx8 .7 .5 .75 | maine-difw-vol1/stpam2_2_0160_20230123_143719_90.JPG
+lynx9 .55 .5 .75 | maine-difw-vol1/telos2_2_1280_20230226_142840_259.JPG
+lynx10 .4 .5 .85 | usda-white-mountain-nf-vol1/MMP-Zeal7_02964_12-7-2018_11-11.JPG
+lynx11 .7 .65 .8 | dartmouth-woodlands-vol1/MMP-Dart5_01592_1-28-2018_14-04.JPG
+lynx12 .55 .5 .7 | nh-fish-game-vol1/MMP-CLNA11_03606_6-21-2018_06-58.JPG
+lynx13 .4 .6 .75 | usda-white-mountain-nf-vol1/MMP-Zeal3_00644_11-4-2020_05-15.JPG
+fox1 | usda-white-mountain-nf-vol1/MMP-Jeff8_02210_3-16-2019_00-25.JPG
+fox2 .7 .5 .75 | nh-fish-game-vol1/MMP-CLTC6_00853_1-15-2017_03-16.JPG
+fox3 .3 .55 .75 | nh-fish-game-vol1/CLNA 11_0204_20220413_082944_392.JPG
+fox4 .7 .5 .85 | maine-difw-vol1/mattaw1_2_1278_20230107_202638_54.JPG
+fox5 | maine-difw-vol1/mattaw2_2_1324_20230120_005429_239.JPG
+fox6 .75 .5 .7 | maine-difw-moose-vol2/Sugah1_0045_20211229_123924_81.JPG
+fox7 .6 .55 .7 | massachusetts-wildlife/MA0438_0438_20240224_183340_144.JPG
+fox9 .8 .6 .65 | usda-green-mountain-nf-vol1/GMN65_0299_20221001_010040_243.JPG
+fox10 .4 .6 .7 | nh-fish-game-vol1/Sun2_Bushnell b161006181_20221025_014954_68.JPG
+fox11 .6 .6 .75 | usda-white-mountain-nf-vol1/MMP-Tec1_01489_6-4-2018_15-20.JPG
+deer1 | massachusetts-wildlife/MA0409_0409_20230222_154532_30.JPG
+deer2 .7 .6 .75 | usda-white-mountain-nf-vol1/Kil 7_0496_20230106_224247_31.JPG
+deer3 | nh-fish-game-vol1/Sun2_0001_20221205_041020_711.JPG
+deer4 .7 .55 .85 | maine-difw-moose-vol2/Dump3_0032_20230211_214930_26.JPG
+deer5 .35 .55 .85 | massachusetts-wildlife/MA0443_0443_20230310_175305_93.JPG
+deer6 | nh-fish-game-vol1/MMP-CLTC6_00500_8-22-2016_08-43.JPG
+deer7 | nh-fish-game-vol1/MMP-CLNA11_03591_6-19-2018_14-40.JPG
+deer8 | usda-white-mountain-nf-vol1/MMP-Jeff8_01193_6-2-2018_04-48.JPG
+deer9 .7 .55 .8 | nh-fish-game-vol1/CLTC 6_0139_20220514_141935_428.JPG
+deer10 .3 .5 .8 | nh-fish-game-vol1/MMP-CLTC6_00441_8-13-2016_12-37.JPG
+deer11 .35 .6 .8 | nh-fish-game-vol1/CLNA 11_0204_20220530_081329_517.JPG
+deer12 .7 .5 .9 | maine-difw-vol1/baxter6_3_1466_20230502_063421_26.JPG
+deer13 .55 .6 .8 | nh-fish-game-vol1/MMP-Nash1_00850_7-28-2018_14-58.JPG
+deer14 .7 .4 .7 | nh-fish-game-vol1/Dum 2_0147_20210531_075317_421.JPG
+coyote1 .36 .5 .72 | usda-white-mountain-nf-vol1/Kil 10_20141216_054545.jpg
+coyote2 .4 .6 .85 | nh-fish-game-vol1/CLNA 11_0204_20221211_112523_899.JPG
+coyote3 .3 .5 .75 | usda-white-mountain-nf-vol1/Jeff 8_0186_20230325_173136_438.JPG
+coyote4 .6 .55 .7 | vermont-fw-vol1/BSW-BS7_00071_1-14-2018_10-32.JPG
+coyote6 .7 .35 .65 | massachusetts-wildlife/MA0412_0462_20240322_084259_323.JPG
+coyote7 .7 .55 .7 | nh-fish-game-vol1/MMP-CLNA11_04445_9-4-2018_09-03.JPG
+coyote8 .3 .5 .75 | usda-white-mountain-nf-vol1/Jeff 8_0186_20230624_063847_509.JPG
+coyote9 .75 .6 .75 | nh-fish-game-vol1/MMP-CLNA11_04758_9-7-2018_00-34.JPG
+coyote10 .55 .5 .75 | nh-fish-game-vol1/MMP-CLNA11_05170_10-17-2018_17-35.JPG
+coyote11 .5 .55 .85 | usda-white-mountain-nf-vol1/MMP-Kil6_00113_6-5-2016_02-40.JPG
+hare1 .42 .55 .64 | maine-difw-vol1/baxter4_1_0267_20230404_035255_56.JPG
+hare2 | usda-white-mountain-nf-vol1/MMP-Jeff8_02152_2-12-2019_00-46.JPG
+hare3 .37 .58 .75 | nh-fish-game-vol1/MMP-CLTC6_02545_2-18-2018_04-28.JPG
+hare4 | usda-white-mountain-nf-vol1/MMP-Jeff8_00666_2-5-2018_19-46.JPG
+hare5 .6 .6 .8 | usda-white-mountain-nf-vol1/MMP-Jeff8_00793_2-25-2018_03-14.JPG
+hare6 .35 .65 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_00617_1-25-2018_23-25.JPG
+hare7 .35 .5 .8 | maine-difw-vol1/forks3_1_1327_20230328_040439_14.JPG
+hare8 .7 .5 .7 | maine-difw-vol1/debou1_2_1311_20230310_195551_177.JPG
+hare9 .6 .6 .55 | nh-fish-game-vol1/MMP-CLNA11_03482_6-2-2018_10-41.JPG
+hare10 .6 .75 .55 | nh-fish-game-vol1/MMP-Phil2_00818_5-6-2018_01-20.JPG
+fisher1 .4 .65 .75 | usda-white-mountain-nf-vol1/Jeff 8_0186_20221129_081814_2756.JPG
+fisher2 .5 .5 .75 | nh-fish-game-vol1/CLNA 11_0204_20221206_101131_842.JPG
+fisher3 .4 .5 .75 | usda-white-mountain-nf-vol1/Jeff 8_0186_20230126_084715_144.JPG
+fisher4 .35 .6 .8 | usda-white-mountain-nf-vol1/Jeff 8_0186_20221228_083348_713.JPG
+fisher5 .35 .6 .75 | nh-fish-game-vol1/CLNA 11_0204_20221209_070936_879.JPG
+fisher6 .5 .55 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_00608_1-25-2018_07-43.JPG
+fisher7 .5 .6 .7 | usda-white-mountain-nf-vol1/Zeal 5_20140203_161803.jpg
+fisher8 .45 .5 .8 | maine-difw-vol1/walla1_2_1466_20230307_000500_249.JPG
+fisher9 .75 .6 .65 | nh-fish-game-vol1/MMP-CLTC6_04988_9-13-2018_08-06.JPG
+fisher10 .6 .65 .75 | nh-fish-game-vol1/CLNA 11_0204_20220828_144832_424.JPG
+fisher11 .45 .6 .7 | nh-fish-game-vol1/MMP-CLTC6_03281_5-16-2018_13-36.JPG
+fisher12 .55 .6 .85 | maine-difw-vol1/grand9_1_1353_20230512_053433_1101.JPG
+marten1 .5 .5 1 | simpl-wildlife-magnet-vol1/106KM1MAX_028_20220401_175639_275.JPG
+marten2 .4 .55 .65 | usda-white-mountain-nf-vol1/MMP-Jeff8_02135_12-30-2018_12-43.JPG
+marten3 .4 .4 .65 | usda-white-mountain-nf-vol1/MMP-Jeff8_02231_3-27-2019_17-20.JPG
+marten4 .35 .5 .65 | usda-white-mountain-nf-vol1/MMP-Jeff8_02179_2-23-2019_14-09.JPG
+marten5 .4 .6 .6 | maine-difw-moose-vol2/Telo7_23_20220327_080056_769.JPG
+marten6 .55 .6 .8 | maine-difw-vol1/baker9_2_1441_20230127_065354_31.JPG
+marten7 .62 .55 .6 | nh-fish-game-vol1/MMP-CLTC6_01071_12-23-2016_08-22.JPG
+marten8 .5 .5 .65 | usda-white-mountain-nf-vol1/MMP-Jeff3_02956_10-31-2018_09-00.JPG
+marten9 .45 .6 .65 | nh-fish-game-vol1/MMP-CLTC6_00674_10-2-2016_14-18.JPG
+marten10 .55 .5 1 | simpl-wildlife-magnet-vol1/106MW4MAX_037_20220517_160047_483.JPG
+marten11 .45 .5 1 | simpl-wildlife-magnet-vol1/106HSF3RAN_027_20220503_081456_685.JPG
+bobcat1 .65 .5 .85 | maine-difw-vol1/amher4_1_0301_20230221_140210_81.JPG
+bobcat2 .6 .5 .65 | usda-white-mountain-nf-vol1/Kil 6_20140310_035856.jpg
+bobcat3 .5 .65 .7 | nh-fish-game-vol1/Suc 3_0155_20230219_120346_488.JPG
+bobcat4 .5 .65 .7 | massachusetts-wildlife/MA0400b_0400_20230227_014138_257.JPG
+bobcat5 .35 .6 .7 | nh-fish-game-vol1/Suc 6_0151_20230218_110440_219.JPG
+bobcat6 .65 .65 .68 | nh-fish-game-vol1/MMP-CLNA11_00840_6-29-2016_11-14.JPG
+bobcat7 .4 .6 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_01179_5-29-2018_18-19.JPG
+bobcat8 .45 .5 .65 | usda-white-mountain-nf-vol1/MMP-Jeff8_00346_10-9-2017_15-57.JPG
+bobcat9 .35 .65 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_01290_6-13-2018_08-51.JPG
+bobcat10 .6 .55 .7 | silvio-conte-nfwr/NUL19B_unknownEquipment_20190910_020421_783.JPG
+porc1 .55 .6 .8 | maine-difw-vol1/kenbec4_3_1323_20230322_040701_44.JPG
+porc2 .55 .6 .7 | usda-green-mountain-nf-vol1/GMS-GMS10_01475_1-28-2015_16-13.JPG
+porc3 .5 .55 .65 | massachusetts-wildlife/MA0394_0394_20231207_021954_143.JPG
+porc4 .4 .55 .85 | maine-difw-vol1/kenbec5_1_3684_20221231_020902_43.JPG
+porc5 .4 .6 .7 | nh-fish-game-vol1/MMP-Lanc1_03219_12-20-2018_22-10.JPG
+porc6 .47 .62 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_01083_5-12-2018_19-27.JPG
+porc7 .5 .65 .7 | usda-white-mountain-nf-vol1/MMP-Jeff8_01378_7-1-2018_00-45.JPG
+porc8 .35 .6 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_01082_5-12-2018_19-27.JPG
+porc9 .35 .65 .7 | usda-white-mountain-nf-vol1/Stin2_CC08_20220619_184903_1054.JPG
+porc10 .6 .65 .8 | nh-fish-game-vol1/MMP-CLNA7_00519_5-23-2016_18-52.JPG
+coon1 .6 .55 .72 | maine-difw-vol1/dyer1_2_0155_20230319_014936_361.JPG
+coon2 .5 .55 .8 | maine-difw-vol1/kenbec5_3_1323_20230103_233831_156.JPG
+coon3 .45 .6 .8 | maine-difw-vol1/dyer3_2_1389_20230311_210235_244.JPG
+coon4 .4 .6 .75 | usda-green-mountain-nf-vol1/GMS-GMS26_00067_1-23-2017_19-38.JPG
+coon5 .45 .6 .7 | usda-green-mountain-nf-vol1/GMS-GMS14_01744_3-25-2019_20-14.JPG
+coon6 .7 .65 .75 | usda-green-mountain-nf-vol1/GMN-GMN33_01297_3-26-2018_19-55.JPG
+coon7 .55 .55 .8 | usda-green-mountain-nf-vol1/GMN-GMN43b_00430_5-6-2018_21-48.JPG
+coon9 .5 .65 .75 | nh-fish-game-vol1/MMP-Dum1_01560_8-11-2018_19-37.JPG
+turkey1 | nh-fish-game-vol1/CLNA 11_0204_20220413_114855_394.JPG
+turkey2 .6 .6 .85 | maine-difw-vol1/kenbec4_3_1323_20230329_105751_73.JPG
+turkey3 .7 .5 .75 | massachusetts-wildlife/MA0414_0461_20240226_141556_170.JPG
+turkey4 .45 .55 .7 | nh-fish-game-vol1/MMP-CLTC4_06649_12-27-2018_14-30.JPG
+turkey5 .7 .6 .75 | usda-white-mountain-nf-vol1/Weet2_CC04_20211228_124023_663.JPG
+turkey6 .65 .6 .85 | nh-fish-game-vol1/BunkerDurham_unknownEquipment_20210215_074654_712.JPG
+turkey7 .4 .65 .75 | usda-white-mountain-nf-vol1/MMP-Jeff8_01095_5-16-2018_11-45.JPG
+turkey8 .35 .6 .75 | nh-fish-game-vol1/MMP-Pond3_00834_5-22-2018_10-56.JPG
+turkey9 .5 .65 .75 | nh-fish-game-vol1/MMP-Phil1_01224_5-23-2018_10-49.JPG
+turkey10 .55 .6 .9 | massachusetts-wildlife/MA0403b_0403_20231001_161950_759.JPG
+jay1 .68 .45 .6 | simpl-wildlife-magnet-vol1/179SFF6RAN_012_20211206_073747_88.JPG
+jay2 .65 .55 .55 | maine-difw-vol1/elbow1_3_1695_20230125_131231_158.JPG
+jay3 .35 .6 .6 | maine-difw-vol1/elbow1_1_0574_20230120_085428_112.JPG
+jay4 .5 .5 .8 | simpl-wildlife-magnet-vol1/179SFF6MIN_011_20220202_100735_406.JPG
+jay5 .4 .55 .6 | maine-difw-vol1/telos1_3_1390_20230220_131709_398.JPG
+jay6 .3 .65 .6 | maine-difw-vol1/walla1_3_1355_20230313_075708_331.JPG
+jay7 .75 .5 .75 | simpl-wildlife-magnet-vol1/179SFF4MIN_008_20221008_095018_923.JPG
+jay8 .55 .65 .7 | simpl-wildlife-magnet-vol1/106SFW1MAX_040_20221005_152354_1560.JPG
+jay9 .6 .5 .8 | simpl-wildlife-magnet-vol1/106KM1MIN_029_20220513_173313_1265.JPG
+owl1 | maine-difw-vol1/amher1_2_1321_20230226_133031_207.JPG
+owl2 .35 .45 .75 | maine-difw-vol1/kenbec7_3_1467_20230305_121040_54.JPG
+owl3 .5 .65 .6 | usda-green-mountain-nf-vol1/GMS-GMS1_00067_10-15-2017_06-21.JPG
+owl5 .45 .5 .75 | massachusetts-wildlife/MA0427_0427_20220720_052850_73.JPG
+owl6 .5 .6 .9 | nh-fish-game-vol1/Kels 4_0221_20220909_192812_911.JPG
+empty1 | nh-fish-game-vol1/MMP-CLTC6_00738_10-29-2016_14-00.JPG
+empty2 | nh-fish-game-vol1/MMP-CLNA11_03377_2-27-2018_14-00.JPG
+empty3 | nh-fish-game-vol1/CLTC 6_0139_20220315_040000_59.JPG
+empty4 | usda-white-mountain-nf-vol1/MMP-Jeff8_02211_3-16-2019_00-25.JPG
+empty5 | nh-fish-game-vol1/MMP-CLTC6_01048_12-13-2016_14-01.JPG
+empty6 | maine-difw-vol1/telos1_1_1363_20230125_091249_23.JPG
+empty7 | nh-fish-game-vol1/CLTC 6_0139_20221112_140001_2020.JPG
+empty8 | usda-white-mountain-nf-vol1/MMP-Jeff8_01756_9-19-2018_20-22.JPG
+empty9 | nh-fish-game-vol1/MMP-CLNA11_05396_11-8-2018_07-50.JPG
+empty10 | nh-fish-game-vol1/CLTC 6_0139_20220907_035959_1433.JPG
+empty11 | usda-green-mountain-nf-vol1/GMS-GMS13_00601_7-5-2017_14-00.jpg
+oops1 | maine-difw-moose-vol2/Tyson1_0034_20220320_020722_369.JPG
+oops2 | nh-fish-game-vol1/Dix 2_0217_20230218_214757_2332.JPG
+oops3 | nh-fish-game-vol1/MMP-CLTC6_05452_3-20-2019_16-34.JPG
+oops4 | nh-fish-game-vol1/MMP-CLNA11_03089_1-17-2018_10-20.JPG
+oops5 | maine-difw-vol1/weld1_2_1498_20230314_054333_86.JPG
+oops6 | nh-fish-game-vol1/MMP-CLTC6_02614_3-22-2018_13-32.JPG
+oops7 | maine-difw-moose-vol2/BB2_0022_20230911_233245_2298.JPG
+oops8 | nh-fish-game-vol1/Dum 1_0148_20220729_072653_86.JPG
+oops9 | usda-white-mountain-nf-vol1/MMP-Jeff8_01840_10-6-2018_01-47.JPG
+oops10 | usda-white-mountain-nf-vol1/MMP-Jeff8_01570_8-22-2018_00-25.JPG
+oops11 | nh-fish-game-vol1/MMP-CLTC6_03375_5-26-2018_08-42.JPG
+oops12 | maine-difw-moose-vol2/Scottish_0041_20230524_053839_20.JPG
+oops13 | nh-fish-game-vol1/MMP-CLNA11_03546_6-15-2018_19-24.JPG
+oops14 | maine-difw-moose-vol2/Brook1_0046_20220514_012002_5506.JPG
+oops15 | dartmouth-woodlands-vol1/MMP-Dart11_01159_10-17-2016_14-47.JPG

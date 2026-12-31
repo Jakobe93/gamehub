@@ -163,13 +163,15 @@ function clear(st, cells, made, chain, by) {
   const pts = (gone.length + pads.size + ice.length) * PTS * chain; st.score += pts;
   step(st, 'clear', { cells: took, pads: [...pads], thaw: [...thaw], ice, made, chain, pts, by });
 }
-function fall(st) {
+// calm: nothing that comes down makes a match
+function fall(st, calm) {
   const down = [], fresh = [], { L } = find(st.lv);
   for (let x = 0; x < W; x++) {
     const rows = []; for (let y = H - 1; y >= 0; y--) if (st.b[y * W + x] !== HOLE) rows.push(y * W + x);
     const kept = rows.filter(i => st.b[i] != null), was = kept.map(i => st.b[i]);
     rows.forEach((i, k) => { if (k < kept.length) { st.b[i] = was[k]; if (kept[k] !== i) down.push([kept[k], i]); } else { st.b[i] = roll(st, L.kinds); fresh.push([i, st.b[i], k - kept.length]); } });
   }
+  if (calm) for (let n = 0, bad; n < 400 && (bad = fresh.find(([i]) => linesOf(st.b).some(l => l.includes(i)))); n++) bad[1] = st.b[bad[0]] = roll(st, L.kinds);
   step(st, 'fall', { down, fresh });
 }
 // a boot that has sunk to the bottom of its column is out of the water
@@ -204,6 +206,18 @@ function mix(st) {
   step(st, 'mix', { b: st.b.slice() });
 }
 
+// Won with moves to spare: each one turns a lure into a rainbow trout, and every trout on the board reels in a kind. It pays
+// what the moves are worth and no more, so the scores for two and three stars still mean the same. The new lures come down with no match in them
+function frenzy(st) {
+  const free = lures(st), cells = []; while (cells.length < st.moves && free.length) cells.push(free.splice(roll(st, free.length), 1)[0]);
+  for (const i of cells) st.b[i] = TROUT; step(st, 'school', { cells, moves: st.moves });
+  const all = [...cells, ...[...st.b.keys()].filter(i => st.b[i] === TROUT && !cells.includes(i))]; let owed = st.moves * SPARE;
+  all.forEach((by, k) => {
+    const kinds = [0, 1, 2, 3, 4, 5].map(g => [...st.b.keys()].filter(i => st.b[i] != null && kindOf(st.b[i]) === g)), most = kinds.sort((a, b) => b.length - a.length)[0], took = [by, ...most].map(i => [i, kindOf(st.b[i])]);
+    const pts = k === all.length - 1 ? owed : Math.min(owed, SPARE); owed -= pts; st.score += pts; for (const [i] of took) st.b[i] = null; step(st, 'reel', { by, cells: took, pts });
+  });
+  fall(st, true); settle(st);   // lures that were there already can still land in a line
+}
 export const starsFor = (lv, score) => 1 + find(lv).L.stars.filter(n => score >= n).length;
 export function act(st, seat, a) {
   if (a.type === 'play') { start(st, a.lv); return; }
@@ -222,8 +236,8 @@ export function act(st, seat, a) {
   settle(st, [y, x]);
   if (st.next && st.moves && !won(st) && !--st.next.in) trouble(st);
   if (won(st) || !st.moves) {
-    const w = won(st), spare = w ? st.moves * SPARE : 0; st.score += spare; st.end = { won: w, spare: st.moves, stars: w ? starsFor(st.lv, st.score) : 0 }; st.leave = '';
-    step(st, 'end', { won: w, spare });
+    const w = won(st), spare = st.moves; if (w && spare) { frenzy(st); st.moves = 0; } st.end = { won: w, spare, stars: w ? starsFor(st.lv, st.score) : 0 }; st.leave = '';
+    step(st, 'end', { won: w });
     if (st.p[0].bot) st.done = { w: w ? [0] : [] };   // people go back to the map; a bot's game is over
   } else if (!movesOf(st.b).length) mix(st);
 }
