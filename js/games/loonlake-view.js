@@ -3,25 +3,32 @@ import { h, modal, toast } from '../ui.js';
 import { asset } from '../assets.js';
 import { playSound, preloadSounds, loopSound, dropSound, isMuted, setMuted, buzz } from '../sfx.js';
 import { W, H, N, TROUT, LILY, BOOT, FROZEN, HOLE, LURES, LAKES, keyOf, find, kindOf, legal, movesOf, worth, beside } from './loonlake-core.js';
-import { FULL, SETS, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay } from './loonlake-save.js';
+import { FULL, SETS, WIN, STAR, DAILY, MEAL, MORE, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed } from './loonlake-save.js';
+import { Lodge, fishPic } from './loonlake-lodge.js';
 import { MAPS } from './loonlake-map.js';
 import { showAd, loadAds } from './loonlake-ads.js';
 
-const pic = n => asset(`assets/loonlake/${n}.webp`), img = (n, cls = '', alt = '') => h('img', { src: pic(n), class: cls, alt, draggable: 'false' });
+export const pic = n => asset(`assets/loonlake/${n}.webp`), img = (n, cls = '', alt = '') => h('img', { src: pic(n), class: cls, alt, draggable: 'false' });
 const KIND = [...LURES, 'trout', 'lily', 'boot'], CARVED = new Set([...LURES, 'trout', 'lily']);
 let set = '';   // the lure set in use
 const lure = (n, cls, alt) => img(set && CARVED.has(n) ? `${set}/${n}` : n, cls, alt);
 const GOAL = { lily: 'lily', ice: 'ice1', boot: 'boot' }, ONE = ['a bobber', 'a minnow', 'a frog', 'a spoon', 'a squid', 'a crayfish'], NAMES = { 0: 'bobbers', 1: 'minnows', 2: 'frogs', 3: 'spoons', 4: 'squid', 5: 'crayfish', lily: 'lily pads', ice: 'ice', boot: 'old boots' };
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
 const SND = { swap: ['bub-tap1', .5], no: ['golf-wall1', .5], pop1: ['bub-pop1', .55], pop2: ['bub-pop2', .55], pop3: ['bub-pop3', .55], land: ['bub-tap2', .3], fish: ['golf-boost', .4], made: ['run-power', .4], big: ['splash', .5], wave: ['splash', .4], ice: ['sg-glass1', .5], pad: ['bub-drop1', .35], boot: ['golf-cup1', .6], win: ['golf-cheer', .5], lose: ['lose', .4], star: ['run-coin', .5], tap: ['turn', .25] };
-const snd = (k, rate = 1) => playSound(SND[k][0], { vol: SND[k][1], rate });
-const bg = n => ({ backgroundImage: `url("${pic(n)}")` });
-const button = (label, on, color = 'green', cls = '') => h('button', { class: 'loon-btn ' + cls, style: bg('b_' + color), onclick: on, disabled: !on }, h('span', null, label));
-const SWIMS = { loon: [.43, .68], sup: [.69, .56], woods: [.47, .21] };   // one loon on the map, on a quiet bit of water. None on the ice or in Scotland
+export const snd = (k, rate = 1) => playSound(SND[k][0], { vol: SND[k][1], rate });
+export const bg = n => ({ backgroundImage: `url("${pic(n)}")` });
+export const button = (label, on, color = 'green', cls = '') => h('button', { class: 'loon-btn ' + cls, style: bg('b_' + color), onclick: on, disabled: !on }, h('span', null, label));
+const SWIMS = { loon: [.43, .68], sup: [.69, .56], woods: [.59, .215] };   // one loon on the map, on a quiet bit of water. None on the ice or in Scotland
 const PAGE = 20, dayName = n => new Date(2026, 11, 30 + n).toLocaleDateString('en-CA', { weekday: 'long', day: 'numeric', month: 'long' }), midnight = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d; };
 const clock = ms => { const s = Math.ceil(ms / 1000); const two = n => String(n).padStart(2, '0'); return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`; };
 // all: what the level asked for, so the ring round each goal can fill as it is brought in
-const goalEls = (left, all = left) => Object.entries(left).map(([k, n]) => h('div', { class: 'loon-goal' + (n ? '' : ' ok'), 'data-goal': k, title: NAMES[k] }, h('i', { style: { background: `conic-gradient(#8df05a ${(1 - n / all[k]) * 100}%, #04182c80 0)` } }), lure(GOAL[k] || KIND[k], '', NAMES[k]), h('b', null, n ? String(n) : '✓')));
+const goalEls = (left, all = left) => Object.entries(left).map(([k, n]) => h('button', { class: 'loon-goal' + (n ? '' : ' ok'), 'data-goal': k, 'aria-label': `${NAMES[k]}, ${n ? `${n} to go` : 'done'}. How do I get them?` }, h('i', { style: { background: `conic-gradient(#8df05a ${(1 - n / all[k]) * 100}%, #04182c80 0)` } }), lure(GOAL[k] || KIND[k]), h('b', null, n ? String(n) : '✓')));
+// tap something on the sign to read how it is brought in
+const HOW = { ice: 'Match the lures sitting on the icy squares. Every match cracks the ice once, and thick ice takes two.', lily: 'Lily pads can’t be moved. Match lures right beside one and it floats away.', boot: 'Boots can’t be matched. Clear the lures underneath, so a boot sinks and drops off the bottom row.' };
+const how = k => HOW[k] || `Line up three or more ${NAMES[k]} and they count. Swap a rainbow trout with ${ONE[k]} to reel in every one on the board.`;
+export const chart = ({ id }) => { const { w, h: t, d } = MAPS[id].shore; return [img('chart'), h('u', { html: `<svg viewBox="-4 -4 ${w + 8} ${t + 8}" aria-hidden="true"><path d="${d}"/></svg>` })]; };   // a lake drawn on a folded chart
+// a thing you can press on the map: a picture, and its name under it
+const thing = (art, name, on, cls = '', label = name, dot = false) => h('button', { class: 'loon-thing ' + cls, 'aria-label': label, onclick: on }, h('span', null, art), name, dot ? h('i') : null);
 const icon = d => h('span', { class: 'ico', html: `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>` }), PAUSE = '<path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/>', FILM = '<rect x="1.5" y="4" width="21" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M10 8.4v7.2l6-3.6z"/>';
 const starRow = n => h('span', { class: 'loon-stars', 'aria-label': `${n} of 3 stars` }, [1, 2, 3].map(i => h('i', { class: i <= n ? 'on' : '' }, '★')));
 
@@ -47,54 +54,69 @@ export class Lake {
   constructor(ctx) {
     this.root = h('div', { class: 'loon' }); this.evn = -1; this.run = -1; this.busy = false; this.sel = -1;
     this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); dropSound('loon-music'); } return; } this.seen = true; this.worms(); }, 500);
+    this.root.addEventListener('click', e => { const g = e.target.closest?.('.loon-goal'), was = this.root.querySelector('.loon-how'), same = was?.dataset.k === g?.dataset.goal; was?.remove(); if (g && !same) this.how(g); });
     const s = load(); set = s.lure; this.lake = LAKES.find(l => l.id === s.lake) || LAKES[0]; loadAds();
     preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop', 'wave', 'frost', 'pelican', 'nessie']) new Image().src = pic(n);
   }
   update(st, ctx) {
     this.st = st; this.ctx = ctx;
-    if (st.lv == null) { if (!this.mode) this.title(); else if (this.mode === 'level') this.map(); return; }
+    if (st.lv == null) { if (!this.mode) this.title(); else if (this.mode === 'level') { if (this.hang) this.lodge('wall', this.hang); else this.map(); this.hang = null; } return; }
     if (st.run !== this.run) { this.level(); this.evn = st.evn; return; }
     if (st.evn !== this.evn) { this.evn = st.evn; this.play(st.ev); }
   }
   // the tune runs under the map and the levels, and stops with the sound button, a hidden tab or leaving the game
   music() {
-    if (this.root.isConnected && !document.hidden && !isMuted()) (this.tune ||= loopSound('loon-music'))?.set(.13, 1);
+    if (this.root.isConnected && !document.hidden && !isMuted() && !this.choir) (this.tune ||= loopSound('loon-music'))?.set(.13, 1);
     else { this.tune?.stop(); this.tune = null; }
   }
-  wormBar() { return this.bait = h('button', { class: 'loon-bar worm', onclick: () => { if (load().worms < FULL && !this.busy) this.out(); } }); }
+  // worms, coins and stars, with nothing behind them so the painting shows
+  hud(only) {
+    const cell = (k, art, label, on, small) => h('button', { class: 'hc ' + k, 'aria-label': label, onclick: () => { if (!this.busy) on(); } }, h('span', { class: 'hi' }, img(art), k === 'worm' ? h('em', null, '+') : null), h('span', { class: 'ht' }, h('b'), small ? h('small') : null)), all = { worm: () => cell('worm', 'worm', 'Worms', () => { if (load().worms < FULL) this.out(); }, true), coin: () => cell('coin', 'coin', 'Coins', () => this.purse()), star: () => cell('star', 'star', 'Stars', () => this.lodge()) };
+    return this.counts = h('div', { class: 'hud' }, (only || ['worm', 'coin', 'star']).map(k => all[k]()));
+  }
+  purse() {
+    snd('tap'); const line = (n, t) => h('div', { class: 'pay' }, h('span', null, t), h('b', null, img('coin'), `+${n}`));
+    this.open(img('coin', 'prize'), h('h3', null, `${load().coins.toLocaleString()} coins`), line(WIN, 'Clear a level'), line(STAR, 'Every new star'), line(DAILY, 'Win the Daily Catch'), line(MEAL, 'Each fish you feed, daily'), h('p', { class: 'tip' }, `Spend them on five more moves (${MORE}), or on things for the tank.`), button('Close', () => this.close(), 'blue', 'low'));
+  }
+  how(goal) {
+    const k = goal.dataset.goal, a = goal.getBoundingClientRect(), r = this.root.getBoundingClientRect(), wide = Math.min(300, r.width - 24), x = Math.max(12, Math.min(r.width - wide - 12, a.left - r.left + a.width / 2 - wide / 2)), n = +(goal.querySelector('b').textContent) || 0; snd('tap');
+    this.root.append(h('div', { class: 'loon-how', role: 'status', 'data-k': k, style: `left: ${x}px; top: ${a.bottom - r.top + 12}px; width: ${wide}px; --at: ${a.left - r.left + a.width / 2 - x}px` }, h('b', null, `${NAMES[k][0].toUpperCase() + NAMES[k].slice(1)}: ${n ? `${n} to go` : 'done!'}`), h('p', null, how(k))));
+    const hit = k === 'ice' ? this.tiles?.filter((_, i) => this.ice[i]) : this.cells?.filter(c => c && String({ [LILY]: 'lily', [BOOT]: 'boot' }[c.g] ?? kindOf(c.g)) === k).map(c => c.firstChild);   // and they wave at you from the board
+    if (this.mode === 'level' && !this.sheet && !still()) for (const el of hit || []) el.animate(k === 'ice' ? [{ filter: 'brightness(1)' }, { filter: 'brightness(1.5)' }, { filter: 'brightness(1)' }] : [{ scale: 1 }, { scale: 1.22, rotate: '-7deg' }, { scale: 1.22, rotate: '7deg' }, { scale: 1 }], { duration: 480, iterations: 2 });
+  }
+  lodge(tab, news) { this.close(); snd('tap'); new Lodge(this, tab, news); }
   pauseBtn() { return h('button', { class: 'loon-bar round', 'aria-label': 'Pause', onclick: () => this.pause() }, icon(PAUSE)); }
   // the Game Night bar is hidden in this game, so its buttons are pressed from here
   pause() {
     const bar = [...document.querySelectorAll('.topbar .btn')], inLevel = this.st.lv != null && !this.st.end, sound = button('', () => { setMuted(!isMuted()); say(); if (!isMuted()) snd('tap'); }, 'blue', 'low'), say = () => { sound.firstChild.textContent = isMuted() ? 'Sound: off' : 'Sound: on'; }; say();
-    this.open(h('h3', null, 'Paused'), button(inLevel ? 'Keep fishing' : this.mode === 'title' ? 'Back' : 'Back to the map', () => this.close()), sound, button('How to play', () => bar.at(-1).click(), 'blue', 'low'), inLevel ? button('Leave the level', () => this.quit(), 'blue', 'low') : null, button('Game Night', () => bar[0].click(), 'blue', 'low'));
+    this.open(h('h3', null, 'Paused'), button(inLevel ? 'Keep fishing' : this.mode === 'map' ? 'Back to the map' : 'Back', () => this.close()), sound, button('How to play', () => bar.at(-1).click(), 'blue', 'low'), inLevel ? button('Leave the level', () => this.quit(), 'blue', 'low') : null, button('Game Night', () => bar[0].click(), 'blue', 'low'));
   }
   worms() {
-    const s = load(), t = nextIn(s); if (this.bait) this.bait.replaceChildren(img('worm'), h('b', { 'aria-label': `${s.worms} of ${FULL} worms` }, String(s.worms)), h('small', null, t ? `next in ${clock(t)}` : 'full'));
+    const s = load(), t = nextIn(s); for (const [k, v] of [['.worm b', s.worms], ['.worm small', t ? clock(t) : 'Full'], ['.coin b', s.coins.toLocaleString()], ['.star b', starTotal(s)]]) { const el = this.counts?.querySelector(k); if (el && el.textContent !== String(v)) el.textContent = v; }
     if (this.timer) { if (s.worms && this.outOpen) this.close(); else this.timer.textContent = clock(this.tomorrow ? midnight() : t); }
   }
 
   // ---------- the title screen ----------
   title() {
     this.mode = 'title'; const { lake } = this, s = load(), fresh = s.day.n !== dayNo(); this.root.className = 'loon at-title';
-    this.root.replaceChildren(...this.backs(lake), h('h2', null, img('logo', '', 'Reel Lakes')), ...SWIMS[lake.id] ? [img('loon-lake', 'swims')] : [], h('div', { class: 'loon-top' }, this.pauseBtn()),
-      h('div', { class: 'loon-start' }, h('div', { class: 'row' }, this.wormBar(), h('div', { class: 'loon-bar' }, h('i', null, '★'), h('b', { 'aria-label': `${starTotal(s)} stars` }, String(starTotal(s))))),
-        button('Play', () => { snd('tap'); this.map(); }), h('p', null, `${lake.name} · Level ${reached(s, lake) + 1}`), h('div', { class: 'daily' }, button('Daily Catch', () => this.day(), 'blue'), fresh ? h('i') : null))); this.worms();
+    this.root.replaceChildren(...this.backs(lake), h('h2', null, img('logo', '', 'Reel Lakes')), ...SWIMS[lake.id] ? [img('loon-lake', 'swims')] : [], h('div', { class: 'loon-top' }, this.hud(), this.pauseBtn()),
+      h('div', { class: 'loon-start' }, button('Play', () => { snd('tap'); this.map(); }), h('p', null, `${lake.name} · Level ${reached(s, lake) + 1}`), h('div', { class: 'daily' }, button('Daily Catch', () => this.day(), 'blue'), fresh ? h('i') : null))); this.worms();
   }
   backs(lake) { return [h('div', { class: 'loon-back wide', style: bg('back-' + lake.id) }), h('div', { class: 'loon-back tall', style: bg(`back-${lake.id}-tall`) })]; }
 
   // ---------- the map ----------
   map() {
-    this.mode = 'map'; this.run = -1; const { lake } = this, { shore } = MAPS[lake.id], s = load(), at = reached(s, lake), all = lake.levels.length, page = this.page ??= Math.floor(at / PAGE), first = page * PAGE, spots = MAPS[lake.id].spots.slice(0, all - first), here = at - first, on = here >= 0 && here < spots.length;
+    this.mode = 'map'; this.run = -1; const { lake } = this, s = load(), at = reached(s, lake), all = lake.levels.length, page = this.page ??= Math.floor(at / PAGE), first = page * PAGE, spots = MAPS[lake.id].spots.slice(0, all - first), here = at - first, on = here >= 0 && here < spots.length;
     const ns = spots.map(([x, y], k) => {
       const i = first + k, open = i <= at, n = s.stars[keyOf(lake, i)] || 0;
       return h('button', { class: 'loon-node ' + (i === at ? 'now' : open ? 'done' : 'lock'), style: { left: `${x * 100}%`, top: `${y * 100}%`, ...bg(i === at ? 'n_now' : open ? 'n_done' : 'n_lock') }, disabled: !open, 'aria-label': `Level ${i + 1}${open ? n ? `, ${n} stars` : '' : ', locked'}`, onclick: () => this.card(keyOf(lake, i)) }, h('b', null, String(i + 1)), n ? h('span', null, '★'.repeat(n)) : null);
     });
-    this.root.className = 'loon at-map'; this.sheet = null; this.outOpen = false; this.timer = null; const total = starTotal(s, lake), line = curve(spots.map(([x, y]) => [x * 300, y * 200]));
+    this.root.className = 'loon at-map'; this.sheet = null; this.outOpen = false; this.timer = null; const line = curve(spots.map(([x, y]) => [x * 300, y * 200]));
     const trail = `<svg viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="${line}"/><path class="dots" d="${line}"/></svg>`;
     const land = h('div', { class: 'loon-land', style: bg('map-' + lake.id) }, h('div', { class: 'trail', html: trail }), ns, this.loon(lake)), scroll = h('div', { class: 'loon-scroll' }, land), to = (x, y, how) => scroll.scrollTo({ left: land.clientWidth * x - scroll.clientWidth / 2, top: land.clientHeight * y - scroll.clientHeight / 2, behavior: how });
     drag(scroll);
-    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.wormBar(), h('div', { class: 'loon-bar' }, h('i', null, '★'), h('b', { 'aria-label': `${total} of ${all * 3} stars` }, String(total)), h('small', null, `of ${all * 3}`)), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place), this.pages(page, first, all)), this.small(spots, on ? here : here < 0 ? 0 : spots.length, to), this.dayTile(s),
-      h('div', { class: 'loon-foot' }, h('button', { class: 'loon-tile', onclick: () => this.lakes() }, h('span', { html: `<svg viewBox="-4 -4 ${shore.w + 8} ${shore.h + 8}" aria-hidden="true"><path d="${shore.d}"/></svg>` }), 'Lakes'), button(`Play level ${at + 1}`, () => this.card(keyOf(lake, at))), h('button', { class: 'loon-tile', onclick: () => this.tackle() }, lure('spoon'), 'Tackle'))); this.worms();
+    this.root.replaceChildren(scroll, h('div', { class: 'loon-top' }, this.hud(), this.pauseBtn()), h('div', { class: 'loon-name' }, h('h2', null, lake.name), h('p', null, lake.place), this.pages(page, first, all)), this.small(spots, on ? here : here < 0 ? 0 : spots.length, to), h('div', { class: 'loon-shelf' }, thing([img('plaque'), landed(s).length ? fishPic(landed(s).at(-1).id, 'sing', 4) : null], 'Lodge', () => this.lodge(), 'lodge'), this.dayTile(s)),
+      h('div', { class: 'loon-foot' }, thing(chart(lake), 'Lakes', () => this.lakes(), 'chart'), button(`Play level ${at + 1}`, () => this.card(keyOf(lake, at))), thing(img('box'), 'Tackle', () => this.tackle(), 'box'))); this.worms();
     requestAnimationFrame(() => to(...spots[on ? here : here < 0 ? 0 : spots.length - 1]));
   }
   // a lake is fished twenty levels at a time, round the same shore
@@ -105,7 +127,7 @@ export class Lake {
   // the whole lake in the corner of a small screen, with your levels on it. Tap it to look there
   small(spots, at, to) {
     const { w, h: t, box: [l, u, r, b], d } = MAPS[this.lake.id].shore, me = Math.min(at, spots.length - 1), spot = ([x, y]) => [(x - l) / (r - l) * w, (y - u) / (b - u) * t], dot = spots.map(spot), [cx, cy] = dot[me];
-    return h('button', { class: 'loon-small', 'aria-label': 'The whole lake. Tap a place to look there', onclick: e => { const q = e.currentTarget.querySelector('svg').getBoundingClientRect(), x = (e.clientX - q.left) / q.width, y = (e.clientY - q.top) / q.height; if (e.detail) to(l + x * (r - l), u + y * (b - u), 'smooth'); else to(...spots[me], 'smooth'); },
+    return h('button', { class: 'loon-small', style: bg('paper'), 'aria-label': 'The whole lake. Tap a place to look there', onclick: e => { const q = e.currentTarget.querySelector('svg').getBoundingClientRect(), x = (e.clientX - q.left) / q.width, y = (e.clientY - q.top) / q.height; if (e.detail) to(l + x * (r - l), u + y * (b - u), 'smooth'); else to(...spots[me], 'smooth'); },
       html: `<svg viewBox="0 0 ${w} ${t}" width="${w}" height="${t}" aria-hidden="true"><path d="${d}"/>${dot.slice(0, at).map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.4"/>`).join('')}${at === me ? `<circle class="me" cx="${cx}" cy="${cy}" r="6"/>` : ''}</svg>` });
   }
   loon(lake) { if (!SWIMS[lake.id]) return null; const [x, y] = SWIMS[lake.id], el = img('loon', 'loon-here'); Object.assign(el.style, { left: `${x * 100}%`, top: `${y * 100}%` }); return el; }
@@ -120,7 +142,7 @@ export class Lake {
     this.open(h('h3', null, 'Tackle box'), h('p', null, 'Same lures, different look'), SETS.map(x => { const open = total >= x.stars, on = set === x.id; return h('button', { class: 'loon-set' + (on ? ' on' : ''), disabled: !open, 'aria-pressed': String(on), onclick: () => use(x.id) }, h('b', null, x.name, h('small', null, on ? 'In use' : open ? 'Use these' : `${x.stars} ★ to open`)), h('span', null, LURES.slice(0, 5).map(n => img(x.id ? `${x.id}/${n}` : n)))); }), button('Back to the map', () => this.close(), 'blue', 'low'));
   }
   // ---------- the Daily Catch ----------
-  dayTile(s) { const fresh = s.day.n !== dayNo(); return h('button', { class: 'loon-tile loon-day', onclick: () => this.day(), 'aria-label': `Daily Catch${fresh ? ', not fished yet' : ''}` }, lure('trout'), 'Daily', fresh ? h('i') : null); }
+  dayTile(s) { const fresh = s.day.n !== dayNo(); return thing([img('cal'), h('b', null, String(new Date().getDate()))], 'Daily', () => this.day(), 'cal', `Daily Catch${fresh ? ', not fished yet' : ''}`, fresh); }
   day() {
     const n = dayNo(), s = load(), run = dayRun(s, n), { L } = find('day' + n), fished = s.day.n === n, end = s.day.end; snd('tap');
     this.open(h('h3', null, 'Daily Catch'), h('p', null, dayName(n)), ...fished ? [end?.won ? [starRow(end.stars), h('p', { class: 'big' }, end.score.toLocaleString())] : h('p', { class: 'tip' }, end ? 'It got away today.' : 'You left before the end today.'), h('p', null, 'Next one in ', h('b', { class: 'time' }))] : [h('p', { class: 'tip' }, 'The same lures for everybody, one go a day. It costs no worm, and a win earns you one.'), h('p', null, `Bring in these in ${L.moves} moves`), h('div', { class: 'loon-goals' }, goalEls(L.goal))],
@@ -164,7 +186,7 @@ export class Lake {
     this.goals = h('div', { class: 'loon-goals' }); this.moves = h('b'); this.score = h('b'); this.fill = h('i'); this.tip = h('p', null, this.saying());
     this.meter = h('div', { class: 'loon-meter' }, this.fill, h('u', { class: 'clear', style: { left: '9%' } }, '★'), L.stars.map(n => h('u', { style: { left: `${this.along(n)}%` }, 'data-at': n }, '★')));
     this.root.replaceChildren(...this.backs(lake),
-      h('div', { class: 'loon-top' }, this.pauseBtn(), h('div', { class: 'loon-name' }, h('h2', null, no), h('p', null, day ? dayName(nth) : lake.name)), this.wormBar()),
+      h('div', { class: 'loon-top' }, this.pauseBtn(), h('div', { class: 'loon-name' }, h('h2', null, no), h('p', null, day ? dayName(nth) : lake.name)), this.hud(['coin'])),
       h('div', { class: 'loon-side' }, h('div', { class: 'loon-wood tall', style: bg('sign') }), h('div', { class: 'loon-wood wide', style: bg('plate') }),
         h('h3', null, no), this.goals, h('div', { class: 'loon-moves', style: bg('hud') }, this.moves, h('small', null, 'moves')), h('div', { class: 'loon-score' }, this.score, this.meter)),
       this.board, h('div', { class: 'loon-tip' }, this.tip)); this.worms();
@@ -308,9 +330,10 @@ export class Lake {
     this.worms(); snd(won ? 'win' : 'lose'); const last = i === lake.levels.length - 1, map = () => this.ctx.send({ type: 'map' });
     if (won) {
       const row = starRow(stars); this.open(img('loon', 'perch'), h('h3', null, day ? 'Caught it!' : last ? `You fished all of ${lake.name}!` : `Level ${i + 1} cleared`), row, h('p', { class: 'big' }, st.score.toLocaleString()), h('p', null, [r.record ? 'Your best yet' : '', spare ? `${spare} move${spare > 1 ? 's' : ''} to spare` : ''].filter(Boolean).join(' · ') || 'Down to the last cast'),
+        r.coins ? h('div', { class: 'got' }, img('coin'), h('b', null, `+${r.coins}`)) : null, r.fish?.map(f => [h('div', { class: 'new-fish' }, fishPic(f.id, 'swim')), h('p', { class: 'tip' }, `You landed a ${f.name.toLowerCase()}!`), button('Hang it up', () => { this.hang = f.id; map(); }, 'blue', 'wide')]),
         day ? button('Share', () => this.share(i, { stars, score: st.score })) : last ? button('Back to the map', map) : button('Next level', () => this.go(keyOf(lake, i + 1))), last && !day ? null : button('Map', map, 'blue', 'low'));
       row.querySelectorAll('.on').forEach((s, i) => { s.animate([{ scale: 0, rotate: '-90deg' }, { scale: 1.5, offset: .7 }, { scale: 1, rotate: '0deg' }], { duration: 380, delay: 250 + i * 260, fill: 'backwards', easing: 'ease-out' }); setTimeout(() => snd('star', 1 + i * .15), 430 + i * 260); });
-    } else this.open(img('loon', 'perch'), h('h3', null, 'It got away'), h('p', null, 'Out of moves. You still needed'), h('div', { class: 'loon-goals' }, goalEls(Object.fromEntries(Object.entries(st.left).filter(x => x[1])), L.goal)), day ? h('p', null, 'There’s a new one tomorrow.') : button('Try again', () => this.go(st.lv)), button('Map', map, 'blue', 'low'));
+    } else this.open(img('loon', 'perch'), h('h3', null, 'It got away'), h('p', null, 'Out of moves. You still needed'), h('div', { class: 'loon-goals' }, goalEls(Object.fromEntries(Object.entries(st.left).filter(x => x[1])), L.goal)), day ? h('p', null, 'There’s a new one tomorrow.') : button([h('span', null, '5 more moves'), img('coin'), String(MORE)], load().coins >= MORE ? () => { if (spend(MORE)) { this.close(); snd('star'); this.ctx.send({ type: 'more' }); } } : null, 'green', 'wide cost'), day ? null : button('Try again', () => this.go(st.lv), 'blue', 'low'), button('Map', map, 'blue', 'low'));
   }
 
   // ---------- water ----------

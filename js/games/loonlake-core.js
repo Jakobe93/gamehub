@@ -208,6 +208,8 @@ export const starsFor = (lv, score) => 1 + find(lv).L.stars.filter(n => score >=
 export function act(st, seat, a) {
   if (a.type === 'play') { start(st, a.lv); return; }
   if (a.type === 'map') { st.lv = null; st.end = null; st.leave = ''; st.ev = []; st.evn++; return; }
+  // five more moves, once the level is lost. The screen takes the coins for it
+  if (a.type === 'more') { if (!st.end || st.end.won || find(st.lv).day) fail('Nothing to carry on with'); Object.assign(st, { end: null, moves: 5, leave: 'You lose the worm you baited for this level. ', ev: [], evn: st.evn + 1 }); if (!movesOf(st.b).length) mix(st); return; }
   if (a.type !== 'swap') fail('Unknown move');
   if (st.lv == null || st.end) fail('Pick a level first');
   const { x, y } = a; if (!Number.isInteger(x) || !Number.isInteger(y) || !legal(st.b, x, y)) fail('That doesn’t line up three');

@@ -2,6 +2,7 @@
 let ctx = null, muted = false;
 try { muted = localStorage.getItem('gn.muted') === '1'; } catch { }
 export const isMuted = () => muted;
+export const audio = () => ac();   // for a game that plays its own notes; null while muted
 export function setMuted(m) { muted = m; try { localStorage.setItem('gn.muted', m ? '1' : '0'); } catch { } }
 
 function ac() {
