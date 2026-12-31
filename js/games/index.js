@@ -12,6 +12,7 @@ import spywords from './spywords.js';
 import trivia from './trivia.js';
 import chess from './chess.js';
 import checkers from './checkers.js';
+import reversi from './reversi.js';
 import ludo from './ludo.js';
 import farkle from './farkle.js';
 import connect4 from './connect4.js';
@@ -56,14 +57,14 @@ export const CATEGORIES = [['cards', 'Cards'], ['casino', 'Casino'], ['board', '
 const CAT = {
   cards: [ninepots, solitaire, clash, stackup, cribbage, euchre, hearts, spades, durak, liars],
   casino: [slots, roulette, craps, holdem, blackjack, drawpoker, baccarat],
-  board: [frontier, chinesecheckers, megacheckers, mahjong, conquest, fleet, backgammon, dominoes, landlord, wordsmith, chess, checkers, ludo, connect4, tictactoe],
+  board: [frontier, chinesecheckers, megacheckers, mahjong, conquest, fleet, backgammon, dominoes, landlord, wordsmith, chess, checkers, reversi, ludo, connect4, tictactoe],
   dice: [fivedice, farkle],
   arcade: [loonlake, stormglass, dreadgate, curling, minigolf, dustup, dashrun, bubbles, shuffle, pool, blockfall, starswarm, airhockey, snakepit],
   party: [goose, susstation, sketchy, spywords, trivia],
 };
 for (const [cat, games] of Object.entries(CAT)) for (const g of games) g.meta.cat = cat;
 
-export const GAME_LIST = [loonlake, stormglass, curling, dreadgate, goose, frontier, minigolf, dustup, dashrun, bubbles, ninepots, shuffle, pool, blockfall, solitaire, airhockey, starswarm, chinesecheckers, megacheckers, mahjong, susstation, conquest, snakepit, fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, slots, spywords, trivia, chess, checkers, ludo, farkle, connect4, tictactoe];
+export const GAME_LIST = [loonlake, stormglass, curling, dreadgate, goose, frontier, minigolf, dustup, dashrun, bubbles, ninepots, shuffle, pool, blockfall, solitaire, airhockey, starswarm, chinesecheckers, megacheckers, mahjong, susstation, conquest, snakepit, fleet, backgammon, dominoes, landlord, wordsmith, holdem, blackjack, sketchy, fivedice, clash, stackup, cribbage, euchre, hearts, spades, durak, liars, drawpoker, baccarat, roulette, craps, slots, spywords, trivia, chess, checkers, reversi, ludo, farkle, connect4, tictactoe];
 export const GAMES = Object.fromEntries(GAME_LIST.map(g => [g.meta.id, g]));
 
 // Variants of one game share a single card in the lobby (and on the home screen), with a picker for the variant
