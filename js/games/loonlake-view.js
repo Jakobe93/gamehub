@@ -6,7 +6,7 @@ import { W, H, N, TROUT, LILY, BOOT, FROZEN, HOLE, LURES, LAKES, keyOf, find, ki
 import { FULL, SETS, WIN, STAR, DAILY, MEAL, MORE, load, nextIn, takeWorm, winLevel, reached, starTotal, adsLeft, adWorm, pickLures, pickLake, dayNo, dayRun, startDay, endDay, spend, landed } from './loonlake-save.js';
 import { Lodge, fishPic } from './loonlake-lodge.js';
 import { MAPS } from './loonlake-map.js';
-import { PARTS, stem } from './loonlake-song.js';
+import { SONGS, forget } from './loonlake-song.js';
 import { showAd, loadAds } from './loonlake-ads.js';
 
 export const pic = n => asset(`assets/loonlake/${n}.webp`), img = (n, cls = '', alt = '') => h('img', { src: pic(n), class: cls, alt, draggable: 'false' });
@@ -56,7 +56,7 @@ function drag(el) {
 export class Lake {
   constructor(ctx) {
     this.root = h('div', { class: 'loon' }); this.evn = -1; this.run = -1; this.busy = false; this.sel = -1;
-    this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); for (const n of ['rl-m-' + this.tuneOf, ...Object.keys(PARTS).map(stem)]) dropSound(n); } return; } this.seen = true; this.worms(); }, 500);
+    this.tick = setInterval(() => { this.music(); if (!this.root.isConnected) { if (this.seen) { clearInterval(this.tick); dropSound('rl-m-' + this.tuneOf); SONGS.forEach(x => forget(x.id)); } return; } this.seen = true; this.worms(); }, 500);
     this.root.addEventListener('click', e => { const g = e.target.closest?.('.loon-goal'), was = this.root.querySelector('.loon-how'), same = was?.dataset.k === g?.dataset.goal; was?.remove(); if (g && !same) this.how(g); });
     const s = load(); set = s.lure; this.lake = LAKES.find(l => l.id === s.lake) || LAKES[0]; loadAds();
     preloadSounds(Object.values(SND).map(s => s[0])); for (const n of [...KIND, 't_a', 't_b', 'ice1', 'ice2', 'plank', 'frame', 'sign', 'ringw', 'drop', 'wave', 'frost', 'pelican', 'nessie']) new Image().src = pic(n);

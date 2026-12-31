@@ -1,9 +1,9 @@
 // Reel Lakes: the Lodge. Fish you landed hang on the wall and sing, and swim in the tank, where they are fed once a day.
 import { h, toast } from '../ui.js';
-import { audio, isMuted, buzz, dropSound, soundBuffer, soundsReady } from '../sfx.js';
+import { audio, isMuted, buzz } from '../sfx.js';
 import { LAKES } from './loonlake-core.js';
 import { FISH, THINGS, load, landed, starTotal, fedToday, feed, buy, place } from './loonlake-save.js';
-import { sing, stem, PARTS, BARS } from './loonlake-song.js';
+import { Choir, SONGS, DOES, learn, forget, knows } from './loonlake-song.js';
 import { pic, img, bg, button, chart, snd, still } from './loonlake-view.js';
 
 // a fish is a sheet of eight frames, four across. sing: 0 at rest, 1 to 3 turning to you, 4 and 5 mouth open, 6 and 7 with a flick of the tail. swim: one beat of the tail
@@ -12,47 +12,54 @@ export const fishPic = (id, how, at = 0) => { const el = h('i', { class: 'fish',
 const a = n => (/^[aeiou]/i.test(n) ? 'an ' : 'a ') + n.toLowerCase();
 
 export class Lodge {
-  constructor(lake, tab = 'wall', news) { this.lake = lake; this.root = lake.root; lake.mode = 'lodge'; this[tab](news); }
+  constructor(lake, tab = 'wall', news) { this.lake = lake; this.song = SONGS[0]; this.root = lake.root; lake.mode = 'lodge'; this[tab](news); }
   frame(kind, name, ...kids) {
     this.quiet(); cancelAnimationFrame(this.raf); this.lake.close(); this.root.className = `loon at-lodge ${kind}`;
-    this.root.replaceChildren(h('div', { class: 'loon-back', style: bg(kind) }), ...kids, h('div', { class: 'loon-top' }, this.lake.hud(['coin', 'star']), h('button', { class: 'loon-bar round', 'aria-label': 'Back to the map', onclick: () => this.leave() }, '✕')), h('div', { class: 'loon-name' }, h('h2', null, name[0]), h('p', null, name[1]))); this.lake.worms();
+    this.root.replaceChildren(h('div', { class: 'loon-back', style: bg(kind) }), ...kids, h('div', { class: 'loon-top' }, this.lake.hud(['coin', 'star']), h('button', { class: 'loon-bar round', 'aria-label': 'Back to the map', onclick: () => this.leave() }, '✕')), h('div', { class: 'loon-name' }, h('h2', null, name[0]), this.sub = h('p', null, name[1]))); this.lake.worms();
   }
-  leave() { this.quiet(); FISH.forEach(f => dropSound(stem(f.id))); cancelAnimationFrame(this.raf); snd('tap'); this.lake.map(); }
+  leave() { this.quiet(); forget(this.song.id); cancelAnimationFrame(this.raf); snd('tap'); this.lake.map(); }
   tab(art, name, on, cls) { return h('button', { class: 'loon-thing ' + cls, onclick: () => { snd('tap'); on(); } }, h('span', null, art), name); }
 
   // ---------- the singing wall ----------
   wall(news) {
-    const s = load(), have = landed(s), stars = starTotal(s, LAKES[0]), next = FISH[have.length]; this.have = have.map(f => f.id); this.mounts = {}; soundsReady(this.have.map(stem));
+    const s = load(), have = landed(s), stars = starTotal(s, LAKES[0]), next = FISH[have.length]; this.have = have.map(f => f.id); this.mounts = {}; if (!isMuted()) learn(this.song.id, this.have);
     const grid = h('div', { class: 'mounts' }, FISH.map((f, k) => {
       const on = k < have.length, fish = fishPic(f.id, 'sing'); fish.style.setProperty('--size', f.size);
-      return this.mounts[f.id] = h('button', { class: 'mount' + (on ? '' : ' none'), 'aria-label': on ? `${f.name}, ${PARTS[f.id].does}. Tap to hear it` : `${f.name}, landed at ${f.stars} stars`, onclick: () => on ? this.solo(f.id) : this.tell(f, stars) }, img('plaque'), on ? h('u') : null, fish, h('b', null, on ? f.name : `${f.stars} ★`), on ? h('small', null, PARTS[f.id].does) : null);
+      return this.mounts[f.id] = h('button', { class: 'mount' + (on ? '' : ' none'), 'aria-label': on ? `${f.name}, ${DOES[f.id]}. Tap to hear it` : `${f.name}, landed at ${f.stars} stars`, onclick: () => on ? this.tap(f.id) : this.tell(f, stars) }, img('plaque'), on ? h('u') : null, fish, h('b', null, on ? f.name : `${f.stars} ★`), on ? h('small', null, DOES[f.id]) : null);
     }));
-    this.go = button(have.length === FISH.length ? 'The giant song' : 'Sing!', have.length ? () => this.choir() : null);
-    this.frame('wall', ['The singing wall', next ? `${have.length} of 8 · next is ${a(next.name)} at ${next.stars} ★` : 'All eight voices'], h('div', { class: 'beams' }, h('i'), h('i'), h('i')), grid, h('div', { class: 'loon-foot' }, this.tab([img('tankicon')], 'Tank', () => this.tank(), 'tankicon'), this.go, this.tab(chart(this.lake.lake), 'Map', () => this.leave(), 'chart')));
-    const el = news && this.mounts[news]; if (el) { el.scrollIntoView?.({ block: 'nearest' }); if (!still()) el.animate([{ scale: 1.9, rotate: '-9deg', opacity: 0 }, { scale: .95, rotate: '2deg', opacity: 1, offset: .7 }, { scale: 1, rotate: '0deg', opacity: 1 }], { duration: 620, easing: 'ease-in' }); setTimeout(() => { snd('boot', .7); buzz(20); }, 430); setTimeout(() => { if (el.isConnected && !this.show) this.solo(news); }, 900); }
+    this.go = button('Everybody!', have.length ? () => this.show ? this.quiet() : this.add(this.have) : null); this.hint = next ? `${have.length} of 8 · next is ${a(next.name)} at ${next.stars} ★` : 'Tap a fish to hear its tune';
+    const step = (d, sign, label) => h('button', { class: 'loon-bar round', 'aria-label': label, onclick: () => this.turn(d) }, sign); this.title = h('span', null, this.song.name);
+    this.frame('wall', [[step(-1, '‹', 'Song before'), this.title, step(1, '›', 'Next song')], this.hint], h('div', { class: 'beams' }, h('i'), h('i'), h('i')), grid, h('div', { class: 'loon-foot' }, this.tab([img('tankicon')], 'Tank', () => this.tank(), 'tankicon'), this.go, this.tab(chart(this.lake.lake), 'Map', () => this.leave(), 'chart')));
+    const el = news && this.mounts[news]; if (el) { el.scrollIntoView?.({ block: 'nearest' }); if (!still()) el.animate([{ scale: 1.9, rotate: '-9deg', opacity: 0 }, { scale: .95, rotate: '2deg', opacity: 1, offset: .7 }, { scale: 1, rotate: '0deg', opacity: 1 }], { duration: 620, easing: 'ease-in' }); setTimeout(() => { snd('boot', .7); buzz(20); }, 430); setTimeout(() => { if (el.isConnected && !this.show) this.tap(news); }, 900); }
   }
   tell(f, stars) { snd('no'); toast(`${f.name}: ${f.stars - stars} more star${f.stars - stars > 1 ? 's' : ''} on Loon Lake`); }
-  solo(id) { if (this.solist === id) { this.quiet(); return; } this.perform([id], 8, 12); this.solist = id; }
-  choir() { if (this.show && !this.solist) { this.quiet(); return; } this.perform(this.have, 0, BARS); }
-  async perform(who, from, to) {
-    this.quiet(); if (isMuted()) toast('The sound is off, so they are only miming');
-    else if (who.some(id => !soundBuffer(stem(id)))) { const turn = this.turn = {}; if (who.length > 1) this.go.firstChild.textContent = 'Warming up…'; await soundsReady(who.map(stem)); if (this.turn !== turn || !this.go.isConnected) return; }
-    this.lake.choir = true; this.lake.music(); const show = this.show = sing(audio(), who, from, to), full = who.length === FISH.length, all = who.length > 1; this.root.classList.add('singing'); this.root.classList.toggle('giant', full); if (all) this.go.firstChild.textContent = 'Stop';
-    const last = {}, came = {}, step = () => {
-      if (this.show !== show) return; if (!this.root.isConnected || document.hidden || !this.go.isConnected || show.over()) { this.quiet(); return; }
-      const t = show.now() - show.start, beat = show.beat(), big = all && beat >= 32, left = show.stop - show.now();
+  // another song; whoever was singing carries on with it
+  turn(d) { const who = this.show?.who, was = this.song; snd('tap'); this.quiet(); forget(was.id); this.song = SONGS[(SONGS.indexOf(was) + d + SONGS.length) % SONGS.length]; this.title.textContent = this.song.name; if (who) this.add(who); else if (!isMuted()) learn(this.song.id, this.have); }
+  tap(id) { if (!this.show?.parts[id]) { this.add([id]); return; } this.show.leave(id); this.rest(id); if (this.show.who.length) this.count(); else this.quiet(); }
+  // these fish join in. The first time a song is picked its recordings have to arrive first
+  async add(ids) {
+    const song = this.song.id; if (isMuted()) { if (!this.show) toast('The sound is off, so they are only miming'); } else if (!knows(song, ids)) { this.sub.textContent = 'Warming up…'; await learn(song, ids); if (!this.go.isConnected || this.song.id !== song) return; }
+    if (!this.show) { this.lake.choir = true; this.lake.music(); this.show = new Choir(audio(), song); this.came = {}; this.last = {}; this.root.classList.add('singing'); this.go.firstChild.textContent = 'Stop'; this.dance(this.show); }
+    for (const id of ids) this.show.join(id); this.count();
+  }
+  count() { const n = this.show.who.length; this.sub.textContent = ['', 'Solo', 'Duet', 'Trio', 'Quartet', 'Five of them', 'Six of them', 'Seven of them', 'The whole wall!'][n]; this.root.classList.toggle('giant', n === FISH.length); }
+  rest(id) { const el = this.mounts[id]; el.classList.remove('loud', 'in'); frame(el.querySelector('.fish'), 0); }
+  dance(show) {
+    const step = () => {
+      if (this.show !== show) return; if (!this.root.isConnected || document.hidden || !this.go.isConnected) { this.quiet(); return; }
+      const { who } = show, now = show.now(), beat = Math.max(0, now / show.beat), big = who.length === FISH.length;
       who.forEach((id, k) => {
-        const el = this.mounts[id], fish = el.querySelector('.fish'), age = show.on(id), turn = Math.min(3, Math.max(0, Math.floor((t - k * .03) / .07))), out = left < .25 ? Math.max(0, Math.floor((left + .02) / .07)) : 3, base = Math.min(turn, out), beatOn = Math.floor(beat * (big ? 2 : 1) + k) % 2;
-        const f = base < 3 ? base : age == null ? big && beatOn ? 6 : 3 : age < .06 ? 4 : big && beatOn ? 7 : 5; if (last[id] !== f) { last[id] = f; frame(fish, f); }
-        el.classList.toggle('loud', age != null); if (age != null && !still()) { const n = show.now() - age; if (Math.abs((came[id] ?? -9) - n) > .05) { came[id] = n; if (!all || (Math.floor(n * 7) + k) % (who.length > 4 ? 4 : 2) === 0) this.note(el, k); } }
+        const el = this.mounts[id], age = show.on(id), base = Math.min(3, Math.max(0, Math.floor((now - show.parts[id].from + .2) / .07))), flick = big && Math.floor(beat * 2 + k) % 2;
+        const f = base < 3 ? base : age == null ? flick ? 6 : 3 : age < .06 ? 4 : flick ? 7 : 5; if (this.last[id] !== f) { this.last[id] = f; frame(el.querySelector('.fish'), f); }
+        el.classList.add('in'); el.classList.toggle('loud', age != null); if (age != null && !still()) { const n = now - age; if (Math.abs((this.came[id] ?? -9) - n) > .05) { this.came[id] = n; if (who.length === 1 || (Math.floor(n * 7) + k) % (who.length > 4 ? 4 : 2) === 0) this.note(el, k); } }
       });
       if (!still()) this.root.style.setProperty('--beat', (1 - (beat % 1)).toFixed(2)); requestAnimationFrame(step);
     }; requestAnimationFrame(step);
   }
   note(el, k) { const n = h('i', { class: 'note', style: { color: ['#ffe27a', '#9fe8ff', '#ffb0a0', '#b8f59a'][k % 4] } }, '♪♫'[Math.random() * 2 | 0]); el.append(n); n.animate([{ translate: '0 0', opacity: 0, scale: .5 }, { opacity: 1, scale: 1, offset: .2 }, { translate: `${-10 - Math.random() * 26}px ${-46 - Math.random() * 26}px`, rotate: `${Math.random() * 40 - 20}deg`, opacity: 0, scale: 1.1 }], { duration: 1100, easing: 'ease-out', fill: 'both' }).finished.then(() => n.remove(), () => n.remove()); }
   quiet() {
-    this.turn = this.solist = null; if (!this.show) return; this.show.end(); this.show = null; this.lake.choir = false; this.root.classList.remove('singing', 'giant'); for (const id of this.have || []) { const el = this.mounts[id]; el.classList.remove('loud'); frame(el.querySelector('.fish'), 0); }
-    if (this.go?.isConnected) this.go.firstChild.textContent = this.have.length === FISH.length ? 'The giant song' : 'Sing!';
+    if (!this.show) return; const { who } = this.show; this.show.end(); this.show = null; this.lake.choir = false; this.root.classList.remove('singing', 'giant'); who.forEach(id => this.rest(id));
+    if (this.go.isConnected) { this.go.firstChild.textContent = 'Everybody!'; this.sub.textContent = this.hint; }
   }
 
   // ---------- the tank ----------

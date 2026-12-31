@@ -10,7 +10,7 @@ export default {
 <b>Lily pads</b> can’t be swapped. Match lures right beside them. <b>Ice</b> cracks when the lure on top is matched, and thick ice takes two. <b>Old boots</b> have to sink to the bottom of the board.<br><br>
 <b>Stuck on a goal?</b> Tap it on the sign and it tells you what to do.<br><br>
 <b>Coins</b> come from wins, new stars, the Daily Catch and feeding your fish. They buy things for the tank, or five more moves when you run out.<br><br>
-<b>The Lodge:</b> stars on Loon Lake land its fish. Each one sings a part on the wall and swims in the tank.<br><br>
+<b>The Lodge:</b> stars on Loon Lake land its fish. Each one has its own tune: tap one, or a few at once, to make a band. They swim in the tank too.<br><br>
 <b>Waves</b> roll over Lake Superior. The marked row slides one step along when its count reaches zero, and whatever goes over one side comes back on the other.<br><br>
 <b>Frozen Lake:</b> the marked squares freeze solid. A frozen lure can’t be swapped, but it still counts in a match. Match it, or match right beside it, to set it free.<br><br>
 <b>Lake of the Woods:</b> a pelican is after the marked square. She takes the lure in it, and up to three more like it that you had already brought in, so leave her one you don’t need.<br><br>
