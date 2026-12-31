@@ -78,7 +78,7 @@ export class Lodge {
   drop(x, y, coin) { if (this.food.length > 40) return; const el = h('i', { class: 'flake', style: { rotate: `${Math.random() * 360}deg` } }); this.water.append(el); this.food.push({ el, x, y, v: 46 + Math.random() * 34, age: 0, coin }); }
   eaten(f, who) { f.el.remove(); this.food.splice(this.food.indexOf(f), 1); if (!who) return; snd('land', 1.5); if (f.coin) { snd('star', 1 + Math.random() * .3); const el = h('b', { class: 'earn', style: { left: `${who.x}px`, top: `${who.y}px` } }, img('coin'), '+5'); this.water.append(el); el.animate([{ translate: '-50% -50%', opacity: 0, scale: .6 }, { translate: '-50% -110%', opacity: 1, scale: 1.1, offset: .25 }, { translate: '-50% -230%', opacity: 0, scale: 1 }], { duration: 1300, easing: 'ease-out', fill: 'both' }).finished.then(() => el.remove(), () => el.remove()); } }
   dinner() {
-    const W = this.water.clientWidth, n = this.school.length, paid = feed(); snd('pad'); for (let i = 0; i < (paid ? n + 8 : 6); i++) setTimeout(() => { if (this.water.isConnected) this.drop(W * (.12 + Math.random() * .76), 8, paid && i < n); }, i * 90);
+    const W = this.water.clientWidth, n = this.school.length, paid = feed(); snd('lily'); for (let i = 0; i < (paid ? n + 8 : 6); i++) setTimeout(() => { if (this.water.isConnected) this.drop(W * (.12 + Math.random() * .76), 8, paid && i < n); }, i * 90);
     if (paid) { this.meal.firstChild.textContent = 'Fed today'; this.root.querySelector('.loon-name p').textContent = `+${paid} coins. See you tomorrow`; this.lake.worms(); }
   }
   // what stands in the tank. Slide a thing along to move it

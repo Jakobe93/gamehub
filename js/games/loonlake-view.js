@@ -14,7 +14,8 @@ let set = '';   // the lure set in use
 const lure = (n, cls, alt) => img(set && CARVED.has(n) ? `${set}/${n}` : n, cls, alt);
 const GOAL = { lily: 'lily', ice: 'ice1', boot: 'boot' }, ONE = ['a bobber', 'a minnow', 'a frog', 'a spoon', 'a squid', 'a crayfish'], NAMES = { 0: 'bobbers', 1: 'minnows', 2: 'frogs', 3: 'spoons', 4: 'squid', 5: 'crayfish', lily: 'lily pads', ice: 'ice', boot: 'old boots' };
 export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches, wait = ms => new Promise(r => setTimeout(r, ms));
-const SND = { swap: ['bub-tap1', .5], no: ['golf-wall1', .5], pop1: ['bub-pop1', .55], pop2: ['bub-pop2', .55], pop3: ['bub-pop3', .55], land: ['bub-tap2', .3], fish: ['golf-boost', .4], made: ['run-power', .4], big: ['splash', .5], wave: ['splash', .4], ice: ['sg-glass1', .5], pad: ['bub-drop1', .35], boot: ['golf-cup1', .6], win: ['golf-cheer', .5], lose: ['lose', .4], star: ['run-coin', .5], tap: ['turn', .25] };
+// All of them are set to the same loudness through a phone speaker, so the numbers here only trim them
+const SND = Object.fromEntries(Object.entries({ tap: .6, pick: .6, swap: .63, no: .53, pop1: .57, pop2: .57, pop3: .57, pop4: .57, pop5: .57, pop6: .57, land: .53, made: .53, reel: .53, splash: .6, wave: .6, ice: .53, freeze: .6, lily: .6, boot: .6, star: .53, win: .47, lose: .53 }).map(([k, vol]) => [k, [`rl-${k}`, vol]]));
 export const snd = (k, rate = 1) => playSound(SND[k][0], { vol: SND[k][1], rate });
 export const bg = n => ({ backgroundImage: `url("${pic(n)}")` });
 export const button = (label, on, color = 'green', cls = '') => h('button', { class: 'loon-btn ' + cls, style: bg('b_' + color), onclick: on, disabled: !on }, h('span', null, label));
@@ -66,7 +67,7 @@ export class Lake {
   }
   // the tune runs under the map and the levels, and stops with the sound button, a hidden tab or leaving the game
   music() {
-    if (this.root.isConnected && !document.hidden && !isMuted() && !this.choir) (this.tune ||= loopSound('loon-music'))?.set(.13, 1);
+    if (this.root.isConnected && !document.hidden && !isMuted() && !this.choir) (this.tune ||= loopSound('loon-music'))?.set(.26, 1);
     else { this.tune?.stop(); this.tune = null; }
   }
   // worms, coins and stars, with nothing behind them so the painting shows
@@ -231,7 +232,7 @@ export class Lake {
     g.onblur = () => this.mark?.remove();
   }
   cursor() { this.mark ||= h('div', { class: 'loon-cur' }); this.place(this.mark, this.cur); this.grid.append(this.mark); }
-  pick(i) { if (this.busy || this.st.end) return; const g = this.st.b[i]; this.cells[this.sel]?.classList.remove('sel'); if (this.sel === i || g === HOLE || g === LILY || g >= FROZEN) { if (g >= FROZEN) { snd('ice', 1.3); this.cells[i]?.animate([{ rotate: '0deg' }, { rotate: '-5deg' }, { rotate: '5deg' }, { rotate: '0deg' }], { duration: 200 }); } this.sel = -1; return; } this.sel = i; this.cells[i]?.classList.add('sel'); this.idle(); }
+  pick(i) { if (this.busy || this.st.end) return; const g = this.st.b[i]; this.cells[this.sel]?.classList.remove('sel'); if (this.sel === i || g === HOLE || g === LILY || g >= FROZEN) { if (g >= FROZEN) { snd('ice', 1.3); this.cells[i]?.animate([{ rotate: '0deg' }, { rotate: '-5deg' }, { rotate: '5deg' }, { rotate: '0deg' }], { duration: 200 }); } this.sel = -1; return; } this.sel = i; this.cells[i]?.classList.add('sel'); snd('pick'); this.idle(); }
   async swap(x, y) {
     const a = this.cells[x], b = this.cells[y]; this.cells[this.sel]?.classList.remove('sel'); this.sel = -1; if (this.busy || this.st.end) return;
     if (legal(this.st.b, x, y)) { this.ctx.send({ type: 'swap', x, y }); return; }
@@ -255,13 +256,13 @@ export class Lake {
     this.busy = false; this.root.classList.remove('busy'); if (this.cells.some((c, i) => (c ? c.g : HOLE) !== this.st.b[i])) this.paint(this.st);
     this.shown(this.st.score, this.st.left, this.st.moves); this.coming(this.st.next); this.idle(); this.hintTrout();
   }
-  async swapStep(x, y) { this.moves.textContent = String(this.st.moves); const a = this.cells[x], b = this.cells[y]; [this.cells[x], this.cells[y]] = [b, a]; snd('swap', 1.05); await Promise.all([[a, x, y], [b, y, x]].map(([el, from, to]) => this.slide(el, from, to, 170, 'ease-in-out'))); }
+  async swapStep(x, y) { this.moves.textContent = String(this.st.moves); const a = this.cells[x], b = this.cells[y]; [this.cells[x], this.cells[y]] = [b, a]; snd('swap'); await Promise.all([[a, x, y], [b, y, x]].map(([el, from, to]) => this.slide(el, from, to, 170, 'ease-in-out'))); }
   slide(el, from, to, ms, ease, delay = 0) { const at = i => `${i % W * 100}% ${Math.floor(i / W) * 100}%`; el.style.translate = at(to); return el.animate([{ translate: at(from) }, { translate: at(to) }], { duration: ms, delay, easing: ease, fill: 'backwards' }).finished.catch(() => { }); }
   async clear(e) {
     const calm = still(), fish = e.by != null, all = e.cells.length > 30, order = fish ? e.cells.slice().sort((a, b) => dist(a[0], e.by) - dist(b[0], e.by)) : e.cells, lag = fish ? Math.min(45, 700 / order.length) : 0;
-    if (fish) { snd('fish'); this.cells[e.by]?.animate([{ scale: 1 }, { scale: 1.5, rotate: '-14deg' }, { scale: 1.35, rotate: '10deg' }], { duration: 300, fill: 'forwards' }); await wait(260); snd('big'); if (all && !calm) this.board.animate([{ translate: '0 0' }, { translate: '7px 3px' }, { translate: '-6px -3px' }, { translate: '0 0' }], { duration: 260 }); }
-    else { snd('pop' + Math.min(3, e.chain), 1 + Math.min(6, e.chain - 1) * .07); buzz(12); }
-    if (e.ice.length) snd('ice'); if (e.pads.length) snd('pad');
+    if (fish) { snd('reel'); this.cells[e.by]?.animate([{ scale: 1 }, { scale: 1.5, rotate: '-14deg' }, { scale: 1.35, rotate: '10deg' }], { duration: 300, fill: 'forwards' }); await wait(260); snd('splash'); if (all && !calm) this.board.animate([{ translate: '0 0' }, { translate: '7px 3px' }, { translate: '-6px -3px' }, { translate: '0 0' }], { duration: 260 }); }
+    else { snd('pop' + Math.min(6, e.chain)); buzz(12); }
+    if (e.ice.length) snd('ice'); if (e.pads.length) snd('lily');
     const out = [], want = this.left;
     order.forEach(([i, g], k) => {
       const el = this.cells[i], d = k * lag; if (!el) return; this.cells[i] = null; const goal = g < 6 && want[g] && this.goals.querySelector(`[data-goal="${g}"] img`);
@@ -285,7 +286,7 @@ export class Lake {
   }
   // a wave runs along its row and shoves everything one step; what goes over the side comes back in on the other
   async wave({ row: y, dir }) {
-    this.coming(null); snd('wave', .8); buzz(20); const was = this.cells.slice(y * W, y * W + W), at = x => `${x * 100}% ${y * 100}%`, ms = still() ? 1 : 520, runs = [];
+    this.coming(null); snd('wave'); buzz(20); const was = this.cells.slice(y * W, y * W + W), at = x => `${x * 100}% ${y * 100}%`, ms = still() ? 1 : 520, runs = [];
     if (!still()) { const el = img('wave', 'loon-wave'); el.style.top = `${(y + .28) / H * 100}%`; this.fx.append(el); const turn = `${dir} 1`; el.animate([{ left: dir > 0 ? '-16%' : '116%', scale: turn }, { left: dir > 0 ? '116%' : '-16%', scale: turn }], { duration: ms + 330, easing: 'linear', fill: 'both' }).finished.then(() => el.remove(), () => el.remove()); }
     was.forEach((el, x) => {
       const to = (x + dir + W) % W, wrap = to !== x + dir, delay = still() ? 0 : (dir > 0 ? x : W - 1 - x) * 62 + 60, move = (from, end, fill) => el.animate([{ translate: at(from) }, { translate: at(end) }], { duration: ms * .5, delay, easing: 'ease-out', fill }).finished.catch(() => { });
@@ -296,21 +297,21 @@ export class Lake {
   }
   // the cold: ice closes over the marked lures
   async freeze({ cells }) {
-    this.coming(null); snd('ice', .7);
+    this.coming(null); snd('freeze');
     await Promise.all(cells.map(i => { const el = this.cells[i]; if (!el) return null; el.g += FROZEN; const ice = img('frost', 'block'); el.append(ice); return ice.animate([{ scale: 1.7, opacity: 0 }, { scale: .96, opacity: 1, offset: .7 }, { scale: 1, opacity: 1 }], { duration: still() ? 1 : 380, easing: 'ease-in' }).finished.catch(() => { }); })); await wait(80);
   }
   // the pelican swoops across, takes the lure in her square, and shakes the rest out of your catch
   async steal({ i, g, back, left, score }) {
     this.coming(null); const el = this.cells[i]; this.cells[i] = null; snd('swap', .6); if (still()) { el?.remove(); this.shown(score, left); return; }
     const at = (x, y) => ({ left: `${(i % W + .5 + x) / W * 100}%`, top: `${((i / W | 0) + .5 + y) / H * 100}%` }), bird = img('pelican', 'loon-bird'); this.fx.append(bird);
-    await bird.animate([{ ...at(6, -5), rotate: '8deg' }, { ...at(.55, -.1), rotate: '-6deg' }], { duration: 620, easing: 'cubic-bezier(.3,.1,.5,1)', fill: 'forwards' }).finished; snd('pad'); this.splash(i, 0);
+    await bird.animate([{ ...at(6, -5), rotate: '8deg' }, { ...at(.55, -.1), rotate: '-6deg' }], { duration: 620, easing: 'cubic-bezier(.3,.1,.5,1)', fill: 'forwards' }).finished; snd('lily'); this.splash(i, 0);
     el?.animate([{ scale: 1, translate: el.style.translate }, { scale: .2, translate: `${(i % W - .9) * 100}% ${((i / W | 0) - .1) * 100}%` }], { duration: 150, fill: 'forwards' }).finished.then(() => el.remove(), () => el.remove());
     this.shown(score, left); if (back) { this.shout(`She ate ${back + 1} ${back ? NAMES[g] : ONE[g]}!`); this.goals.querySelector(`[data-goal="${g}"]`)?.animate([{ scale: 1 }, { scale: 1.3, rotate: '-8deg' }, { scale: 1, rotate: '0deg' }], { duration: 420 }); }
     await bird.animate([{ ...at(.55, -.1), rotate: '-6deg' }, { ...at(-7, -5), rotate: '10deg' }], { duration: 640, easing: 'cubic-bezier(.5,0,.8,.8)', fill: 'forwards' }).finished; bird.remove();
   }
   // what lives in the loch comes up through its column, and goes down again
   async gulp({ col, cells }) {
-    this.coming(null); snd('big', .6); buzz(40); const calm = still(), ms = calm ? 1 : 760, el = img('nessie', 'loon-ness'), y = p => `${p * 100}%`; el.style.left = `${(col + .5) / W * 100}%`; this.deep.append(el);
+    this.coming(null); snd('wave', .7); buzz(40); const calm = still(), ms = calm ? 1 : 760, el = img('nessie', 'loon-ness'), y = p => `${p * 100}%`; el.style.left = `${(col + .5) / W * 100}%`; this.deep.append(el);
     if (!calm) this.board.animate([{ translate: '0 0' }, { translate: '4px 2px' }, { translate: '-4px -2px' }, { translate: '3px -1px' }, { translate: '0 0' }], { duration: 420, delay: 160 });
     const up = el.animate([{ top: y(1.15) }, { top: y(.04) }], { duration: ms, easing: 'cubic-bezier(.3,.2,.5,1)', fill: 'forwards' }).finished;
     for (const [i] of cells) { const c = this.cells[i]; this.cells[i] = null; if (c) { c.animate([{ scale: 1, opacity: 1 }, { scale: .3, opacity: 0 }], { duration: 160, delay: (1 - (i / W | 0) / H) * ms * .75, fill: 'both' }).finished.then(() => c.remove(), () => c.remove()); if (!calm) this.splash(i, (1 - (i / W | 0) / H) * ms * .75); } }
